@@ -17,6 +17,8 @@ pub struct AppSettings {
     pub show_covers: bool,
     #[serde(default = "default_true")]
     pub auto_install_reframework: bool,
+    #[serde(default)]
+    pub local_covers_only: bool,
 }
 
 impl Default for AppSettings {
@@ -28,6 +30,7 @@ impl Default for AppSettings {
             auto_scan_on_startup: false,
             show_covers: true,
             auto_install_reframework: true,
+            local_covers_only: false,
         }
     }
 }

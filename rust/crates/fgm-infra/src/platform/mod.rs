@@ -5,6 +5,7 @@ pub(crate) mod file_version;
 pub mod icon_extract;
 pub(crate) mod registry;
 pub mod rtss;
+pub mod uptime;
 pub mod window_corners;
 pub mod window_state;
 
@@ -14,6 +15,7 @@ pub use file_picker::FilePicker;
 pub use file_version::{company_name, product_name};
 pub use icon_extract::extract_exe_icon;
 pub use rtss::rtss_running;
+pub use uptime::boot_time_unix_ms;
 pub use window_corners::{clear_rounded_region, set_rounded_corners, set_rounded_region};
 pub use window_state::WindowStateService;
 

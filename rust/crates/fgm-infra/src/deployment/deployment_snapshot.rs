@@ -57,6 +57,13 @@ impl DeploymentSnapshot {
         }
     }
 
+    pub fn options(&self, family: &str) -> Option<std::collections::BTreeMap<String, String>> {
+        self.manifests
+            .get(family)
+            .and_then(Option::as_ref)
+            .map(|manifest| manifest.options.clone())
+    }
+
     pub fn version(&self, family: &str) -> Option<String> {
         self.manifests
             .get(family)
@@ -126,6 +133,42 @@ mod tests {
         std::fs::write(target.join("version.dll"), b"x").unwrap();
         let snapshot = DeploymentSnapshot::new(&target, &paths.backups());
         assert_eq!(snapshot.files_present("smooth-motion", &target), Some(true));
+        let _ = std::fs::remove_dir_all(paths.root());
+    }
+
+    #[test]
+    fn exposes_persisted_deploy_options() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let paths = AppPaths::new(
+            std::env::temp_dir().join(format!("fgm-snapshot-options-{stamp}")),
+            false,
+        )
+        .unwrap();
+        let target = paths.root().join("game");
+        std::fs::create_dir_all(&target).unwrap();
+        let mut options = std::collections::BTreeMap::new();
+        options.insert("proxySlot".to_string(), "winmm.dll".to_string());
+        options.insert(
+            "ini.FrameGeneration.MaxGeneratedFrames".to_string(),
+            "5".to_string(),
+        );
+        let manifest = DeploymentManifest {
+            family_id: "framegen.sm86".to_string(),
+            target_directory: target.display().to_string(),
+            options: options.clone(),
+            state: fgm_domain::deployment::DeploymentManifestState::Installed,
+            ..DeploymentManifest::default()
+        };
+        BackupStore::new(paths.backups())
+            .save_manifest(&manifest)
+            .unwrap();
+
+        let snapshot = DeploymentSnapshot::new(&target, &paths.backups());
+
+        assert_eq!(snapshot.options("framegen.sm86"), Some(options));
         let _ = std::fs::remove_dir_all(paths.root());
     }
 }

@@ -86,6 +86,7 @@ async function pump() {
 }
 
 export function loadCovers() {
+  if (state.settings?.showCovers === false) return;
   for (const node of $$('[data-cover]')) {
     const id = node.dataset.cover;
     if (!id) continue;

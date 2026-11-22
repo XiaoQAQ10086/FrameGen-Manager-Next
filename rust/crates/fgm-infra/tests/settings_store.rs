@@ -26,6 +26,7 @@ fn settings_round_trip() {
         auto_scan_on_startup: true,
         show_covers: false,
         auto_install_reframework: false,
+        local_covers_only: true,
     };
 
     store.save(&settings).unwrap();

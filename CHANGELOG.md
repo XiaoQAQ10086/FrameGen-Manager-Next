@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.9（未发布）
+
+- 封面优先使用本机资源：复用 C# 版本的 `<appid>_2x.jpg` 缓存、Steam `appcache/librarycache`、`userdata/*/config/grid`（跨用户选最新、优先 2x），Steam 目录识别失败时回退到注册表定位；新增关于页“只使用本地封面”，开启后完全不访问网络。
+- 修复 `showCovers=false` 未被读取的问题。
+- 帧生成页不再显示 RTSS/微星小飞机注入提示（仅 Smooth Motion 页保留）。
+- 修复 HAGS 重启后仍显示“待重启生效”：修正 `D3DKMT_ADAPTERINFO` 的 LUID 对齐；只有 `HwSchMode` 在本次开机后写入时才判为待重启，重启后按已开启处理。
+- 帧生成部署选项补齐 6X；XeSS 下禁用并回退 6X，后端校验 `{1,2,3,5}` 并夹到 3；XeSS 不再写入 `[DLSSG]` 选项；超分 Off 文案走本地化。
+- 修复“更新”被当成“还原”执行；部署选项写入 manifest 并在下次打开弹窗时预填。
+
 ## 2.3.8
 
 - 版本号提升到 2.3.8，包含 2.3.7 的全部修复。

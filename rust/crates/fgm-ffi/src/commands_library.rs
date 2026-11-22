@@ -105,7 +105,10 @@ pub(crate) fn cover(request: &str) -> Result<Value, AppError> {
         .ok_or_else(|| {
             AppError::new(ErrorCode::FileNotFound).with("gameId", request.game_id.clone())
         })?;
-    let path = CoverService::cover(&paths, &game)?;
+    let settings = fgm_infra::settings::SettingsStore::new(paths.config().join("app.json"))
+        .load()
+        .unwrap_or_default();
+    let path = CoverService::cover(&paths, &game, !settings.local_covers_only)?;
     Ok(json!({
         "ok": true,
         "path": path.map(|path| path.to_string_lossy().into_owned()),
@@ -191,12 +194,14 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                 .files_present("smooth-motion", target)
                 .unwrap_or(true);
             let framegen_installed_version = snapshot.version("framegen.sm86");
+            let framegen_options = snapshot.options("framegen.sm86").unwrap_or_default();
             json!({
                 "gameId": game.id,
                 "engine": engine,
                 "framegen": framegen,
                 "framegenVersion": framegen_installed_version,
                 "framegenPackVersion": framegen_pack_version,
+                "framegenOptions": framegen_options,
                 "dlss5": dlss5,
                 "anr": anr,
                 "anrVersion": anr_version,

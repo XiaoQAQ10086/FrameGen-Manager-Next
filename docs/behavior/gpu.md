@@ -7,8 +7,8 @@
 
 - 名称：`nvidia-smi --query-gpu=name --format=csv,noheader` 第一行；`nvidia-smi` 缺失时回退读取注册表 `HKLM\SYSTEM\CurrentControlSet\Control\Video` 的 `DriverDesc`，让 AMD/Intel 机器也能显示实际显卡名称（跳过 `Microsoft Basic` 适配器）；完全取不到时返回 `NVIDIA GPU not detected`。
 - 驱动：`nvidia-smi --query-gpu=driver_version --format=csv,noheader` 第一行；回退路径读取同一注册表项的 `DriverVersion`（Windows 驱动版本号格式），仍取不到时为 `null`。
-- HAGS：先枚举所有显示适配器（`D3DKMTEnumAdapters2`），对每个适配器调用 `D3DKMTQueryAdapterInfo(KMTQAITYPE_WDDM_2_7_CAPS = 70)` 读取 `HwSchSupported`（bit 0）和 `HwSchEnabled`（bit 1）；任一适配器报告已开启即视为开启。只查询主显示器 DC 会在核显/虚拟显示器上误判，因此枚举优先，枚举不可用时才回退到 `D3DKMTOpenAdapterFromHdc`。
-- 注册表 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode` 与实时状态合并：实时已开启 → `Enabled`；实时未开启但注册表为 `2` → `PendingReboot`（设置已开、重启后生效）；实时未开启且注册表为 `1` → `Disabled`；实时未开启、注册表缺失时按适配器是否支持区分 `Disabled` / `Unsupported`。注册表缺失不当作关闭。
+- HAGS：先枚举所有显示适配器（`D3DKMTEnumAdapters2`），对每个适配器调用 `D3DKMTQueryAdapterInfo(KMTQAITYPE_WDDM_2_7_CAPS = 70)` 读取 `HwSchSupported`（bit 0）和 `HwSchEnabled`（bit 1）；任一适配器报告已开启即视为开启。`D3DKMT_ADAPTERINFO` 的 LUID 是 `{u32 low, i32 high}`（对齐 4，整个结构 20 字节），不能用 Rust `i64`（会按 8 字节对齐，导致第二个适配器起句柄错位）。只查询主显示器 DC 会在核显/虚拟显示器上误判，因此枚举优先，枚举不可用时才回退到 `D3DKMTOpenAdapterFromHdc`。
+- 注册表 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode` 与实时状态合并：实时已开启 → `Enabled`；实时未开启但注册表为 `2` 时，只有 `HwSchMode` 所在键的最后写入时间晚于本次开机时间（5 秒容差）才判为 `PendingReboot`，否则认为设置已在重启后生效，按 `Enabled` 显示。这样不会再出现重启后永远“待重启生效”；实时未开启且注册表为 `1` → `Disabled`；实时未开启、注册表缺失时按适配器是否支持区分 `Disabled` / `Unsupported`。注册表缺失不当作关闭。
 - 日志记录 `HAGS probe: state/live/supported/registry/detail`，其中 `detail` 是各适配器的 caps 原始值，用于诊断核显/虚拟显示器/驱动差异；不写注册表、不修改驱动配置。
 - 不写注册表、不修改驱动配置。
 
@@ -89,5 +89,5 @@ HAGS: unknown
 - 注册表回退枚举显示适配器类键，跳过 `Microsoft Basic`、虚拟/远程/串流适配器；NVIDIA 优先，其次 AMD/Radeon，再次 Intel。NVIDIA 驱动号归一化，AMD/Intel 保留 Windows 驱动版本号；AMD/Intel 路由为 `Unsupported`，但 `driver_supported` 不按 NVIDIA 616.64 阈值判旧。ANR 允许 `Unsupported`（OptiScaler 支持 A/I），帧生成/SM/DLSS5 仍拒绝。
 - 多显卡/虚拟显示器环境可能返回第一个非基本显示适配器，不保证与用户期望的主卡一致。
 - 多 GPU 机器取第一行；如需选择器，后续在设置页增加。
-- HAGS 缺失时显示未知，不当作关闭。注册表为 `2` 但实时 caps 仍为关闭时显示“待重启生效”，而不是“已关闭”；这通常表示设置已写入但驱动尚未在本次启动中启用。
+- HAGS 缺失时显示未知，不当作关闭。注册表为 `2`、实时 caps 仍为关闭且设置是在本次开机后写入时才显示“待重启生效”；如果设置写入早于本次开机（已经重启过），显示“已开启”，避免驱动 caps 不刷新导致永久待重启。
 - 多显卡机器会汇总所有适配器：任一适配器报告 HAGS 已开启即显示已开启，避免主显示器接在核显或虚拟显示器上时误报关闭。

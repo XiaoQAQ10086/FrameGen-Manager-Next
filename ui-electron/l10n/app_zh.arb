@@ -232,6 +232,8 @@
   "aboutStartup": "启动",
   "aboutStartupScan": "每次启动时扫描一次游戏库",
   "aboutStartupScanHint": "关闭后请使用帧生成页的“扫描游戏”按钮。",
+  "aboutLocalCovers": "只使用本地封面",
+  "aboutLocalCoversHint": "不联网下载封面；Steam 使用本机缓存和库图片，其他游戏使用 EXE 图标。",
   "aboutReEngine": "RE 引擎",
   "aboutReEngineInstall": "为 RE Engine 游戏自动安装 REFramework",
   "aboutReEngineHint": "检测到 RE Engine 游戏时会自动安装 REFramework；关闭可跳过。",

@@ -17,10 +17,17 @@ const HW_SCH_ENABLED: u32 = 1 << 1;
 const MAX_ADAPTERS: usize = 32;
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Luid {
+    low: u32,
+    high: i32,
+}
+
+#[repr(C)]
 struct OpenAdapterFromHdc {
     hdc: *mut c_void,
     adapter: u32,
-    adapter_luid: i64,
+    adapter_luid: Luid,
     vidpn_source_id: u32,
 }
 
@@ -47,7 +54,7 @@ struct EnumAdapters2 {
 #[derive(Clone, Copy)]
 struct AdapterInfo {
     adapter: u32,
-    adapter_luid: i64,
+    adapter_luid: Luid,
     sources: u32,
     present: i32,
 }
@@ -73,12 +80,23 @@ pub struct HagsProbe;
 impl HagsProbe {
     pub fn read() -> HagsState {
         let live = Self::query_adapters().or_else(Self::query_display_dc);
+        const KEY: &str = r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
         let registry = crate::platform::registry::read_dword(
             crate::platform::registry::HKEY_LOCAL_MACHINE,
-            r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
+            KEY,
             "HwSchMode",
         );
-        classify(live, registry)
+        let registry_write_ms = crate::platform::registry::dword_last_write_unix_ms(
+            crate::platform::registry::HKEY_LOCAL_MACHINE,
+            KEY,
+            "HwSchMode",
+        );
+        classify(
+            live,
+            registry,
+            registry_write_ms,
+            crate::platform::boot_time_unix_ms(),
+        )
     }
 
     fn query_adapters() -> Option<(bool, bool)> {
@@ -131,7 +149,7 @@ impl HagsProbe {
         let mut open = OpenAdapterFromHdc {
             hdc,
             adapter: 0,
-            adapter_luid: 0,
+            adapter_luid: Luid::default(),
             vidpn_source_id: 0,
         };
         let result = if unsafe { D3DKMTOpenAdapterFromHdc(&mut open) } == 0 {
@@ -161,10 +179,27 @@ fn query_caps(adapter: u32) -> Option<u32> {
     (unsafe { D3DKMTQueryAdapterInfo(&mut query) } == 0).then_some(caps)
 }
 
-fn classify(live: Option<(bool, bool)>, registry: Option<u32>) -> HagsState {
+fn classify(
+    live: Option<(bool, bool)>,
+    registry: Option<u32>,
+    registry_write_ms: Option<u64>,
+    boot_ms: Option<u64>,
+) -> HagsState {
     match live {
         Some((true, _)) => HagsState::Enabled,
-        Some((false, _)) if registry == Some(2) => HagsState::PendingReboot,
+        Some((false, _)) if registry == Some(2) => {
+            // Only report a pending reboot when HwSchMode was written during
+            // this session. The live WDDM caps can stay false on some drivers
+            // even after the reboot; trusting the registry then avoids a
+            // permanent "pending" badge.
+            match (registry_write_ms, boot_ms) {
+                (Some(write), Some(boot)) if write > boot.saturating_add(5_000) => {
+                    HagsState::PendingReboot
+                }
+                (Some(_), Some(_)) => HagsState::Enabled,
+                _ => HagsState::PendingReboot,
+            }
+        }
         Some((false, _)) if registry == Some(1) => HagsState::Disabled,
         Some((false, supported)) => {
             if supported {
@@ -185,14 +220,41 @@ mod tests {
 
     #[test]
     fn classifies_live_and_registry_states() {
-        assert_eq!(classify(Some((true, true)), Some(1)), HagsState::Enabled);
+        let boot = 1_000_000_u64;
         assert_eq!(
-            classify(Some((false, true)), Some(2)),
+            classify(Some((true, true)), Some(1), None, Some(boot)),
+            HagsState::Enabled
+        );
+        assert_eq!(
+            classify(
+                Some((false, true)),
+                Some(2),
+                Some(boot + 60_000),
+                Some(boot)
+            ),
             HagsState::PendingReboot
         );
-        assert_eq!(classify(Some((false, true)), Some(1)), HagsState::Disabled);
-        assert_eq!(classify(Some((false, false)), None), HagsState::Unsupported);
-        assert_eq!(classify(None, Some(1)), HagsState::Disabled);
-        assert_eq!(classify(None, None), HagsState::Unknown);
+        assert_eq!(
+            classify(
+                Some((false, true)),
+                Some(2),
+                Some(boot - 60_000),
+                Some(boot)
+            ),
+            HagsState::Enabled
+        );
+        assert_eq!(
+            classify(Some((false, true)), Some(1), None, Some(boot)),
+            HagsState::Disabled
+        );
+        assert_eq!(
+            classify(Some((false, false)), None, None, Some(boot)),
+            HagsState::Unsupported
+        );
+        assert_eq!(
+            classify(None, Some(1), None, Some(boot)),
+            HagsState::Disabled
+        );
+        assert_eq!(classify(None, None, None, Some(boot)), HagsState::Unknown);
     }
 }

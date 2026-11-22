@@ -288,6 +288,8 @@
   "aboutStartup": "Startup",
   "aboutStartupScan": "Scan the game library once at every launch",
   "aboutStartupScanHint": "When off, use the Scan button on the frame generation page.",
+  "aboutLocalCovers": "Use local covers only",
+  "aboutLocalCoversHint": "Never download covers; Steam uses local cache/library art, other games use the EXE icon.",
   "aboutReEngine": "RE Engine",
   "aboutReEngineInstall": "Automatically install REFramework for RE Engine games",
   "aboutReEngineHint": "REFramework is installed automatically for detected RE Engine games. Turn this off to skip it.",

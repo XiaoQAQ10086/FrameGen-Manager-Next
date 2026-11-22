@@ -67,8 +67,32 @@ struct InspectRequest {
     data_dir: Option<String>,
 }
 
+/// Rejects unsupported multipliers and clamps XeSS to its 4X ceiling.
+fn normalise_framegen_options(ini: &mut [IniSetting]) -> Result<(), AppError> {
+    let engine = ini
+        .iter()
+        .find(|setting| setting.section == "FrameGeneration" && setting.key == "Engine")
+        .map(|setting| setting.value.to_ascii_lowercase())
+        .unwrap_or_else(|| "dlss".to_string());
+    let Some(frames) = ini.iter_mut().find(|setting| {
+        setting.section == "FrameGeneration" && setting.key == "MaxGeneratedFrames"
+    }) else {
+        return Ok(());
+    };
+    if !matches!(frames.value.as_str(), "1" | "2" | "3" | "5") {
+        return Err(AppError::new(ErrorCode::InvalidArgument)
+            .with("option", "MaxGeneratedFrames")
+            .with("value", frames.value.clone())
+            .with("reason", "supported values are 1, 2, 3 and 5"));
+    }
+    if engine == "xess" && frames.value == "5" {
+        frames.value = "3".to_string();
+    }
+    Ok(())
+}
+
 pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
-    let request: DeployRequest = parse(request)?;
+    let mut request: DeployRequest = parse(request)?;
     let pack_directory = pack_directory(request.pack_dir.as_deref(), &request.pack_id)?;
     let pack = PackJson::load(&pack_directory.join("pack.json"))?;
     let mut target_directory = absolute(Path::new(&request.target_dir))?;
@@ -90,6 +114,7 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
     }
 
     if pack.id.starts_with("framegen.") {
+        normalise_framegen_options(&mut request.ini)?;
         if let Some(slot) = request.proxy_slot.as_deref() {
             let entries = ProxyStatus::inspect(&target_directory, &paths.backups())?;
             if let Some(entry) = entries
@@ -132,6 +157,14 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
     let mut options = BTreeMap::new();
     if let Some(slot) = &request.proxy_slot {
         options.insert("proxySlot".to_string(), slot.clone());
+    }
+    // Persist the dialog choices so reopening the dialog and redeploying keeps
+    // them (C# stored the same values in the deployment manifest).
+    for setting in &request.ini {
+        options.insert(
+            format!("ini.{}.{}", setting.section, setting.key),
+            setting.value.clone(),
+        );
     }
 
     let plan = PackDeploymentPlanner::plan(
@@ -477,6 +510,39 @@ mod tests {
         let value = sm_inspect_many(&request).unwrap();
         assert_eq!(value["ok"], true);
         assert_eq!(value["states"].as_array().unwrap().len(), 1);
+    }
+
+    fn frames_option(engine: &str, frames: &str) -> Vec<IniSetting> {
+        vec![
+            IniSetting {
+                section: "FrameGeneration".to_string(),
+                key: "Engine".to_string(),
+                value: engine.to_string(),
+            },
+            IniSetting {
+                section: "FrameGeneration".to_string(),
+                key: "MaxGeneratedFrames".to_string(),
+                value: frames.to_string(),
+            },
+        ]
+    }
+
+    #[test]
+    fn keeps_6x_for_dlss_and_clamps_xess() {
+        let mut dlss = frames_option("DLSS", "5");
+        normalise_framegen_options(&mut dlss).unwrap();
+        assert_eq!(dlss[1].value, "5");
+
+        let mut xess = frames_option("XeSS", "5");
+        normalise_framegen_options(&mut xess).unwrap();
+        assert_eq!(xess[1].value, "3");
+    }
+
+    #[test]
+    fn rejects_the_unsupported_5x_value() {
+        let mut ini = frames_option("DLSS", "4");
+        let error = normalise_framegen_options(&mut ini).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
     }
 
     fn unique_dir(name: &str) -> PathBuf {

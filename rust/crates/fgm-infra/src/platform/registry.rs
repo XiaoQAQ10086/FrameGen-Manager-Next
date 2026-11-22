@@ -7,8 +7,39 @@ pub(crate) const HKEY_LOCAL_MACHINE: usize = 0x8000_0002;
 const RRF_RT_REG_SZ: u32 = 0x0000_0002;
 const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
 
+const KEY_READ: u32 = 0x0002_0019;
+
+#[repr(C)]
+#[derive(Default)]
+struct FileTime {
+    low: u32,
+    high: u32,
+}
+
 #[link(name = "advapi32")]
 unsafe extern "system" {
+    fn RegOpenKeyExW(
+        hkey: isize,
+        subkey: *const u16,
+        options: u32,
+        access: u32,
+        result: *mut isize,
+    ) -> i32;
+    fn RegCloseKey(key: isize) -> i32;
+    fn RegQueryInfoKeyW(
+        key: isize,
+        class: *mut u16,
+        class_length: *mut u32,
+        reserved: *mut u32,
+        subkeys: *mut u32,
+        longest_subkey: *mut u32,
+        longest_class: *mut u32,
+        values: *mut u32,
+        longest_value_name: *mut u32,
+        longest_value: *mut u32,
+        security: *mut u32,
+        last_write: *mut FileTime,
+    ) -> i32;
     fn RegGetValueW(
         hkey: *mut c_void,
         subkey: *const u16,
@@ -82,6 +113,43 @@ pub(crate) fn read_dword(root: usize, subkey: &str, value: &str) -> Option<u32> 
         )
     };
     (result == 0).then_some(data)
+}
+
+/// Last write time of the registry key holding `value`, in UNIX milliseconds.
+pub(crate) fn dword_last_write_unix_ms(root: usize, subkey: &str, value: &str) -> Option<u64> {
+    read_dword(root, subkey, value)?;
+    let subkey = wide(subkey);
+    let mut key = 0_isize;
+    let status = unsafe { RegOpenKeyExW(root as isize, subkey.as_ptr(), 0, KEY_READ, &mut key) };
+    if status != 0 || key == 0 {
+        return None;
+    }
+    let mut last_write = FileTime::default();
+    let status = unsafe {
+        RegQueryInfoKeyW(
+            key,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut last_write,
+        )
+    };
+    unsafe { RegCloseKey(key) };
+    if status != 0 {
+        return None;
+    }
+    let filetime = ((last_write.high as u64) << 32) | last_write.low as u64;
+    if filetime == 0 {
+        return None;
+    }
+    Some(filetime / 10_000 - 11_644_473_600_000)
 }
 
 fn wide(value: &str) -> Vec<u16> {

@@ -6,6 +6,8 @@ use fgm_domain::library::{GameEntry, LibrarySource};
 use crate::net::Downloader;
 use crate::paths::AppPaths;
 
+use super::steam_locator::SteamLocator;
+
 /// Downloads and caches Steam library covers.
 pub struct CoverService;
 
@@ -16,14 +18,18 @@ static COVER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const MISS_TTL_SECONDS: u64 = 60 * 60;
 
 impl CoverService {
-    pub fn cover(paths: &AppPaths, game: &GameEntry) -> Result<Option<PathBuf>, AppError> {
+    pub fn cover(
+        paths: &AppPaths,
+        game: &GameEntry,
+        allow_network: bool,
+    ) -> Result<Option<PathBuf>, AppError> {
         let _guard = COVER_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let marker = miss_marker(paths, game);
         if is_recent_miss(&marker) {
             return Ok(None);
         }
         log_cover(paths, "request", game);
-        let online = crate::net::is_online();
+        let online = allow_network && crate::net::is_online();
         let found = if let Some(path) = steam_cover(paths, game, online)? {
             Some(path)
         } else if online && let Some(path) = search_cover(paths, game) {
@@ -76,9 +82,16 @@ fn steam_cover(
         };
 
         let directory = paths.cache().join("covers");
-        let path = directory.join(format!("{app_id}.jpg"));
-        if path.metadata().is_ok_and(|metadata| metadata.len() > 1024) {
-            return Ok(Some(path));
+        // The C# build cached downloads as `<appid>_2x.jpg`; reuse them so
+        // upgrades keep their artwork without going online again.
+        for name in [format!("{app_id}_2x.jpg"), format!("{app_id}.jpg")] {
+            let cached = directory.join(name);
+            if cached
+                .metadata()
+                .is_ok_and(|metadata| metadata.len() > 1024)
+            {
+                return Ok(Some(cached));
+            }
         }
         if let Some(local) = find_local_cover(game, app_id) {
             return Ok(Some(local));
@@ -95,6 +108,7 @@ fn steam_cover(
                 .with("path", directory.display().to_string())
                 .with("reason", error.to_string())
         })?;
+        let path = directory.join(format!("{app_id}.jpg"));
         // Portrait library art first, then landscape store art for games that
         // never received a `library_600x900` asset (older titles and demos).
         let urls = [
@@ -326,7 +340,7 @@ fn appdetails_cover(paths: &AppPaths, app_id: &str) -> Option<PathBuf> {
 /// layout first, then the legacy flat cache and user grid files).
 fn find_local_cover(game: &GameEntry, app_id: &str) -> Option<PathBuf> {
     let install = game.install_directory.as_path();
-    let steam_root = find_steam_root(install)?;
+    let steam_root = find_steam_root(install).or_else(SteamLocator::locate)?;
     let cache_root = steam_root.join("appcache").join("librarycache");
     let folder = cache_root.join(app_id);
     if let Ok(entries) = std::fs::read_dir(&folder) {
@@ -364,10 +378,10 @@ fn find_local_cover(game: &GameEntry, app_id: &str) -> Option<PathBuf> {
     }
 
     for suffix in [
-        "_library_600x900.jpg",
-        "_library_600x900.png",
         "_library_600x900_2x.jpg",
         "_library_600x900_2x.png",
+        "_library_600x900.jpg",
+        "_library_600x900.png",
         "_header.jpg",
         "_library_hero.jpg",
     ] {
@@ -384,23 +398,30 @@ fn find_local_cover(game: &GameEntry, app_id: &str) -> Option<PathBuf> {
     let Ok(users) = std::fs::read_dir(&userdata) else {
         return None;
     };
-    for user in users.flatten() {
-        let grid = user.path().join("config").join("grid");
-        for suffix in [
-            "_library_600x900.jpg",
-            "_library_600x900.png",
-            "_library_600x900_2x.jpg",
-            "_library_600x900_2x.png",
-            "_header.jpg",
-            "_library_hero.jpg",
-        ] {
-            let candidate = grid.join(format!("{app_id}{suffix}"));
-            if candidate
-                .metadata()
-                .is_ok_and(|metadata| metadata.len() > 8 * 1024)
-            {
-                return Some(candidate);
-            }
+    let grids: Vec<PathBuf> = users
+        .flatten()
+        .map(|user| user.path().join("config").join("grid"))
+        .collect();
+    for suffix in [
+        "_library_600x900_2x.jpg",
+        "_library_600x900_2x.png",
+        "_library_600x900.jpg",
+        "_library_600x900.png",
+        "_header.jpg",
+        "_library_hero.jpg",
+    ] {
+        // Multiple Steam users can share one install; prefer the newest file
+        // instead of whichever user directory `read_dir` happens to return.
+        let newest = grids
+            .iter()
+            .filter_map(|grid| {
+                let candidate = grid.join(format!("{app_id}{suffix}"));
+                let metadata = candidate.metadata().ok()?;
+                (metadata.len() > 8 * 1024).then(|| (metadata.modified().ok(), candidate))
+            })
+            .max_by_key(|(modified, _)| *modified);
+        if let Some((_, path)) = newest {
+            return Some(path);
         }
     }
     None
@@ -418,4 +439,84 @@ fn find_steam_root(install_directory: &std::path::Path) -> Option<PathBuf> {
         directory = directory.parent()?;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fgm_domain::library::GraphicsApi;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("fgm-cover-{name}-{nanos}"))
+    }
+
+    fn steam_game(install: PathBuf) -> GameEntry {
+        GameEntry {
+            id: "steam:123".to_string(),
+            name: "Test Game".to_string(),
+            source: LibrarySource::Steam,
+            install_directory: install.clone(),
+            render_exe: None,
+            target_directory: install,
+            graphics_api: GraphicsApi::Unknown,
+            app_id: Some("123".to_string()),
+            is_manual: false,
+        }
+    }
+
+    #[test]
+    fn reuses_the_csharp_cache_file() {
+        let root = unique_dir("cache");
+        let paths = AppPaths::new(root.join("data"), false).unwrap();
+        let cache = paths.cache().join("covers");
+        std::fs::create_dir_all(&cache).unwrap();
+        let cached = cache.join("123_2x.jpg");
+        std::fs::write(&cached, vec![b'x'; 2048]).unwrap();
+        let game = steam_game(root.join("steamapps").join("common").join("Game"));
+
+        let found = CoverService::cover(&paths, &game, true).unwrap();
+
+        assert_eq!(found, Some(cached));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn prefers_the_newest_user_grid_file() {
+        let root = unique_dir("grid");
+        let steam = root.join("steam");
+        let install = steam.join("steamapps").join("common").join("Game");
+        std::fs::create_dir_all(&install).unwrap();
+        for (user, payload) in [("100", b'a'), ("200", b'b')] {
+            let grid = steam
+                .join("userdata")
+                .join(user)
+                .join("config")
+                .join("grid");
+            std::fs::create_dir_all(&grid).unwrap();
+            std::fs::write(grid.join("123_library_600x900.jpg"), [payload; 9000]).unwrap();
+        }
+        let newest = steam
+            .join("userdata")
+            .join("200")
+            .join("config")
+            .join("grid")
+            .join("123_library_600x900.jpg");
+        let newer = SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&newest)
+            .unwrap()
+            .set_modified(newer)
+            .unwrap();
+
+        let found = find_local_cover(&steam_game(install), "123");
+
+        assert_eq!(found, Some(newest));
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

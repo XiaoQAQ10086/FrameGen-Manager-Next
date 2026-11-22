@@ -38,10 +38,10 @@ export function openDeployDialog(game, refresh) {
           <option>dinput8.dll</option><option>dxgi.dll</option><option>d3d12.dll</option>
         </select></div></label>
         <label><span>${t('optionEngine')}</span><div class="select-wrap"><select data-option="engine"><option>DLSS</option><option>XeSS</option></select></div></label>
-        <label><span>${t('optionFrames')}</span><div class="select-wrap"><select data-option="frames"><option value="3">4X</option><option value="2">3X</option><option value="1">2X</option></select></div></label>
+        <label><span>${t('optionFrames')}</span><div class="select-wrap"><select data-option="frames"><option value="5">6X</option><option value="3" selected>4X</option><option value="2">3X</option><option value="1">2X</option></select></div></label>
         <label><span>${t('optionOptimized')}</span><div class="select-wrap"><select data-option="optimized"><option value="0">${t('optionOptimized0')}</option><option value="1" selected>${t('optionOptimized1')}</option><option value="2">${t('optionOptimized2')}</option><option value="3">${t('optionOptimized3')}</option></select></div></label>
         <label><span>${t('optionPreset')}</span><div class="select-wrap"><select data-option="preset"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></div></label>
-        <label><span>${t('optionSuperResolution')}</span><div class="select-wrap"><select data-option="superResolution"><option value="Off">关闭</option><option value="M-INT8">M-INT8</option><option value="L-INT8">L-INT8</option><option value="M-FP16">M-FP16</option><option value="L-FP16">L-FP16</option></select></div></label>
+        <label><span>${t('optionSuperResolution')}</span><div class="select-wrap"><select data-option="superResolution"><option value="Off">${t('optionOff')}</option><option value="M-INT8">M-INT8</option><option value="L-INT8">L-INT8</option><option value="M-FP16">M-FP16</option><option value="L-FP16">L-FP16</option></select></div></label>
         <label data-xess class="hidden"><span>${t('optionFlowResolution')}</span><div class="select-wrap"><select data-option="xessFlow"><option>Coarse</option><option selected>Middle</option><option>Fine</option><option>CoarseAt4K</option></select></div></label>
         <label data-xess class="hidden"><span>${t('optionUseHudless')}</span><div class="select-wrap"><select data-option="xessHudless"><option>Auto</option><option value="1">1</option><option value="0">0</option></select></div></label>
       </div>
@@ -65,7 +65,26 @@ export function openDeployDialog(game, refresh) {
     const preset = $('[data-option="preset"]', modal);
     if (optimized) optimized.disabled = xess;
     if (preset) preset.disabled = xess;
+    const frames = $('[data-option="frames"]', modal);
+    const sixX = frames ? [...frames.options].find((option) => option.value === '5') : null;
+    if (sixX) sixX.disabled = xess;
+    if (xess && frames?.value === '5') frames.value = '3';
   };
+  const saved = mode.framegenOptions || {};
+  const restoreOption = (name, value) => {
+    if (!value) return;
+    const select = $(`[data-option="${name}"]`, modal);
+    const match = select ? [...select.options].find((option) => option.value === String(value)) : null;
+    if (match) select.value = match.value;
+  };
+  restoreOption('proxy', saved.proxySlot);
+  restoreOption('engine', saved['ini.FrameGeneration.Engine']);
+  restoreOption('frames', saved['ini.FrameGeneration.MaxGeneratedFrames']);
+  restoreOption('optimized', saved['ini.DLSSG.Optimized']);
+  restoreOption('preset', saved['ini.DLSSG.Preset']);
+  restoreOption('superResolution', saved['ini.SuperResolution.Mode']);
+  restoreOption('xessFlow', saved['ini.XeSSFG.FlowResolution']);
+  restoreOption('xessHudless', saved['ini.XeSSFG.UseHudless']);
   const engineSelect = $('[data-option="engine"]', modal);
   if (engineSelect) engineSelect.onchange = syncXess;
   syncXess();
@@ -114,14 +133,17 @@ async function deployGame(game, modal, refresh) {
   const ini = [
     { section: 'FrameGeneration', key: 'Engine', value: engine },
     { section: 'FrameGeneration', key: 'MaxGeneratedFrames', value: String(frames) },
-    { section: 'DLSSG', key: 'Optimized', value: String(optimized) },
-    { section: 'DLSSG', key: 'Preset', value: preset },
     { section: 'SuperResolution', key: 'Mode', value: superResolution },
   ];
   if (engine === 'XeSS') {
     ini.push(
       { section: 'XeSSFG', key: 'FlowResolution', value: xessFlow },
       { section: 'XeSSFG', key: 'UseHudless', value: xessHudless },
+    );
+  } else {
+    ini.push(
+      { section: 'DLSSG', key: 'Optimized', value: String(optimized) },
+      { section: 'DLSSG', key: 'Preset', value: preset },
     );
   }
   showProgress(t('deploy'));

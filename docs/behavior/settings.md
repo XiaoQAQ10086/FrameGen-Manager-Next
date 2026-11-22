@@ -16,7 +16,7 @@
 ## 设置文件
 
 - 位置：`<数据目录>\config\app.json`。
-- 字段：`schemaVersion`、`language`、`theme`、`autoScanOnStartup`、`showCovers`、`autoInstallReframework`。
+- 字段：`schemaVersion`、`language`、`theme`、`autoScanOnStartup`、`showCovers`、`autoInstallReframework`、`localCoversOnly`。
 - 读取失败或 JSON 损坏：隔离为 `app.json.bad`，使用默认值。
 - 写入：临时文件 + 原子替换；未知枚举值回退到默认。
 - `schemaVersion < 2` 的旧文件在读取时把 `language` 迁移为 `system`；`schemaVersion < 3` 的旧文件把 `autoInstallReframework` 迁移为 `true`。当前写回 `schemaVersion = 3`。
@@ -29,6 +29,7 @@
 | theme | `light`（固定浅色，暂不适配深色） |
 | autoScanOnStartup | `false` |
 | showCovers | `true` |
+| localCoversOnly | `false` |
 | autoInstallReframework | `true`（检测到 RE Engine 时随 DLSS5 自动安装 REFramework） |
 
 可选语言值：`system`、`chineseSimplified`、`english`。选择 `system` 时每次启动重新检测系统语言；手动选择中文或 English 后保持该选择。
@@ -50,9 +51,9 @@
 
 | 编号 | 条件 | 行为 |
 |---|---|---|
-| COVER-001 | 缓存 `<cache>\covers\<appid>.jpg` 存在且 >1 KB | 直接使用 |
-| COVER-002 | 安装目录向上 6 层内找到 `steamapps` | 以父目录为 Steam 根 |
-| COVER-003 | `userdata\*\config\grid\<appid>_library_600x900.jpg` 存在 | 选择最新修改的一张 |
+| COVER-001 | 缓存 `<cache>\covers\<appid>_2x.jpg` 或 `<appid>.jpg` 存在且 >1 KB | 直接使用（`_2x` 兼容 C# 版本已有缓存） |
+| COVER-002 | 安装目录向上 6 层内找到 `steamapps`；否则用注册表/默认路径定位 Steam | 以定位到的目录为 Steam 根 |
+| COVER-003 | `userdata\*\config\grid\<appid>_*` 存在 | 先 `_library_600x900_2x`，再普通竖版/header/hero；同后缀跨用户选最新修改的一张 |
 | COVER-004 | 本地无网格封面 | 依次尝试 `appcache\librarycache` 的竖版/header/hero |
 | COVER-005 | 本地仍无且 appid 全为数字 | 从 Steam CDN 三个主机依次下载 2x 竖版 → 竖版 → header |
 | COVER-006 | 下载内容 <1 KB、>8 MB 或不是 JPEG 魔数 | 丢弃，不写缓存 |
@@ -67,4 +68,6 @@
 ## Electron/Rust 实现状态（2026-11-22）
 
 - `autoScanOnStartup` 在启动加载设置、缓存和首屏后生效：为 `true` 时延迟约 800ms 调用一次完整 `library.scan`，进度显示在左下角；成功不弹提示，失败仍按错误码提示。默认 `false`。
-- `autoInstallReframework` 仍由部署流程读取；其余字段（`language`、`showCovers`）沿用现有行为。
+- `autoInstallReframework` 由部署流程读取；`showCovers=false` 时封面加载直接跳过，卡片显示首字母占位；`language` 沿用现有行为。
+- `localCoversOnly=true` 时 `cover` 命令不访问网络：Steam 只读本机缓存/库图片，其他游戏用 EXE 图标。
+- 封面完全离线可用范围：Steam 游戏优先读本机缓存与 `appcache/librarycache`、`userdata/*/config/grid`；Epic/Xbox/散装/手动游戏本地只有 EXE 图标。只有本地找不到且网络在线时才访问 Steam 接口/CDN；离线不会发起网络请求。

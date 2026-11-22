@@ -45,6 +45,8 @@ export async function renderAbout(root) {
           <div class="ctitle">${t('aboutStartup')}</div>
           <div class="kv2"><span>${t('aboutStartupScan')}<br><small class="muted">${t('aboutStartupScanHint')}</small></span>
             <label class="switch"><input type="checkbox" data-setting="autoScanOnStartup" ${settings.autoScanOnStartup ? 'checked' : ''}><span></span></label></div>
+          <div class="kv2"><span>${t('aboutLocalCovers')}<br><small class="muted">${t('aboutLocalCoversHint')}</small></span>
+            <label class="switch"><input type="checkbox" data-setting="localCoversOnly" ${settings.localCoversOnly ? 'checked' : ''}><span></span></label></div>
         </section>
         <section class="panel">
           <div class="ctitle">${t('aboutReEngine')}</div>
