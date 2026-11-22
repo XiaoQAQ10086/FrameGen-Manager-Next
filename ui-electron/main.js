@@ -47,6 +47,36 @@ process.env.FGM_PACKS_DIR ||= path.join(appRoot, 'packs');
 
 const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
 
+function argValue(prefix) {
+  const found = process.argv.find((arg) => arg.startsWith(prefix));
+  return found ? found.slice(prefix.length) : '';
+}
+
+const elevatedSpoofMode = argValue('--elevated-spoof=');
+if (elevatedSpoofMode) {
+  const adapterIndex = Number(argValue('--spoof-adapter=') || 0);
+  const preset = Buffer.from(argValue('--spoof-preset='), 'base64').toString('utf8');
+  const mode = argValue('--spoof-mode=') || 'backup';
+  const resultPath = argValue('--spoof-result=');
+  (async () => {
+    let result;
+    try {
+      const name = elevatedSpoofMode === 'restore' ? 'gpuSpoof.restore' : 'gpuSpoof.apply';
+      const payload = elevatedSpoofMode === 'restore'
+        ? { adapterIndex, mode }
+        : { adapterIndex, preset };
+      result = JSON.parse(await native.invoke(name, payload));
+    } catch (error) {
+      result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
+    }
+    try {
+      if (resultPath) fs.writeFileSync(resultPath, JSON.stringify(result), 'utf8');
+    } catch {}
+    app.exit(result && result.ok ? 0 : 1);
+  })();
+}
+
+
 const perfEnabled = process.env.FGM_PERF === '1';
 const perfPath = () => path.join(process.env.FGM_DATA_DIR, 'logs', 'perf.log');
 
@@ -173,6 +203,64 @@ ipcMain.on('fgm:perf', (_event, entry) => {
   if (entry && typeof entry.name === 'string') writePerf('renderer', entry.name, entry.at, entry.detail);
 });
 
+const { spawn } = require('node:child_process');
+
+function psQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+// GPU name spoofing writes HKLM, so the main process cannot do it without an
+// elevated token. Relaunch ourselves in a headless elevated mode, wait for the
+// result file, and hand the result back to the renderer.
+function elevateSpoof(name, payload) {
+  return new Promise((resolve) => {
+    const resultPath = path.join(
+      app.getPath('temp'),
+      `fgm-spoof-${process.pid}-${Date.now()}.json`,
+    );
+    const mode = name === 'gpuSpoof.restore' ? 'restore' : 'apply';
+    const args = [
+      `--elevated-spoof=${mode}`,
+      `--spoof-adapter=${Number(payload.adapterIndex) || 0}`,
+      `--spoof-preset=${Buffer.from(String(payload.preset || ''), 'utf8').toString('base64')}`,
+      `--spoof-mode=${String(payload.mode || 'backup')}`,
+      `--spoof-result=${resultPath}`,
+    ];
+    const commandArgs = packaged ? args : [appRoot, ...args];
+    const argList = commandArgs
+      .map((arg) => psQuote(arg.includes(' ') ? `"${arg}"` : arg))
+      .join(',');
+    const script = `$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${argList}) -Verb RunAs -PassThru -Wait; exit $p.ExitCode } catch { exit 1223 }`;
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    child.on('error', () => {
+      resolve({ ok: false, code: 'ElevationFailed', message: 'administrator elevation failed' });
+    });
+    child.on('close', (code) => {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+      } catch {}
+      try {
+        fs.unlinkSync(resultPath);
+      } catch {}
+      if (parsed) {
+        resolve(parsed);
+        return;
+      }
+      resolve({
+        ok: false,
+        code: code === 1223 ? 'ElevationCancelled' : 'ElevationFailed',
+        message: code === 1223
+          ? 'administrator elevation was cancelled'
+          : 'administrator elevation failed',
+      });
+    });
+  });
+}
+
 ipcMain.handle('fgm:call', async (_event, name, payload) => {
   const callStart = perfEnabled ? performance.now() : 0;
   let callOk = true;
@@ -181,7 +269,15 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
       return { ok: true, data: native.version() };
     }
     const text = await native.invoke(name, payload || {});
-    const data = JSON.parse(text);
+    let data = JSON.parse(text);
+    if (
+      data
+      && data.ok === false
+      && data.code === 'AccessDenied'
+      && (name === 'gpuSpoof.apply' || name === 'gpuSpoof.restore')
+    ) {
+      data = await elevateSpoof(name, payload || {});
+    }
     if (data && data.ok === false) {
       return {
         ok: false,
@@ -210,7 +306,7 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
 
 const FEEDBACK_API = 'https://laobiao-feedback.pages.dev/api/feedback';
 const FEEDBACK_QUERY = 'https://laobiao-feedback.pages.dev/api/feedback/query';
-const FEEDBACK_UA = 'FrameGen-Manager-Next/2.3.9';
+const FEEDBACK_UA = 'FrameGen-Manager-Next/2.4.0';
 const feedbackHistoryPath = () => path.join(process.env.FGM_DATA_DIR, 'state', 'feedback-history.json');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -434,13 +530,13 @@ ipcMain.handle('fgm:window', (event, action) => {
   }
 });
 
-app.whenReady().then(() => {
+if (!elevatedSpoofMode) app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
-app.on('window-all-closed', () => {
+if (!elevatedSpoofMode) app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

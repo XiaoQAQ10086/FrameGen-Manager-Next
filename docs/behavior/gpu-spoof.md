@@ -70,4 +70,5 @@
 - 备份文件 `state/gpu-name/manifest.json` 先按 Rust 格式解析；失败时尝试 C# 2.x 的 `{schemaVersion, savedAt, entries:[{enumKey, existedBefore, original, applied, driverName}]}` 格式，取一个条目迁移成单适配器 manifest 并原子写回，`original` 为空时用 `driverName` 兜底。
 - 两种格式都无法解析时，把文件重命名为 `manifest.json.bad` 并按“没有备份”处理，不再返回 `Internal`。这样显卡伪装面板和帧生成页的 `refresh()` 不会因为一个可选备份文件损坏而整体失败（2.3.6 之前升级用户会遇到“扫描失败：Internal”、左侧面板一直显示“正在加载游戏库缓存…”）。
 - 迁移逻辑有单测：`migrates_the_csharp_backup_format`、`quarantines_an_unreadable_manifest_without_failing_the_page`。
+- 应用/还原需要写 HKLM；普通权限启动时由 Electron 主进程自动用 `Start-Process -Verb RunAs` 启动一个无窗口的自身进程完成操作（一次 UAC），结果通过临时 JSON 回传，取消 UAC 会返回 `ElevationCancelled`，不修改任何名称。
 - 应用伪装时写三处：Enum 的 `DeviceDesc`、显示类键 `Control\Class\{GUID}\<index>\DriverDesc`（通过实例键 `Driver` 值定位）、以及 `Control\Video\{GUID}\0000` 的 `DriverDesc`/`HardwareInformation.AdapterString`/`HardwareInformation.ChipType`（用 Enum 的 `HardwareID` 前缀匹配 `MatchingDeviceId`）。任务管理器、DXDIAG、WMI 都会读取这些名称，**需要重启**才刷新；只改 `DeviceDesc` 时软件内立即显示新名称，但任务管理器可能仍是驱动原名。附加写入失败不阻断操作，还原时全部写回 `manifest.driverName`。

@@ -152,6 +152,8 @@ export async function call(name, payload) {
     const error = new Error(reply.error?.message || reply.error?.code || '调用失败');
     error.code = reply.error?.code;
     error.command = name;
+    if (error.code === 'ElevationCancelled') error.message = t('spoofElevationCancelled');
+    if (error.code === 'ElevationFailed') error.message = t('spoofElevationFailed');
     throw error;
   }
   if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };

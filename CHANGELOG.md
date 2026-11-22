@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+- 修复普通权限下显卡型号伪装/还原提示“还原不了、伪装不生效”：应用/还原自动弹出一次 UAC，以无窗口的自身进程写入 HKLM；取消授权不会改任何名称。
+- 伪装名称同步写入 Enum `DeviceDesc`、显示类 `DriverDesc` 和 `Control\Video` 的 `DriverDesc`/`AdapterString`/`ChipType`；还原全部写回，仍需重启后任务管理器才刷新。
+- 卸载时询问是否删除 `%LOCALAPPDATA%\FrameGen-Manager-Next`（默认保留备份），始终清理 `%TEMP%\FrameGen-Manager-Next`。
+- 更新说明过长时使用更高的滚动区并常显滚动条，不再看起来像被截断。
+- 内置资产升级完成后数量会递减，没有剩余项时自动关闭弹窗。
+
 ## 2.3.9
 
 - 封面优先使用本机资源：复用 C# 版本的 `<appid>_2x.jpg` 缓存、Steam `appcache/librarycache`、`userdata/*/config/grid`（跨用户选最新、优先 2x），Steam 目录识别失败时回退到注册表定位；新增关于页“只使用本地封面”，开启后完全不访问网络。
