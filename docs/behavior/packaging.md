@@ -32,7 +32,8 @@
 
 ## 卸载
 
-- 安装版卸载通过 Inno `[UninstallDelete]` 删除 `{app}\userdata` 与 `{app}\logs`。
+- 安装版卸载通过 Inno `[UninstallDelete]` 删除 `{app}\userdata`、`{app}\logs` 和 `%TEMP%\FrameGen-Manager-Next`（更新安装包暂存）。
+- 安装版数据目录 `%LOCALAPPDATA%\FrameGen-Manager-Next`（游戏库、部署备份、设置、缓存、日志）在卸载结束时会弹窗询问是否一并删除；默认选择“否”以保留还原游戏文件所需的备份。静默卸载不弹窗、保留数据。
 - 便携版不写注册表；删除程序目录即完成卸载。
 
 ## 尚未完成

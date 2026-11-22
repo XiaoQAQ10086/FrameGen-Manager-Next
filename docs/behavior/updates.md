@@ -9,9 +9,9 @@
 - `fgm-infra/src/process/process_launcher.rs`：`launch_detached` 启动安装包；`open_url` 只接受 http/https 并通过 `rundll32 url.dll,FileProtocolHandler` 打开系统浏览器。
 - 下载基于 `fgm-infra/src/net` 的 WinHTTP，支持重定向、取消和进度回调。
 - `fgm-ffi/src/commands_update.rs`：`fgm_update_check_json`、`fgm_update_download_json`（返回路径与 `portable`）、`fgm_update_install_json`、`fgm_update_open_json`。
-- Electron：关于页“更新”卡片手动检查（`force: true`）后打开更新弹窗，显示当前/最新版本、更新说明、夸克网盘与百度网盘按钮；下载在弹窗内显示进度条、百分比与实时速度（500ms 轮询 `operation.progress`，防重入、窗口隐藏暂停），取消按钮立即请求 `operation.cancel` 并关闭弹窗，下载器随即删除 `.part` 临时文件。安装版下载完成后启动安装包，便携版只提示手动替换。
+- Electron：关于页“更新”卡片手动检查（`force: true`）后打开更新弹窗，显示当前/最新版本、更新说明（超长时在弹窗内滚动，滚动条常显，不截断）、夸克网盘与百度网盘按钮；下载在弹窗内显示进度条、百分比与实时速度（500ms 轮询 `operation.progress`，防重入、窗口隐藏暂停），取消按钮立即请求 `operation.cancel` 并关闭弹窗，下载器随即删除 `.part` 临时文件。安装版下载完成后启动安装包，便携版只提示手动替换。
 - 自动检查结果在 `state/update-check.json` 缓存 24 小时；24 小时内启动不再联网，关于页手动检查始终强制刷新。缓存保存完整 manifest，下载时可直接复用，避免重复检查。
-- 安装包卸载项由 `build/installer-next.iss` 的 `[UninstallDelete]` 清理 `%LOCALAPPDATA%\FrameGen-Manager-Next` 与 `%TEMP%\FrameGen-Manager-Next`。
+- 卸载时 Inno `[UninstallDelete]` 清理 `%TEMP%\FrameGen-Manager-Next`；`%LOCALAPPDATA%\FrameGen-Manager-Next` 由卸载结束时的确认框决定是否删除（静默卸载保留）。
 - 启动后延迟静默检查一次；结果按 24 小时缓存。`update.json` 由发布脚本生成。
 - 测试：`rust/crates/fgm-infra/tests/updates.rs`（本地 HTTP 清单 + 安装包下载）、`downloader.rs`、`update_source.rs`。
 
@@ -44,7 +44,7 @@
 - 安装/卸载界面跟随 Windows 显示语言：中文系统显示简体中文，其他语言显示英文。
 - 发布只产出安装包，不生成便携 zip；便携版仅用于本地测试。
 - 标准卸载入口为 Windows“设置 > 应用”中的 `FrameGen Manager-Next`，由 Inno 卸载器删除安装目录、快捷方式和卸载注册项。
-- 卸载前调用 `FrameGenManager-Next.exe --uninstall-cleanup`，额外删除本地数据目录、更新临时目录、旧版 Next 数据目录和开始菜单磁贴缓存；详见 [ADR-0011](../decisions/ADR-0011-inno-setup-installer.md)。
+- 卸载结束时由 Inno `[Code]` 弹窗询问是否删除本地数据目录（默认保留备份）；更新临时目录始终清理。Electron 版没有 `--uninstall-cleanup` 参数。
 - 2.0.1 的 Velopack 安装会在 2.0.2 安装时清理旧安装文件/快捷方式/卸载项，但保留本地游戏库、配置和备份。
 - 2.0.2 升级时根据 `install-manifest.txt` 清空旧安装目录后再写入新版本，避免旧文件残留。
 

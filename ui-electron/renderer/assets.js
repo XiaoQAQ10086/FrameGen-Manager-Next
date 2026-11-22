@@ -16,7 +16,7 @@ export function showAssetReport(report) {
   overlay.innerHTML = `
     <section class="modal confirm-modal asset-update-modal" role="dialog" aria-modal="true">
       <header class="modal-head"><h2>${t('assetUpdateTitle')}</h2></header>
-      ${upgrades.length ? `<p class="hint">${t('assetUpdateUpgradeHint', { count: upgrades.length })}</p>
+      ${upgrades.length ? `<p class="hint" data-upgrade-hint>${t('assetUpdateUpgradeHint', { count: upgrades.length })}</p>
         <div class="asset-update-groups">
           ${upgrades.map((item) => `<div class="asset-update-group"><b>${esc(folderName(item.targetDirectory))}</b><span class="muted small">${esc(item.family)} · ${esc(item.oldVersion)} → ${esc(item.newVersion)}</span><button class="btn small success" data-asset-upgrade data-target="${esc(item.targetDirectory)}" type="button">${t('assetUpdateUpgrade')}</button></div>`).join('')}
         </div>` : ''}
@@ -47,6 +47,12 @@ export function showAssetReport(report) {
       const reply = await call('assets.upgrade', { targetDir: button.dataset.target });
       toast(reply.upgraded ? t('assetUpdateUpgraded') : t('assetUpdateLatest'));
       button.closest('.asset-update-group')?.remove();
+      const remaining = overlay.querySelectorAll('[data-asset-upgrade]').length;
+      const hint = overlay.querySelector('[data-upgrade-hint]');
+      if (hint) {
+        if (remaining > 0) hint.textContent = t('assetUpdateUpgradeHint', { count: remaining });
+        else hint.remove();
+      }
     } catch (error) {
       toast(error.message, 'error');
       button.disabled = false;
