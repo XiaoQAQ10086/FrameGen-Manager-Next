@@ -1,16 +1,16 @@
 {
-  "version": "2.3.8",
-  "notes": "【改进】\r\n1. 所有页面取消显卡门槛，任何显卡都可部署，仅显示型号与驱动版本\r\n2. 修复“每次启动自动扫描游戏库”开关不生效\r\n3. 修复手动添加游戏要选两次、连弹两次文件框\r\n4. 修复 C# 2.x 显卡伪装备份导致的“扫描失败：Internal”和页面一直加载\r\n5. 扫描与刷新错误分开提示，扫描期间防止重复点击\r\n6. 所有失败命令写入日志，诊断包可直接定位",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.3.8",
+  "version": "2.3.9",
+  "notes": "【改进】\r\n1. 封面优先本机图片，并新增“只使用本地封面”开关\r\n2. 修复 HAGS 重启后仍显示“待重启生效”\r\n3. 显卡伪装同时写入任务管理器读取的名称（需管理员并重启）\r\n4. 帧生成补齐 6X，选项措辞对齐上游并校验合法值\r\n5. 修复“更新”被当成“还原”执行，部署选项会记住\r\n6. RTSS 提示只在 Smooth Motion 页显示",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.3.9",
   "installer": {
-    "name": "FrameGenManagerNext-2.3.8-win-Setup.exe",
-    "size": 394269930,
-    "sha256": "7A875088304956002D75F5AD00AEB3A65E2F6ED6E1D8719EC583CEFBA4784EB3",
+    "name": "FrameGenManagerNext-2.3.9-win-Setup.exe",
+    "size": 394276543,
+    "sha256": "72F8D882B6C189AC790170D7C0D44C66B73E77EED5CD5117479464C31ED12026",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.8/FrameGenManagerNext-2.3.8-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.8/FrameGenManagerNext-2.3.8-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.8/FrameGenManagerNext-2.3.8-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.8/FrameGenManagerNext-2.3.8-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.9/FrameGenManagerNext-2.3.9-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.9/FrameGenManagerNext-2.3.9-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.9/FrameGenManagerNext-2.3.9-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.9/FrameGenManagerNext-2.3.9-win-Setup.exe"
     ]
   }
 }

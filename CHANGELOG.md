@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.9（未发布）
+## 2.3.9
 
 - 封面优先使用本机资源：复用 C# 版本的 `<appid>_2x.jpg` 缓存、Steam `appcache/librarycache`、`userdata/*/config/grid`（跨用户选最新、优先 2x），Steam 目录识别失败时回退到注册表定位；新增关于页“只使用本地封面”，开启后完全不访问网络。
 - 修复 `showCovers=false` 未被读取的问题。
