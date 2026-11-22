@@ -53,6 +53,7 @@ export function showAssetReport(report) {
         if (remaining > 0) hint.textContent = t('assetUpdateUpgradeHint', { count: remaining });
         else hint.remove();
       }
+      if (!overlay.querySelector('.asset-update-group')) setTimeout(close, 600);
     } catch (error) {
       toast(error.message, 'error');
       button.disabled = false;
