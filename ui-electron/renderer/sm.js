@@ -1,5 +1,5 @@
 import {
-  $, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, isNvidiaGpu, prettyPath, showProgress, state,
+  $, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, prettyPath, showProgress, state,
   syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
@@ -73,14 +73,14 @@ export async function renderSm(root) {
 
 function renderCompat(panel) {
   const gpu = state.gpu;
-  const ready = isNvidiaGpu(gpu);
+  const ready = Boolean(gpu);
   panel.innerHTML = `
     <div class="ctitle">${t('smCompatibilityTitle')}</div>
     <div class="chips"><span class="chip ${ready ? 'ok' : 'warn'}">${ready ? t('smReady') : t('smUpdate')}</span></div>
     <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
     <div class="kv2"><span>${t('smMinimum')}</span><b class="badge">616.64</b></div>
-    <p class="hint">${gpu ? (ready ? (gpu.driverSupported ? t('smDriverOk') : t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' })) : t('gpuIncompatible')) : t('gpuMissing')}</p>
+    <p class="hint">${gpu ? (gpu.driverSupported ? t('smDriverOk') : t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' })) : t('gpuMissing')}</p>
     ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
 }
 
@@ -135,11 +135,9 @@ function cardMarkup(game, index) {
   const framegenOn = (mode.framegen || 'notDeployed') !== 'notDeployed';
   const anrOn = (mode.anr || 'notDeployed') !== 'notDeployed';
   const outdated = component === 'outdated';
-  const gpuBlocked = !isNvidiaGpu(state.gpu);
   const conflict = framegenOn || anrOn;
-  const blocked = !missing && ((conflict && !enabled) || (gpuBlocked && !enabled));
-  const blockedTitle = framegenOn ? t('smConflict')
-    : (anrOn ? t('anrConflict') : t('gpuIncompatible'));
+  const blocked = !missing && conflict && !enabled;
+  const blockedTitle = framegenOn ? t('smConflict') : t('anrConflict');
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
   return `
@@ -272,7 +270,7 @@ function bind(root) {
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
-          await call('library.addManual', { path: picked.path });
+          await call('library.addManual', { exePath: picked.path });
           const reply = await call('library.list');
           state.games = reply.games || [];
           await load();

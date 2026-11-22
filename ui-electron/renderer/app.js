@@ -6,7 +6,7 @@ import { renderAnr } from './anr.js';
 import { renderLogs } from './logs.js';
 import { renderAbout } from './about.js';
 import { renderDonate } from './donate.js';
-import { renderFramegen, refresh } from './framegen.js';
+import { renderFramegen, refresh, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog } from './deploy.js';
 import { autoCheckUpdate } from './update.js';
@@ -217,6 +217,11 @@ async function boot() {
   loadCovers();
   window.addEventListener('resize', moveIndicator);
   modesPromise.catch(() => {});
+  if (state.settings.autoScanOnStartup) {
+    setTimeout(() => {
+      scanLibrary({ silent: true }).catch(() => {});
+    }, 800);
+  }
 }
 
 

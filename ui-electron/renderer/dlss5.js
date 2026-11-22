@@ -1,4 +1,4 @@
-import { $, call, confirmAction, esc, githubIcon, hideProgress, isNvidiaGpu, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
+import { $, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
@@ -163,7 +163,7 @@ function bind(root) {
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
-          await call('library.addManual', { path: picked.path });
+          await call('library.addManual', { exePath: picked.path });
           state.games = (await call('library.list')).games || [];
           await load(root);
           cachedAt = Date.now();
@@ -192,7 +192,6 @@ function openDetail(root, game) {
   detailApi = 'auto';
   detailProxy = 'auto';
   const reply = inspections[game.id] || {};
-  const gpuBlocked = !isNvidiaGpu(state.gpu);
   const locked = reply.state === 'installed' || reply.state === 'installedWithoutManifest';
   const update = reply.state === 'outdated';
   detail?.remove();
@@ -225,14 +224,13 @@ function openDetail(root, game) {
           </div>
         </div>
         <p class="hint">${t('dlss5DetailSubtitle')}</p>
-        ${gpuBlocked ? `<p class="hint danger">${t('gpuIncompatible')}</p>` : ''}
       </div>
       <footer class="modal-foot">
         <span class="muted small">${t('deployCloseGameHint')}</span>
         <div class="foot-actions">
           <button class="btn" data-action="open-folder" type="button">${t('openFolder')}</button>
           <button class="btn danger" data-action="uninstall" type="button" ${deployed(reply) ? '' : 'disabled'}>${t('dlss5Uninstall')}</button>
-          <button class="btn success" data-action="install" type="button" ${gpuBlocked || locked ? 'disabled' : ''} ${gpuBlocked ? `title="${esc(t('gpuIncompatible'))}"` : (locked ? `title="${esc(t('dlss5Deployed'))}"` : '')}>${update ? t('dlss5Update') : t('dlss5Install')}</button>
+          <button class="btn success" data-action="install" type="button" ${locked ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : ''}>${update ? t('dlss5Update') : t('dlss5Install')}</button>
         </div>
       </footer>
     </section>`;

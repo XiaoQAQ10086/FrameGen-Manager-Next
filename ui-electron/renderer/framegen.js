@@ -1,6 +1,6 @@
 import {
   $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, folderIcon, githubIcon, hagsClass, hagsLabel,
-  hideProgress, isNvidiaGpu, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
+  hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
   toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
@@ -126,14 +126,10 @@ function cardMarkup(game, index) {
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
   const smBlocked = smOn && !deployed;
   const anrOn = mode.anr && mode.anr !== 'notDeployed';
-  const gpuPending = !state.gpu;
-  const gpuBlocked = !gpuPending && !isNvidiaGpu(state.gpu);
   const modesPending = !state.modesReady;
-  const blocked = smBlocked || (anrOn && !deployed) || (gpuBlocked && !deployed)
-    || ((gpuPending || modesPending) && !deployed);
+  const blocked = smBlocked || (anrOn && !deployed) || (modesPending && !deployed);
   const blockedTitle = smBlocked ? t('smConflict')
-    : (anrOn ? t('anrConflict')
-      : (gpuPending || modesPending ? t('libraryStatusLoading') : t('gpuIncompatible')));
+    : (anrOn ? t('anrConflict') : t('libraryStatusLoading'));
   const occupied = (mode.proxies || []).filter((entry) => !entry.ownedByFramegen);
   return `
     <article class="gcard" style="animation-delay:${Math.min(index * 35, 350)}ms">
@@ -152,7 +148,6 @@ function cardMarkup(game, index) {
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
             ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
             ${anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}
-            ${gpuBlocked ? `<span class="badge danger">${esc(t('gpuIncompatible'))}</span>` : ''}
           </div>
         </div>
       </div>
@@ -239,7 +234,7 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
 
 let scanBusy = false;
 
-async function scan() {
+export async function scan({ silent = false } = {}) {
   if (scanBusy) return;
   scanBusy = true;
   $('[data-action="scan"]')?.classList.add('loading');
@@ -276,7 +271,7 @@ async function scan() {
       toast(t('scanRefreshFailed', { reason: errorDetail(error) }), 'error');
       return;
     }
-    toast(t('scanComplete'));
+    if (!silent) toast(t('scanComplete'));
   } finally {
     scanBusy = false;
     $('[data-action="scan"]')?.classList.remove('loading');
@@ -287,7 +282,7 @@ async function scan() {
 async function addGame() {
   const picked = await call('pickExecutable', { title: t('pickExeTitle') });
   if (picked.cancelled) return;
-  await call('library.addManual', { path: picked.path });
+  await call('library.addManual', { exePath: picked.path });
   await refresh();
   toast('已添加游戏');
 }

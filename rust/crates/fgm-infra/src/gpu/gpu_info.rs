@@ -10,10 +10,3 @@ pub struct GpuInfo {
     pub driver_supported: bool,
     pub hags: HagsState,
 }
-
-impl GpuInfo {
-    /// True when the detected adapter is an NVIDIA GPU of any generation.
-    pub fn is_nvidia(&self) -> bool {
-        self.name.to_ascii_lowercase().contains("nvidia")
-    }
-}

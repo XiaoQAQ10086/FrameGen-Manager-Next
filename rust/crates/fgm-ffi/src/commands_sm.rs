@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use fgm_domain::error::{AppError, ErrorCode};
+use fgm_domain::gpu::GpuRoute;
 use fgm_domain::version::VERSION;
 use fgm_infra::deployment::DeploymentInspector;
 use fgm_infra::paths::AppPaths;
@@ -57,14 +58,8 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     let target_directory = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    let gpu = fgm_infra::gpu::GpuDetector::detect_cached(&paths).ok_or_else(|| {
-        AppError::new(ErrorCode::GpuUnsupported).with("reason", "NVIDIA GPU not detected")
-    })?;
-    if !gpu.is_nvidia() {
-        return Err(AppError::new(ErrorCode::GpuUnsupported)
-            .with("route", format!("{:?}", gpu.route))
-            .with("reason", "Smooth Motion requires an NVIDIA GPU"));
-    }
+    let route = fgm_infra::gpu::GpuDetector::detect_cached(&paths)
+        .map_or(GpuRoute::Unsupported, |gpu| gpu.route);
     for (family, owner) in [("framegen.sm86", "framegen"), ("anr", "anr")] {
         let other =
             DeploymentInspector::inspect(family, &target_directory, &paths.backups(), None)?;
@@ -80,7 +75,7 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     }
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
     let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::enable(
-        gpu.route,
+        route,
         &request.game,
         &executable,
         &target_directory,

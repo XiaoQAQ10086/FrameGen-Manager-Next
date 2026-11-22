@@ -63,3 +63,8 @@
 
 - 只有 Steam 游戏有封面；Epic/WeGame/散装仍为空。
 - 语言切换不会重建已经显示的游戏状态文本，需要刷新或重新进入页面。
+
+## Electron/Rust 实现状态（2026-11-22）
+
+- `autoScanOnStartup` 在启动加载设置、缓存和首屏后生效：为 `true` 时延迟约 800ms 调用一次完整 `library.scan`，进度显示在左下角；成功不弹提示，失败仍按错误码提示。默认 `false`。
+- `autoInstallReframework` 仍由部署流程读取；其余字段（`language`、`showCovers`）沿用现有行为。

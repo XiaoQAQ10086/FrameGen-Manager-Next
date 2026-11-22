@@ -105,15 +105,12 @@ function cardMarkup(game, index) {
   const mode = modes[game.id] || {};
   const anr = mode.anr || 'notDeployed';
   const deployed = anr !== 'notDeployed';
-  const route = String(state.gpu?.route || '').toLowerCase();
-  const gpuBlocked = Boolean(state.gpu) && !['sm86', 'sm75', 'notneeded', 'gtx16', 'unsupported'].includes(route);
   const framegenOn = (mode.framegen || 'notDeployed') !== 'notDeployed';
   const smOn = mode.smoothMotion === 'on'
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
   const conflict = framegenOn || smOn;
-  const blocked = !packageInfo || gpuBlocked || (conflict && !deployed);
-  const blockedTitle = framegenOn ? t('framegenConflict')
-    : (smOn ? t('smConflict') : t('gpuIncompatible'));
+  const blocked = !packageInfo || (conflict && !deployed);
+  const blockedTitle = framegenOn ? t('framegenConflict') : t('smConflict');
   const anrVersion = mode.anrVersion || mode.anrPackVersion;
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
   const cover = state.covers[game.id];
@@ -131,7 +128,6 @@ function cardMarkup(game, index) {
             ${deployed ? `<span class="badge ${anr === 'needsRepair' ? 'warn' : 'ok'}">${esc(`${anrLabel(anr)}${anrVersion ? ` ${t('assetVersionLabel')}：${anrVersion}` : ''}`)}</span>` : ''}
             ${framegenOn ? `<span class="badge danger">${esc(t('framegenConflict'))}</span>` : ''}
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
-            ${gpuBlocked ? `<span class="badge danger">${esc(t('gpuIncompatible'))}</span>` : ''}
             ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
           </div>
         </div>
@@ -276,7 +272,7 @@ function bind(root) {
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
-          await call('library.addManual', { path: picked.path });
+          await call('library.addManual', { exePath: picked.path });
           state.games = (await call('library.list')).games || [];
           await load();
           renderGames(root);

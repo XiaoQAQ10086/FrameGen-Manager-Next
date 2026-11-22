@@ -1,11 +1,11 @@
 {
   "version": "2.3.7",
-  "notes": "【改进】\r\n1. 帧生成、Smooth Motion、DLSS5 只要检测到 NVIDIA 显卡即可部署，不再限制型号或驱动版本\r\n2. Smooth Motion 组件按显卡路由自动选择，未知型号回退到对应组件包\r\n3. 修复 C# 2.x 显卡伪装备份导致的“扫描失败：Internal”和页面一直加载\r\n4. 扫描与刷新错误分开提示，扫描期间按钮进入加载态防止重复点击\r\n5. 所有失败命令写入日志，诊断包可直接定位",
+  "notes": "【改进】\r\n1. 所有页面取消显卡门槛，任何显卡都可部署，仅显示型号与驱动版本\r\n2. 修复“每次启动自动扫描游戏库”开关不生效\r\n3. 修复手动添加游戏要选两次、连弹两次文件框\r\n4. 修复 C# 2.x 显卡伪装备份导致的“扫描失败：Internal”和页面一直加载\r\n5. 扫描与刷新错误分开提示，扫描期间防止重复点击\r\n6. 所有失败命令写入日志，诊断包可直接定位",
   "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.3.7",
   "installer": {
     "name": "FrameGenManagerNext-2.3.7-win-Setup.exe",
-    "size": 394275605,
-    "sha256": "3292A5654D31DAE27A4268BBF17737B5C97D949540856C51F404A45FA01A2F96",
+    "size": 394276364,
+    "sha256": "6AF3A82EDAB2A5515B184AECC74A70AF82AA5265157BF65FEAFA4027DA081ECD",
     "urls": [
       "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.7/FrameGenManagerNext-2.3.7-win-Setup.exe",
       "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.3.7/FrameGenManagerNext-2.3.7-win-Setup.exe",

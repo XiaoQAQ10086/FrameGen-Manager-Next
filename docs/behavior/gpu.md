@@ -45,11 +45,12 @@
 
 | 功能 | 部署条件 | 说明 |
 |---|---|---|
-| 帧生成 | 检测到 NVIDIA 显卡 | 不按型号或驱动版本阻断；实际能否出帧由游戏与驱动决定 |
-| Smooth Motion | 检测到 NVIDIA 显卡 | 不按型号或驱动版本阻断；组件包按路由选择，NVAPI 写入失败会回滚 |
-| DLSS5 | 检测到 NVIDIA 显卡 | 不按型号阻断；图形 API 仍需可识别 |
+| 帧生成 | 无显卡门槛 | 任何显卡、甚至未检测到显卡都允许部署；能否出帧由游戏与驱动决定 |
+| Smooth Motion | 无显卡门槛 | 组件包按路由选择；NVAPI 写入失败会回滚 |
+| DLSS5 | 无显卡门槛 | 图形 API 仍需可识别 |
+| ANR | 无显卡门槛 | 只检查资产包与模式冲突 |
 
-“检测到 NVIDIA”指 `GpuInfo.name` 含 `NVIDIA`（`nvidia-smi` 或注册表回退）。AMD/Intel 仍返回 `GpuUnsupported`。`GpuRoute` 与 `driver_supported` 只用于界面展示和组件包选择，不再作为部署闸门。
+`GpuRoute` 与 `driver_supported` 只用于界面展示、日志和组件包选择，不再作为任何页面的部署闸门。GPU 名称/驱动版本仍会检测并显示，供用户判断。
 
 表里的旧 C# 路由分类（`Supported` / `DriverTooOld` / `GpuNotSupported` / `GpuNotNeeded`）仅作为历史对照保留在旧版本；Rust 版不再据此拦截。
 

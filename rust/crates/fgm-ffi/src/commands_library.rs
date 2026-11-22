@@ -18,7 +18,7 @@ use super::{error_json, execute, execute_request};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AddManualRequest {
-    #[serde(default)]
+    #[serde(default, alias = "path")]
     exe_path: Option<String>,
     #[serde(default)]
     data_dir: Option<String>,
