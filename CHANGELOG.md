@@ -8,6 +8,7 @@
 - “扫描失败”不再把扫描后的列表刷新错误算进去：扫描本身失败、刷新失败分别提示，并附带失败的命令名与错误码。
 - 所有 FFI 命令失败都会写入 `logs/fgm.log` 的 `command failed`（command/code/reason），导出的诊断包可直接定位是哪个命令失败。
 - 打开帧生成页刷新失败时也会提示具体命令，而不是静默失败。
+- 修复 C# 2.x 升级用户带显卡伪装备份时 `gpuSpoof.inspect` 返回 `Internal`、帧生成页左侧一直“正在加载游戏库缓存…”并弹出“扫描失败：Internal”的问题：自动迁移 C# 的 `entries/enumKey/applied/original` 备份格式；无法解析的备份重命名为 `.json.bad`，不再阻断扫描与页面刷新。
 
 ## 2.3.6
 

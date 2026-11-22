@@ -64,3 +64,9 @@
 - `GpuSpoofTests.DisplayNameUsesTextAfterLastSemicolon`
 - `GpuSpoofTests.PresetsExposeTwoUiChoicesButKeepFullWhitelist`
 - CLI `gpu spoof inspect` 在 RTX 3070 上读取到驱动名、硬件 ID、Enum 键。
+
+## Electron/Rust 实现状态（2026-11-22）
+
+- 备份文件 `state/gpu-name/manifest.json` 先按 Rust 格式解析；失败时尝试 C# 2.x 的 `{schemaVersion, savedAt, entries:[{enumKey, existedBefore, original, applied, driverName}]}` 格式，取一个条目迁移成单适配器 manifest 并原子写回，`original` 为空时用 `driverName` 兜底。
+- 两种格式都无法解析时，把文件重命名为 `manifest.json.bad` 并按“没有备份”处理，不再返回 `Internal`。这样显卡伪装面板和帧生成页的 `refresh()` 不会因为一个可选备份文件损坏而整体失败（2.3.6 之前升级用户会遇到“扫描失败：Internal”、左侧面板一直显示“正在加载游戏库缓存…”）。
+- 迁移逻辑有单测：`migrates_the_csharp_backup_format`、`quarantines_an_unreadable_manifest_without_failing_the_page`。
