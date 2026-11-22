@@ -141,22 +141,24 @@ UI 上这类游戏显示黄色徽章：当前 pack 能匹配时是“已部署�
 
 ## FrameGen 选项
 
-默认值：`version.dll`、`Optimized=1`、`MaxGeneratedFrames=3`（4X）、`Preset=A`、`Engine=DLSS`、`SuperResolution=Off`、XeSS flow `Middle`、HUD-less `Auto`。
+默认值：`version.dll`、`Optimized=1`、`MaxGeneratedFrames=3`（4X）、`Preset=A`、`Engine=DLSS`、`SuperResolution=Off`、XeSS 光流 `Middle`、无 HUD 输入 `Auto`。
+
+UI 措辞对齐上游（dlssg_for_sm86 README/INI 注释）：`生成帧倍率`、`一致性档位`、`光流分辨率`、`无 HUD 输入`。
 
 > 与旧版默认值的差异：旧版配置里 `Preset` 默认是 `C`（FG Lite，生成帧 GPU 开销更低），且旧配置升级时会把 `Optimized=1` 迁移为 `2`；新版默认是 `Preset=A`、`Optimized=1`。资产相同但这两项会直接改变帧数，横向对比时必须把游戏目录 `dlssg_sm86.ini` 的 `[DLSSG] Preset/Optimized` 调成一致。
 
 | 选项 | 规则 |
 |---|---|
 | Proxy | 必须是 pack 中 `proxySlot=true` 的文件；只把选中的那个复制到游戏根目录，其余留在 pack 里不部署（上游：同一目录任何时候只放一个代理） |
-| Optimized | 0–3 |
-| MaxGeneratedFrames | `1`=2X、`2`=3X、`3`=4X、`5`=6X；`4`（5X）不是上游支持的模式。XeSS 只支持 1–3，>3 自动降为 3 |
-| Preset | A/B/C |
-| Engine | DLSS/XeSS |
+| Optimized | 0–3；0 原厂内核、1 逐位一致加速（默认）、2 加有损图像内核、3 全部有损最快 |
+| MaxGeneratedFrames | `1`=2X、`2`=3X、`3`=4X、`5`=6X；`4`（5X）不是上游支持的模式。XeSS 只支持 1–3（>3 自动降为 3）；6X 只限 DLSS，旧 4X 插件游戏会停在 4X |
+| Preset | A 默认（无 UI 重组/FG Lite）、B UI 重组（需无 HUD 画面 + UI 平面）、C FG Lite（更快、画质略低）；Auto 已移除 |
+| Engine | DLSS/XeSS；XeSS-FG 模型 15，2X 走 model 18 |
 | SuperResolution | Off/M-INT8/L-INT8/M-FP16/L-FP16 |
-| XeSS Flow | Coarse/Middle/Fine |
-| XeSS HUD-less | Auto/1/0 |
+| XeSS 光流分辨率 | Coarse/Middle/Fine/CoarseAt4K（≥3840×2160 时 Coarse，否则 Middle） |
+| XeSS 无 HUD 输入 | Auto（=0，整幅含 UI 插值）/1（严格要求游戏提供无 HUD 画面）/0 |
 
-INI 使用 pack 的 stock 值：与 stock 相同的缺失 key 不写入；模板里已有的不同值按选项覆盖；注释和未知行保留。`Optimized` 与 `Preset` 属于 `[DLSSG]`，只在 `Engine=DLSS` 时写入；选择 XeSS 时保留模板 stock 值，改用 `[XeSSFG]` 的 Flow/HUD-less。
+后端会校验以上所有值；非法值返回 `InvalidArgument`，不会写入 INI。INI 使用 pack 的 stock 值：与 stock 相同的缺失 key 不写入；模板里已有的不同值按选项覆盖；注释和未知行保留。`Optimized` 与 `Preset` 属于 `[DLSSG]`，只在 `Engine=DLSS` 时写入；选择 XeSS 时保留模板 stock 值，改用 `[XeSSFG]` 的 Flow/HUD-less。
 
 ## 部署目标
 
@@ -190,7 +192,7 @@ fgm-next inspect <target-dir> --family <id> [--pack-dir <dir>] [--data-dir <dir>
 - `inspect` 只读输出 `NotDeployed/Installed/Outdated/Partial/Conflict/InstalledWithoutManifest` 和明细。
 - `--data-dir` 不传时使用 `AppPaths::create_default`（`FGM_DATA_DIR` / `portable.flag` / `%LOCALAPPDATA%`）。
 
-UI：点击“部署”打开选项面板（代理 DLL、插帧引擎、生成帧数、优化档位、渲染预设、超分辨率；`XeSS` 时额外显示光流分辨率与无 HUD 输入，生成帧数收敛为 2X/3X/4X）。生成帧数提供 2X/3X/4X/6X；选 XeSS 时 6X 置灰，若已选会回落 4X，后端同时校验 `{1,2,3,5}` 并在 XeSS 下把 5 夹到 3。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。Electron 版暂未提供“选择启动 EXE”控件。
+UI：点击“部署”打开选项面板（代理入口、帧生成引擎、生成帧倍率、一致性档位、DLSS-G 预设、超分；`XeSS` 时额外显示光流分辨率与无 HUD 输入，倍率收敛为 2X/3X/4X）。生成帧倍率提供 2X/3X/4X/6X；选 XeSS 时 6X 置灰，若已选会回落 4X，后端同时校验 `{1,2,3,5}` 并在 XeSS 下把 5 夹到 3。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。Electron 版暂未提供“选择启动 EXE”控件。
 
 部署弹窗：绿色“部署”按钮；不提供“取消”按钮（右上角关闭或点遮罩退出）；“还原”只有在当前游戏的部署状态可还原、且所选目标目录与部署目录一致时才启用，否则显示灰色锁定。游戏卡片的主动作在部署成功后从“部署”变为“还原”；已部署徽章显示 `已部署 资产版本：<packVersion>`。
 

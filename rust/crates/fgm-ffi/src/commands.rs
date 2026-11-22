@@ -67,25 +67,55 @@ struct InspectRequest {
     data_dir: Option<String>,
 }
 
-/// Rejects unsupported multipliers and clamps XeSS to its 4X ceiling.
+/// Validates the FrameGen INI values against the upstream option set and
+/// clamps XeSS to its 4X ceiling.
 fn normalise_framegen_options(ini: &mut [IniSetting]) -> Result<(), AppError> {
     let engine = ini
         .iter()
         .find(|setting| setting.section == "FrameGeneration" && setting.key == "Engine")
         .map(|setting| setting.value.to_ascii_lowercase())
         .unwrap_or_else(|| "dlss".to_string());
-    let Some(frames) = ini.iter_mut().find(|setting| {
-        setting.section == "FrameGeneration" && setting.key == "MaxGeneratedFrames"
-    }) else {
-        return Ok(());
-    };
-    if !matches!(frames.value.as_str(), "1" | "2" | "3" | "5") {
-        return Err(AppError::new(ErrorCode::InvalidArgument)
-            .with("option", "MaxGeneratedFrames")
-            .with("value", frames.value.clone())
-            .with("reason", "supported values are 1, 2, 3 and 5"));
+    for setting in ini.iter() {
+        let allowed: &[&str] = match (setting.section.as_str(), setting.key.as_str()) {
+            ("FrameGeneration", "Engine") => &["DLSS", "XeSS"],
+            ("FrameGeneration", "MaxGeneratedFrames") => &["1", "2", "3", "5"],
+            ("DLSSG", "Optimized") => &["0", "1", "2", "3"],
+            ("DLSSG", "Preset") => &["A", "B", "C"],
+            ("SuperResolution", "Mode") => &["Off", "M-INT8", "L-INT8", "M-FP16", "L-FP16"],
+            ("XeSSFG", "FlowResolution") => &["Coarse", "Middle", "Fine", "CoarseAt4K"],
+            ("XeSSFG", "UseHudless") => &["Auto", "0", "1"],
+            _ => continue,
+        };
+        let matches = allowed.iter().any(|candidate| {
+            if matches!(
+                (setting.section.as_str(), setting.key.as_str()),
+                ("FrameGeneration", "Engine")
+                    | ("DLSSG", "Preset")
+                    | ("XeSSFG", "FlowResolution")
+                    | ("XeSSFG", "UseHudless")
+                    | ("SuperResolution", "Mode")
+            ) {
+                setting.value.eq_ignore_ascii_case(candidate)
+            } else {
+                setting.value == *candidate
+            }
+        });
+        if !matches {
+            return Err(AppError::new(ErrorCode::InvalidArgument)
+                .with("option", format!("{}.{}", setting.section, setting.key))
+                .with("value", setting.value.clone())
+                .with(
+                    "reason",
+                    format!("supported values: {}", allowed.join(", ")),
+                ));
+        }
     }
-    if engine == "xess" && frames.value == "5" {
+    if let Some(frames) = ini
+        .iter_mut()
+        .find(|setting| setting.section == "FrameGeneration" && setting.key == "MaxGeneratedFrames")
+        && engine == "xess"
+        && frames.value == "5"
+    {
         frames.value = "3".to_string();
     }
     Ok(())
@@ -536,6 +566,29 @@ mod tests {
         let mut xess = frames_option("XeSS", "5");
         normalise_framegen_options(&mut xess).unwrap();
         assert_eq!(xess[1].value, "3");
+    }
+
+    #[test]
+    fn rejects_values_removed_or_never_supported_upstream() {
+        for (section, key, value) in [
+            ("DLSSG", "Preset", "Auto"),
+            ("SuperResolution", "Mode", "On"),
+            ("XeSSFG", "FlowResolution", "Ultra"),
+            ("XeSSFG", "UseHudless", "2"),
+            ("FrameGeneration", "Engine", "FSR"),
+        ] {
+            let mut ini = vec![IniSetting {
+                section: section.to_string(),
+                key: key.to_string(),
+                value: value.to_string(),
+            }];
+            let error = normalise_framegen_options(&mut ini).unwrap_err();
+            assert_eq!(
+                error.code,
+                ErrorCode::InvalidArgument,
+                "{section}.{key}={value}"
+            );
+        }
     }
 
     #[test]

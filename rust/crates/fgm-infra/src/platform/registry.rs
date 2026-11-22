@@ -6,6 +6,7 @@ pub(crate) const HKEY_LOCAL_MACHINE: usize = 0x8000_0002;
 
 const RRF_RT_REG_SZ: u32 = 0x0000_0002;
 const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
+const RRF_RT_REG_MULTI_SZ: u32 = 0x0000_0020;
 
 const KEY_READ: u32 = 0x0002_0019;
 
@@ -94,6 +95,46 @@ pub(crate) fn read_string(root: usize, subkey: &str, value: &str) -> Option<Stri
         .unwrap_or(buffer.len());
     let text = String::from_utf16_lossy(&buffer[..end]);
     (!text.is_empty()).then_some(text)
+}
+
+pub(crate) fn read_multi_string(root: usize, subkey: &str, value: &str) -> Vec<String> {
+    let subkey = wide(subkey);
+    let value = wide(value);
+    let mut size = 0_u32;
+    let result = unsafe {
+        RegGetValueW(
+            root as *mut c_void,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_MULTI_SZ,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut size,
+        )
+    };
+    if result != 0 || size == 0 {
+        return Vec::new();
+    }
+    let mut buffer = vec![0_u16; (size as usize).div_ceil(2)];
+    let result = unsafe {
+        RegGetValueW(
+            root as *mut c_void,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_MULTI_SZ,
+            ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if result != 0 {
+        return Vec::new();
+    }
+    buffer
+        .split(|unit| *unit == 0)
+        .filter(|chunk| !chunk.is_empty())
+        .map(String::from_utf16_lossy)
+        .collect()
 }
 
 pub(crate) fn read_dword(root: usize, subkey: &str, value: &str) -> Option<u32> {

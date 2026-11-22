@@ -12,6 +12,7 @@ use super::gpu_registry::{
     display_name, is_admin, read_dword, read_string, sub_keys, write_string,
 };
 use super::gpu_spoof_manifest::GpuSpoofManifest;
+use crate::platform::registry::{HKEY_LOCAL_MACHINE, read_multi_string};
 
 const CLASS_ROOT: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -100,6 +101,18 @@ impl GpuSpoofService {
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be verified"));
         }
+        // Task Manager and Device Manager also read the display class
+        // `DriverDesc`; keep it in sync so the spoof is visible there after a
+        // reboot. Failure here is non-fatal because `DeviceDesc` already
+        // changed and some drivers lock the class key.
+        if let Some(class_key) = driver_class_key(&adapter.instance_path) {
+            let _ = write_string(&class_key, "DriverDesc", preset);
+        }
+        for video_key in display_video_keys(&adapter.instance_path) {
+            let _ = write_string(&video_key, "DriverDesc", preset);
+            let _ = write_string(&video_key, "HardwareInformation.AdapterString", preset);
+            let _ = write_string(&video_key, "HardwareInformation.ChipType", preset);
+        }
         crate::gpu::GpuDetector::invalidate_cache(paths);
         let mut updated = adapter.clone();
         updated.device_desc = preset.to_string();
@@ -133,6 +146,22 @@ impl GpuSpoofService {
         if current != target {
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be restored"));
+        }
+        if let Some(class_key) = driver_class_key(&adapter.instance_path) {
+            let _ = write_string(&class_key, "DriverDesc", &manifest.driver_name);
+        }
+        for video_key in display_video_keys(&adapter.instance_path) {
+            let _ = write_string(&video_key, "DriverDesc", &manifest.driver_name);
+            let _ = write_string(
+                &video_key,
+                "HardwareInformation.AdapterString",
+                &manifest.driver_name,
+            );
+            let _ = write_string(
+                &video_key,
+                "HardwareInformation.ChipType",
+                &manifest.driver_name,
+            );
         }
         if mode == GpuRestoreMode::Backup {
             let _ = std::fs::remove_file(manifest_path(paths));
@@ -205,6 +234,43 @@ fn require_admin() -> Result<(), AppError> {
         "reason",
         "administrator rights are required to change the adapter name",
     ))
+}
+
+/// Resolves the display-adapter class key (`...\Class\{GUID}\<index>`) for an
+/// Enum instance, so `DriverDesc` can follow the spoofed `DeviceDesc`.
+fn driver_class_key(instance_path: &str) -> Option<String> {
+    let driver = read_string(instance_path, "Driver")?;
+    (!driver.is_empty()).then(|| format!(r"SYSTEM\CurrentControlSet\Control\Class\{driver}"))
+}
+
+/// Per-adapter `Control\Video\{GUID}\0000` keys whose `MatchingDeviceId`
+/// matches this Enum instance. Task Manager, DXDIAG and WMI read their display
+/// name from here as well as from `DeviceDesc`.
+fn display_video_keys(instance_path: &str) -> Vec<String> {
+    const VIDEO_ROOT: &str = r"SYSTEM\CurrentControlSet\Control\Video";
+    let hardware_ids: Vec<String> =
+        read_multi_string(HKEY_LOCAL_MACHINE, instance_path, "HardwareID")
+            .into_iter()
+            .map(|value| value.to_ascii_lowercase())
+            .collect();
+    if hardware_ids.is_empty() {
+        return Vec::new();
+    }
+    let mut keys = Vec::new();
+    for guid in sub_keys(VIDEO_ROOT) {
+        let key = format!(r"{VIDEO_ROOT}\{guid}\0000");
+        let Some(matching) = read_string(&key, "MatchingDeviceId") else {
+            continue;
+        };
+        let matching = matching.to_ascii_lowercase();
+        if hardware_ids
+            .iter()
+            .any(|hardware| hardware.starts_with(&matching))
+        {
+            keys.push(key);
+        }
+    }
+    keys
 }
 
 fn manifest_path(paths: &AppPaths) -> PathBuf {
