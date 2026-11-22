@@ -63,6 +63,65 @@ pub fn clear_rounded_region(hwnd: f64) -> bool {
 
 /// Dispatches `name` to the matching FFI entry and returns its JSON envelope.
 pub fn invoke(name: &str, body: Option<&str>) -> Result<String, String> {
+    let result = dispatch(name, body);
+    match &result {
+        Ok(text) => log_failed_envelope(name, text),
+        Err(reason) => log_invoke_failure(name, "FfiError", reason),
+    }
+    result
+}
+
+/// Keeps failures visible in diagnostics without leaking user text to the UI.
+fn log_failed_envelope(name: &str, text: &str) {
+    let Some((code, reason)) = failed_envelope(text) else {
+        return;
+    };
+    log_invoke_failure(name, &code, &reason);
+}
+
+fn failed_envelope(text: &str) -> Option<(String, String)> {
+    if !text.contains("\"ok\":false") {
+        return None;
+    }
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    if value.get("ok").and_then(|value| value.as_bool()) != Some(false) {
+        return None;
+    }
+    let code = value
+        .get("code")
+        .and_then(|value| value.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+    let reason = value
+        .get("context")
+        .and_then(|value| value.as_array())
+        .and_then(|entries| {
+            entries.iter().find_map(|entry| {
+                let pair = entry.as_array()?;
+                if pair.first()?.as_str()? != "reason" {
+                    return None;
+                }
+                Some(pair.get(1).and_then(|value| value.as_str()).unwrap_or(""))
+            })
+        })
+        .unwrap_or("")
+        .to_string();
+    Some((code, reason))
+}
+
+fn log_invoke_failure(name: &str, code: &str, reason: &str) {
+    let reason: String = reason.chars().take(300).collect();
+    if let Ok(paths) = fgm_infra::paths::AppPaths::create_default(None) {
+        crate::commands::log_event(
+            &paths,
+            "warn",
+            "command failed",
+            &[("command", name), ("code", code), ("reason", &reason)],
+        );
+    }
+}
+
+fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
     match name {
         "version" => Ok(fgm_domain::version::VERSION.to_string()),
         "assets.reconcile" => crate::commands::assets_reconcile()
@@ -125,5 +184,25 @@ pub fn invoke(name: &str, body: Option<&str>) -> Result<String, String> {
         "window.restore" => take(fgm_window_restore_json()),
         "window.save" => take(fgm_window_save_json()),
         other => Err(format!("unknown command: {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_failure_code_and_reason() {
+        let text = r#"{"ok":false,"code":"AccessDenied","context":[["path","D:\\game"],["reason","the file is locked"]]}"#;
+        assert_eq!(
+            failed_envelope(text),
+            Some(("AccessDenied".to_string(), "the file is locked".to_string()))
+        );
+    }
+
+    #[test]
+    fn ignores_successful_envelopes_and_plain_text() {
+        assert_eq!(failed_envelope(r#"{"ok":true,"games":[]}"#), None);
+        assert_eq!(failed_envelope("2.3.6"), None);
     }
 }

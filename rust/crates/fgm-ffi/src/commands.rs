@@ -448,7 +448,7 @@ mod tests {
             "packDir": pack_dir,
             "targetDir": target,
             "family": "test.pack",
-            "appVersion": "2.3.6",
+            "appVersion": "2.3.7",
             "dataDir": data,
         })
         .to_string();

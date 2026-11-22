@@ -139,6 +139,10 @@ export async function syncRemovedCount(root) {
   }
 }
 
+export function errorDetail(error) {
+  return error?.command ? `${error.command} · ${error.message}` : (error?.message || '');
+}
+
 export async function call(name, payload) {
   if (name === 'gameModes' && modesCache.data && Date.now() - modesCache.at < MODE_TTL_MS) {
     return modesCache.data;
@@ -147,6 +151,7 @@ export async function call(name, payload) {
   if (!reply.ok) {
     const error = new Error(reply.error?.message || reply.error?.code || '调用失败');
     error.code = reply.error?.code;
+    error.command = name;
     throw error;
   }
   if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };

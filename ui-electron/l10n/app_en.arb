@@ -83,6 +83,10 @@
   "scanPhase_loose": "Scanning disk folders",
   "scanPhase_finalizing": "Finishing the library",
   "scanProgressDetail": "{done}/{total} sources · {found} games found · {remaining} remaining",
+  "scanComplete": "Scan complete",
+  "scanFailed": "Scan failed: {reason}",
+  "scanRefreshFailed": "Scan finished, but refreshing the library failed: {reason}",
+  "refreshFailed": "Could not refresh the library: {reason}",
   "gamesCount": "{count} games",
   "@gamesCount": {
     "placeholders": {

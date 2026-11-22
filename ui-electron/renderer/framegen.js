@@ -1,5 +1,5 @@
 import {
-  $, $$, apiLabel, applyChrome, call, confirmAction, esc, folderIcon, githubIcon, hagsClass, hagsLabel,
+  $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, folderIcon, githubIcon, hagsClass, hagsLabel,
   hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
   toast, trashIcon,
 } from './core.js';
@@ -21,7 +21,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
         <div class="lh-actions">
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${scanBusy ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
 
@@ -238,7 +238,12 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
   };
 }
 
+let scanBusy = false;
+
 async function scan() {
+  if (scanBusy) return;
+  scanBusy = true;
+  $('[data-action="scan"]')?.classList.add('loading');
   showProgress(t('scanPhase_steam'), false);
   $('.gp-subject').textContent = t('scanProgressDetail', {
     done: 0,
@@ -249,7 +254,13 @@ async function scan() {
   $('.gp-percent').textContent = '0%';
   $('.gp-track > i').style.width = '2%';
   try {
-    const reply = await call('library.scan');
+    let reply;
+    try {
+      reply = await call('library.scan');
+    } catch (error) {
+      toast(t('scanFailed', { reason: errorDetail(error) }), 'error');
+      return;
+    }
     const count = Array.isArray(reply.games) ? reply.games.length : state.games.length;
     $('.gp-phase').textContent = t('scanPhase_finalizing');
     $('.gp-subject').textContent = t('scanProgressDetail', {
@@ -260,11 +271,16 @@ async function scan() {
     });
     $('.gp-percent').textContent = '100%';
     $('.gp-track > i').style.width = '100%';
-    await refresh();
-    toast('扫描完成');
-  } catch (error) {
-    toast(`扫描失败：${error.message}`, 'error');
+    try {
+      await refresh();
+    } catch (error) {
+      toast(t('scanRefreshFailed', { reason: errorDetail(error) }), 'error');
+      return;
+    }
+    toast(t('scanComplete'));
   } finally {
+    scanBusy = false;
+    $('[data-action="scan"]')?.classList.remove('loading');
     hideProgress();
   }
 }

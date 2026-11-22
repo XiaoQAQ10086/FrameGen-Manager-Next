@@ -25,8 +25,8 @@ async function main() {
       ProductName: 'FrameGen Manager-Next',
       OriginalFilename: 'FrameGen-Manager-Next.exe',
     },
-    'file-version': '2.3.6',
-    'product-version': '2.3.6',
+    'file-version': '2.3.7',
+    'product-version': '2.3.7',
   });
   fs.renameSync(exe, targetExe);
 
@@ -47,7 +47,7 @@ async function main() {
       {
         name: 'framegen-manager-next',
         productName: 'FrameGen Manager-Next',
-        version: '2.3.6',
+        version: '2.3.7',
         main: 'main.js',
       },
       null,

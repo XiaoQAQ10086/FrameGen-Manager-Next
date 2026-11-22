@@ -1,4 +1,4 @@
-import { $, $$, applyChrome, call, state, toast } from './core.js';
+import { $, $$, applyChrome, call, errorDetail, state, toast } from './core.js';
 import { setLanguage, t } from './l10n.js';
 import { renderSm } from './sm.js';
 import { renderDlss5 } from './dlss5.js';
@@ -102,7 +102,7 @@ function selectSection(section) {
   const modeDirty = section === 'framegen' && state.modesDirty;
   if (modeDirty) {
     state.modesDirty = false;
-    refresh();
+    refresh().catch((error) => toast(t('refreshFailed', { reason: errorDetail(error) }), 'error'));
   } else if (!host.dataset.rendered || host.dataset.ready !== '1' || Date.now() - renderedAt > PAGE_TTL_MS) {
     host.dataset.rendered = '1';
     host.dataset.ready = '';
