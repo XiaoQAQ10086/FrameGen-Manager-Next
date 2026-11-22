@@ -60,6 +60,11 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     let gpu = fgm_infra::gpu::GpuDetector::detect_cached(&paths).ok_or_else(|| {
         AppError::new(ErrorCode::GpuUnsupported).with("reason", "NVIDIA GPU not detected")
     })?;
+    if !gpu.is_nvidia() {
+        return Err(AppError::new(ErrorCode::GpuUnsupported)
+            .with("route", format!("{:?}", gpu.route))
+            .with("reason", "Smooth Motion requires an NVIDIA GPU"));
+    }
     for (family, owner) in [("framegen.sm86", "framegen"), ("anr", "anr")] {
         let other =
             DeploymentInspector::inspect(family, &target_directory, &paths.backups(), None)?;
@@ -76,7 +81,6 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
     let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::enable(
         gpu.route,
-        gpu.driver_supported,
         &request.game,
         &executable,
         &target_directory,

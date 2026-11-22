@@ -12,16 +12,23 @@ use fgm_infra::paths::AppPaths;
 use fgm_infra::smooth_motion::SmoothMotionComponents;
 
 #[test]
-fn maps_routes_to_packs() {
+fn maps_every_nvidia_route_to_a_pack() {
     assert_eq!(
         SmoothMotionComponents::pack_id(GpuRoute::Sm86),
-        Some("smooth-motion.rtx30")
+        "smooth-motion.rtx30"
     );
     assert_eq!(
         SmoothMotionComponents::pack_id(GpuRoute::Sm75),
-        Some("smooth-motion.rtx20")
+        "smooth-motion.rtx20"
     );
-    assert_eq!(SmoothMotionComponents::pack_id(GpuRoute::NotNeeded), None);
+    assert_eq!(
+        SmoothMotionComponents::pack_id(GpuRoute::NotNeeded),
+        "smooth-motion.rtx30"
+    );
+    assert_eq!(
+        SmoothMotionComponents::pack_id(GpuRoute::Pascal),
+        "smooth-motion.rtx20"
+    );
 }
 
 #[test]

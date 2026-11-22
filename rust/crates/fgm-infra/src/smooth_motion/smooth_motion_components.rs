@@ -20,11 +20,10 @@ pub struct SmoothMotionComponents;
 impl SmoothMotionComponents {
     pub const FAMILY: &'static str = "smooth-motion";
 
-    pub fn pack_id(route: GpuRoute) -> Option<&'static str> {
+    pub fn pack_id(route: GpuRoute) -> &'static str {
         match route {
-            GpuRoute::Sm86 => Some("smooth-motion.rtx30"),
-            GpuRoute::Sm75 => Some("smooth-motion.rtx20"),
-            _ => None,
+            GpuRoute::Sm75 | GpuRoute::Gtx16 | GpuRoute::Pascal => "smooth-motion.rtx20",
+            _ => "smooth-motion.rtx30",
         }
     }
 
@@ -35,11 +34,7 @@ impl SmoothMotionComponents {
         app_version: &str,
         paths: &AppPaths,
     ) -> Result<DeploymentReport, AppError> {
-        let pack_id = Self::pack_id(route).ok_or_else(|| {
-            AppError::new(ErrorCode::GpuUnsupported)
-                .with("route", format!("{route:?}"))
-                .with("reason", "Smooth Motion is not supported on this GPU route")
-        })?;
+        let pack_id = Self::pack_id(route);
         let pack_directory = PackLocator::find(pack_id)
             .ok_or_else(|| AppError::new(ErrorCode::PackNotFound).with("packId", pack_id))?;
         Self::deploy_from(
@@ -118,9 +113,7 @@ impl SmoothMotionComponents {
     pub fn restore_orphaned(target_directory: &Path) -> Result<usize, AppError> {
         let mut removed = 0;
         for route in [GpuRoute::Sm86, GpuRoute::Sm75] {
-            let Some(pack_id) = Self::pack_id(route) else {
-                continue;
-            };
+            let pack_id = Self::pack_id(route);
             let Some(pack_directory) = PackLocator::find(pack_id) else {
                 continue;
             };
@@ -156,5 +149,38 @@ impl SmoothMotionComponents {
             }
         }
         Ok(removed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_every_nvidia_route_to_a_component_pack() {
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Sm86),
+            "smooth-motion.rtx30"
+        );
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Sm75),
+            "smooth-motion.rtx20"
+        );
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Gtx16),
+            "smooth-motion.rtx20"
+        );
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Pascal),
+            "smooth-motion.rtx20"
+        );
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::NotNeeded),
+            "smooth-motion.rtx30"
+        );
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Unsupported),
+            "smooth-motion.rtx30"
+        );
     }
 }

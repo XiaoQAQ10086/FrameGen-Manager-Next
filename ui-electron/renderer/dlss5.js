@@ -1,4 +1,4 @@
-import { $, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
+import { $, call, confirmAction, esc, githubIcon, hideProgress, isNvidiaGpu, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
@@ -192,8 +192,7 @@ function openDetail(root, game) {
   detailApi = 'auto';
   detailProxy = 'auto';
   const reply = inspections[game.id] || {};
-  const route = String(state.gpu?.route || '').toLowerCase();
-  const gpuBlocked = !['sm86', 'sm75'].includes(route);
+  const gpuBlocked = !isNvidiaGpu(state.gpu);
   const locked = reply.state === 'installed' || reply.state === 'installedWithoutManifest';
   const update = reply.state === 'outdated';
   detail?.remove();

@@ -52,7 +52,7 @@
   "smGpuLabel": "GPU",
   "smMinimum": "Minimum",
   "smDriverOk": "The driver meets the tool requirements; deployment is available.",
-  "smDriverTooOld": "Installed driver {current}; Smooth Motion requires {min} or newer. Update the NVIDIA driver first.",
+  "smDriverTooOld": "Installed driver {current}; {min} or newer is recommended for better Smooth Motion support (deployment is still allowed).",
   "smUnknownGate": "The GPU or driver version could not be identified.",
   "smProfileLabel": "NVIDIA driver profile",
   "smNotesTitle": "Notes",

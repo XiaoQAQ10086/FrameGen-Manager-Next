@@ -1,6 +1,6 @@
 import {
   $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, folderIcon, githubIcon, hagsClass, hagsLabel,
-  hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
+  hideProgress, isNvidiaGpu, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
   toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
@@ -126,9 +126,8 @@ function cardMarkup(game, index) {
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
   const smBlocked = smOn && !deployed;
   const anrOn = mode.anr && mode.anr !== 'notDeployed';
-  const route = String(state.gpu?.route || '').toLowerCase();
   const gpuPending = !state.gpu;
-  const gpuBlocked = !gpuPending && !['sm86', 'sm75', 'notneeded'].includes(route);
+  const gpuBlocked = !gpuPending && !isNvidiaGpu(state.gpu);
   const modesPending = !state.modesReady;
   const blocked = smBlocked || (anrOn && !deployed) || (gpuBlocked && !deployed)
     || ((gpuPending || modesPending) && !deployed);

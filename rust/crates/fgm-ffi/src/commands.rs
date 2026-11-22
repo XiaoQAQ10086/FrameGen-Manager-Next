@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use fgm_domain::deployment::DeploymentState;
 use fgm_domain::error::{AppError, ErrorCode};
-use fgm_domain::gpu::GpuRoute;
 use fgm_domain::pack::IniSetting;
 use fgm_domain::version::VERSION;
 use fgm_infra::deployment::{
@@ -95,13 +94,10 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
         let gpu = GpuDetector::detect_cached(&paths).ok_or_else(|| {
             AppError::new(ErrorCode::GpuUnsupported).with("reason", "NVIDIA GPU not detected")
         })?;
-        if !matches!(
-            gpu.route,
-            GpuRoute::Sm86 | GpuRoute::Sm75 | GpuRoute::NotNeeded
-        ) {
+        if !gpu.is_nvidia() {
             return Err(AppError::new(ErrorCode::GpuUnsupported)
                 .with("route", format!("{:?}", gpu.route))
-                .with("reason", "frame generation requires an RTX 20-50 GPU"));
+                .with("reason", "frame generation requires an NVIDIA GPU"));
         }
         if let Some(slot) = request.proxy_slot.as_deref() {
             let entries = ProxyStatus::inspect(&target_directory, &paths.backups())?;

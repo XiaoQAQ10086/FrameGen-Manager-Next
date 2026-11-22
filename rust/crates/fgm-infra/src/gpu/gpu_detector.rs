@@ -323,6 +323,14 @@ mod tests {
     }
 
     #[test]
+    fn recognises_nvidia_by_name() {
+        assert!(GpuDetector::classify("NVIDIA GeForce RTX 3070", "621.01").is_nvidia());
+        assert!(GpuDetector::classify("NVIDIA GeForce GTX 1060", "582.28").is_nvidia());
+        assert!(!GpuDetector::classify("AMD Radeon RX 7900", "31.0").is_nvidia());
+        assert!(!GpuDetector::classify("Intel(R) Arc(TM) A770", "31.0").is_nvidia());
+    }
+
+    #[test]
     fn checks_driver_threshold() {
         assert!(!driver_at_least("616.63", 616, 64));
         assert!(driver_at_least("616.64", 616, 64));

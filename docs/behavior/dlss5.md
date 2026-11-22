@@ -30,7 +30,7 @@
 - 从游戏渲染 EXE 探测图形 API；映射到 ReShade 参数：
   - DX9 → `d3d9`；DX10 → `d3d10`；DX11 → `d3d11`；DX12 → `d3d12`；Vulkan → `vulkan`；OpenGL → `opengl`。
 - API 无法识别时拒绝安装。
-- GPU 不是 SM75/SM86 时由 pack 的 `gpuRoutes` 在后续 UI 层提示；当前 CLI 不做 GPU 闸门。
+- 只要检测到 NVIDIA 显卡即可安装，不再按型号阻断；AMD/Intel 返回 `GpuUnsupported`。CLI 不做 GPU 闸门。
 
 ## 安装流程
 

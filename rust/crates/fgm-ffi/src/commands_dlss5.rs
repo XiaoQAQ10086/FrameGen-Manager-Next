@@ -2,7 +2,6 @@ use std::ffi::c_char;
 use std::path::{Path, PathBuf};
 
 use fgm_domain::error::{AppError, ErrorCode};
-use fgm_domain::gpu::GpuRoute;
 use fgm_domain::library::GraphicsApi;
 use fgm_domain::version::VERSION;
 use fgm_infra::dlss5::Dlss5Service;
@@ -47,10 +46,10 @@ pub(crate) fn dlss5_install(request: &str) -> Result<Value, AppError> {
     let gpu = GpuDetector::detect_cached(&paths).ok_or_else(|| {
         AppError::new(ErrorCode::GpuUnsupported).with("reason", "NVIDIA GPU not detected")
     })?;
-    if !matches!(gpu.route, GpuRoute::Sm86 | GpuRoute::Sm75) {
+    if !gpu.is_nvidia() {
         return Err(AppError::new(ErrorCode::GpuUnsupported)
             .with("route", format!("{:?}", gpu.route))
-            .with("reason", "DLSS5 requires an RTX 20 or 30 GPU"));
+            .with("reason", "DLSS5 requires an NVIDIA GPU"));
     }
     let api = parse_api(&request.api)?;
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());

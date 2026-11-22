@@ -43,20 +43,15 @@
 
 ## 功能闸门
 
-| 功能 | 条件 | 结果 |
+| 功能 | 部署条件 | 说明 |
 |---|---|---|
-| 帧生成 | `Sm86`/`Sm75` + 驱动 ≥ 580 | `Supported` |
-| 帧生成 | `Sm86`/`Sm75` + 驱动 < 580 | `DriverTooOld` |
-| 帧生成 | `Gtx16`/`NoTensorCore`/`Unsupported` | `GpuNotSupported` |
-| 帧生成 | `NotNeeded` | `GpuNotNeeded` |
-| 帧生成 | 驱动未知 / 路由 Unknown | `Unknown` |
-| Smooth Motion | `Sm86`/`Sm75` + 驱动 ≥ 616.64 | `Supported` |
-| Smooth Motion | `Sm86`/`Sm75` + 驱动 < 616.64 | `DriverTooOld` |
-| Smooth Motion | 其他路由 | `GpuNotSupported` / `GpuNotNeeded` |
+| 帧生成 | 检测到 NVIDIA 显卡 | 不按型号或驱动版本阻断；实际能否出帧由游戏与驱动决定 |
+| Smooth Motion | 检测到 NVIDIA 显卡 | 不按型号或驱动版本阻断；组件包按路由选择，NVAPI 写入失败会回滚 |
+| DLSS5 | 检测到 NVIDIA 显卡 | 不按型号阻断；图形 API 仍需可识别 |
 
-驱动版本按 `major.minor` 比较；`616.64`、`620.10` 等格式直接解析。非数字版本为 Unknown。
+“检测到 NVIDIA”指 `GpuInfo.name` 含 `NVIDIA`（`nvidia-smi` 或注册表回退）。AMD/Intel 仍返回 `GpuUnsupported`。`GpuRoute` 与 `driver_supported` 只用于界面展示和组件包选择，不再作为部署闸门。
 
-帧生成自资产 0.4.2 起不再使用上表拦截部署：RTX 20/30（`Sm86`/`Sm75`）与 RTX 40/50（`NotNeeded`）都可以部署，实际支持范围为 RTX 20–50 系；40/50 使用上游的 PTX 内核。`Gtx16`/`Unsupported` 不属于上游支持范围，界面不再拦截，但运行时不保证生效。Smooth Motion 仍按上表门控。
+表里的旧 C# 路由分类（`Supported` / `DriverTooOld` / `GpuNotSupported` / `GpuNotNeeded`）仅作为历史对照保留在旧版本；Rust 版不再据此拦截。
 
 ## 真实机器对照（2026-10-29）
 

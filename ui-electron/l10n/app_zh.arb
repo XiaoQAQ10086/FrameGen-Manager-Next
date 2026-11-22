@@ -45,7 +45,7 @@
   "smGpuLabel": "显卡",
   "smMinimum": "最低要求",
   "smDriverOk": "驱动满足本工具要求，可以部署。",
-  "smDriverTooOld": "当前驱动 {current}；Smooth Motion 需要 {min} 或更新。请先更新 NVIDIA 驱动。",
+  "smDriverTooOld": "当前驱动 {current}；建议更新到 {min} 或更新以获得更好的 Smooth Motion 支持（不会阻止部署）。",
   "smUnknownGate": "无法识别显卡或驱动版本。",
   "smProfileLabel": "NVIDIA 驱动配置",
   "smNotesTitle": "说明",

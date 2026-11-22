@@ -5,16 +5,16 @@
 
 ## 前置条件
 
-- GPU 路由必须是 `Sm86`（RTX 30 / RTX A）或 `Sm75`（RTX 20 / Quadro RTX）。
-- 驱动版本必须 ≥ **616.64**（从 `nvidia-smi` 读取；未知/不可解析直接拒绝）。
-- 其他路由：`Gtx16`/`NoTensorCore`/`Unsupported` 返回 `GpuUnsupported`，`NotNeeded` 返回 `GpuNotNeeded`。
+- 只要检测到 NVIDIA 显卡（名称含 `NVIDIA`）即可尝试开启/部署；不再按型号或驱动版本阻断。
+- GPU 路由只决定部署哪个组件包；驱动版本只作界面参考信息。
+- AMD/Intel 仍返回 `GpuUnsupported`。
 
 ## 组件包
 
 | GPU 路由 | Pack | 文件 |
 |---|---|---|
-| Sm86 | `smooth-motion.rtx30` | `version.dll` |
-| Sm75 | `smooth-motion.rtx20` | `version.dll`、`normal.asi`、`runtime-manifest.json` |
+| `Sm86`、`NotNeeded`、`Unsupported` | `smooth-motion.rtx30` | `version.dll` |
+| `Sm75`、`Gtx16`、`Pascal` | `smooth-motion.rtx20` | `version.dll`、`normal.asi`、`runtime-manifest.json` |
 
 组件文件通过统一部署引擎写入游戏目标目录；同名原文件进入备份，记录在 `backups/smooth-motion/<targetHash>/`。
 
@@ -88,8 +88,8 @@
   - `SmoothMotionService::inspect`：解析所有绑定 profile，读取 `0xB0D384C0`。
   - `SmoothMotionService::set`：无 profile 时创建 `FrameGen Manager - <exe>` 并挂 application；写入后保存、换新会话按 profile 名和 EXE 链接读回。
   - `SmoothMotionService::restore`：按记录写回旧值或删除设置，换会话复核后删除记录。
-  - `SmoothMotionComponents`：按 GPU 路由选择 `smooth-motion.rtx30` / `rtx20`，通过统一部署引擎写组件；目标已有帧生成 manifest 时返回 `Conflict`；还原走同一引擎。
-  - `SmoothMotionFacade::enable`：驱动版本不支持直接拒绝；先部署组件，再写 NVAPI；NVAPI 失败时回滚组件文件。
+  - `SmoothMotionComponents`：按 GPU 路由选择 `smooth-motion.rtx30` / `rtx20`（未知路由回退到 `rtx30`，`Gtx16`/`Pascal` 回退到 `rtx20`），通过统一部署引擎写组件；目标已有帧生成 manifest 时返回 `Conflict`；还原走同一引擎。
+  - `SmoothMotionFacade::enable`：只要求调用方已确认是 NVIDIA 显卡；先部署组件，再写 NVAPI；NVAPI 失败时回滚组件文件。
   - `SmoothMotionFacade::disable`：先把设置写 0，再还原组件；`restore` 先恢复旧 profile 值，再还原组件。
 - `fgm-infra/src/gpu/gpu_detector.rs`：`nvidia-smi` 提供名称/驱动，`GpuDetector::classify` 提供路由和 `driver_supported`。
 - FFI：`fgm_sm_inspect_many_json`、`fgm_sm_enable_json`、`fgm_sm_disable_json`、`fgm_sm_restore_json`。
@@ -109,7 +109,7 @@ fgm-next sm restore <target-dir> <game-exe>
 
 UI：Smooth Motion 页面，逐游戏右下角“打开文件夹 / 开启或关闭 / 垃圾桶移除”。未开启时只显示“开启”；开启成功后同一按钮变为“关闭”，关闭会写驱动开关为 0，并通过部署引擎移除组件文件；游戏模式读取部署清单时同时检查清单内文件是否存在，`version.dll`/`normal.asi` 被手动删除时卡片显示“组件不完整”，按钮变为【还原】并调用 `sm.restore`，不会继续显示“已开启/关闭”；再次开启重新部署。开启不再弹确认框。还原仍保留在 CLI，供需要彻底清理文件的场景使用。检出反作弊的游戏显示红色“反作弊”徽章和风险提示，但“开启”按钮保持可用；失败提示按错误码本地化，不再出现 `enable failed` 这类内部兜底文本。
 
-跨模式与显卡门控：游戏卡片同时显示帧生成/ANR 部署徽章；已部署帧生成时显示“冲突：已开启帧生成”并锁定开启按钮。开启/关闭会广播库变更，其他模式页面与重新显示的页面都会刷新状态。桥接层在调用 `EnableAsync` 前重新读取 GPU：非 `Supported`（AMD/Intel 为 `GpuUnsupported`、40/50 系为 `GpuNotNeeded`、旧驱动为 `DriverTooOld`）直接拒绝，避免只靠前端禁用按钮。
+跨模式与显卡门控：游戏卡片同时显示帧生成/ANR 部署徽章；已部署帧生成时显示“冲突：已开启帧生成”并锁定开启按钮。开启/关闭会广播库变更，其他模式页面与重新显示的页面都会刷新状态。桥接层在调用 `EnableAsync` 前重新读取 GPU：只拒绝非 NVIDIA（AMD/Intel 返回 `GpuUnsupported`），型号与驱动版本不再拦截。
 
 ## 真机验证（2026-10-29）
 

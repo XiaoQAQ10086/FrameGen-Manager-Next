@@ -1,5 +1,5 @@
 import {
-  $, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, prettyPath, showProgress, state,
+  $, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, isNvidiaGpu, prettyPath, showProgress, state,
   syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
@@ -73,16 +73,14 @@ export async function renderSm(root) {
 
 function renderCompat(panel) {
   const gpu = state.gpu;
-  const route = String(gpu?.route || '').toLowerCase();
-  const routeOk = ['sm86', 'sm75'].includes(route);
-  const ready = Boolean(gpu?.driverSupported) && routeOk;
+  const ready = isNvidiaGpu(gpu);
   panel.innerHTML = `
     <div class="ctitle">${t('smCompatibilityTitle')}</div>
     <div class="chips"><span class="chip ${ready ? 'ok' : 'warn'}">${ready ? t('smReady') : t('smUpdate')}</span></div>
     <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
     <div class="kv2"><span>${t('smMinimum')}</span><b class="badge">616.64</b></div>
-    <p class="hint">${gpu ? (ready ? t('smDriverOk') : (routeOk ? t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' }) : t('gpuIncompatible'))) : t('gpuMissing')}</p>
+    <p class="hint">${gpu ? (ready ? (gpu.driverSupported ? t('smDriverOk') : t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' })) : t('gpuIncompatible')) : t('gpuMissing')}</p>
     ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
 }
 
@@ -137,14 +135,11 @@ function cardMarkup(game, index) {
   const framegenOn = (mode.framegen || 'notDeployed') !== 'notDeployed';
   const anrOn = (mode.anr || 'notDeployed') !== 'notDeployed';
   const outdated = component === 'outdated';
-  const route = String(state.gpu?.route || '').toLowerCase();
-  const routeBlocked = !['sm86', 'sm75'].includes(route);
-  const driverBlocked = routeBlocked || !state.gpu?.driverSupported;
+  const gpuBlocked = !isNvidiaGpu(state.gpu);
   const conflict = framegenOn || anrOn;
-  const blocked = !missing && ((conflict && !enabled) || (driverBlocked && !enabled));
+  const blocked = !missing && ((conflict && !enabled) || (gpuBlocked && !enabled));
   const blockedTitle = framegenOn ? t('smConflict')
-    : (anrOn ? t('anrConflict')
-      : (routeBlocked ? t('gpuIncompatible') : t('smDriverTooOld', { current: state.gpu?.driverVersion || '—', min: '616.64' })));
+    : (anrOn ? t('anrConflict') : t('gpuIncompatible'));
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
   return `

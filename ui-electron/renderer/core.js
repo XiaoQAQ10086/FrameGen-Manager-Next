@@ -75,6 +75,10 @@ export function applyChrome() {
   }
 }
 
+export function isNvidiaGpu(gpu) {
+  return /nvidia/i.test(String(gpu?.name || ''));
+}
+
 export const proxyOwnerLabel = (owner) => ({
   framegen: t('proxyOwnerFramegen'),
   dlss5: t('proxyOwnerDlss5'),
