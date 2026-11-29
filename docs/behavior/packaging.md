@@ -35,6 +35,7 @@
 - `build/publish-release-next.ps1`：调用 `publish-electron.ps1`，读取 `rust/Cargo.toml` 工作区版本，计算安装包 SHA-256/大小，输出 `artifacts/release-next/update.json`。
 - `urls` 指向 `https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/<tag>/<安装包>`；客户端下载时自动展开 `ghfast.top` / `gh-proxy.com` / `ghproxy.net` 镜像，并逐个校验大小与 SHA-256。
 - 发布步骤：创建 tag/Release 并上传安装包；把 `update.json` 提交到 `main`，客户端从 raw.githubusercontent.com 读取。
+- 必须同时提交两份清单：根目录 `update.json`（Rust + Electron 客户端读取 `main/update.json`）和 `docs/update.json`（C# 2.x 旧客户端读取 `main/docs/update.json`），内容保持一致；只更新其中一份会导致对应版本的用户收不到更新通知。
 
 ## 卸载
 
