@@ -16,8 +16,11 @@
 # Exclude the whole legacy tree from GitHub's language statistics so the
 # repository is reported as Rust + Electron, not C#.
 src/** linguist-vendored
+tests/** linguist-vendored
 src/** linguist-detectable=false
+*.cs linguist-vendored
 *.cs linguist-detectable=false
+*.xaml linguist-vendored
 *.xaml linguist-detectable=false
 *.csproj linguist-vendored
 *.slnx linguist-vendored
