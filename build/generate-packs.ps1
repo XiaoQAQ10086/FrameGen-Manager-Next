@@ -1,11 +1,15 @@
 [CmdletBinding()]
 param(
-    [string]$OldRoot = 'D:\AI Work\FrameGen Manager\dlssg-manager',
+    [string]$OldRoot = $env:FGM_OLD_PROJECT_ROOT,
     [string]$RepoRoot = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($OldRoot)) {
+    throw 'Pass -OldRoot or set FGM_OLD_PROJECT_ROOT to the legacy asset source directory.'
+}
 
 if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
