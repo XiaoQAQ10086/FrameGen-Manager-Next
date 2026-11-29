@@ -2,81 +2,74 @@
 
 ## 1. 进程模型
 
-单进程宿主：
+Electron 主进程单进程嵌入 Rust 核心：
 
 ```
-WPF 宿主（FluentWindow + WebView2）
-        ↓ WebMessage / PostWebMessageAsJson
-AppWebBridge（App 层，命令路由 + 状态投影）
-        ↓ DI
-FrameGenManagerNext.Core（用例 + 端口）
-        ↓
-FrameGenManagerNext.Infrastructure（Windows / 文件 / 网络 / NVAPI / ReShade）
+Electron 主进程 (main.js)
+        ↓ napi-rs 原生插件
+fgm-node → fgm-infra → fgm-core → fgm-domain
+        ↑
+preload.js（contextBridge 窄 API）
+        ↑
+renderer/（静态 HTML/CSS/JS，无 nodeIntegration）
 ```
 
-没有 Electron、没有 Node 运行时、没有本地 HTTP 服务、没有 sidecar。Web UI 是本地静态资源，通过 `https://fgm.local` 虚拟主机加载；所有系统操作仍由 C# 执行。长操作通过 `async` + `IProgress` + `CancellationToken` 执行，写操作由桥接层串行闸门和部署引擎锁保护。
+没有本地 HTTP 服务、没有 sidecar、没有独立核心进程。长操作在 Rust 侧通过 `OperationRunner` 调度，渲染进程只接收结构化进度事件和错误码。
 
-## 2. 项目与依赖
+## 2. 工程结构
 
 ```
-FrameGenManagerNext.Domain          纯领域，零外部依赖
-FrameGenManagerNext.Core            用例服务 + 端口接口，只依赖 Domain
-FrameGenManagerNext.Infrastructure  端口实现，依赖 Core/Domain
-FrameGenManagerNext.App             WPF/WebView2 宿主 + AppWebBridge，组合根引用 Infrastructure
-FrameGenManagerNext.Cli             无 UI 验收入口
-FrameGenManagerNext.Elevated        显卡名称伪装提权助手，只接受白名单参数
+rust/crates/
+  fgm-domain/   值对象、规则、ErrorCode、Pack schema；零平台依赖
+  fgm-core/     用例服务 + 端口 trait；只依赖 domain
+  fgm-infra/    Windows / 文件 / NVAPI / ReShade / Pack / 网络实现
+  fgm-node/     napi-rs 插件；只做类型转换、句柄和异步调度
+  fgm-ffi/      C ABI，供 CLI 与冻结的旧构建使用；无业务规则
+  fgm-cli/      无 UI 验收入口
+
+ui-electron/
+  main.js       窗口、生命周期、原生调用
+  preload.js    contextBridge 窄 API
+  renderer/     页面模块、样式、l10n
+  l10n/         ARB 文案源
 ```
 
-依赖规则由项目引用和架构测试共同保证：
+依赖方向：
 
-- Domain/Core 不能引用 `PresentationFramework`、`PresentationCore`、`WindowsBase`、`System.Windows.Forms`。
-- P/Invoke 只能出现在 Infrastructure。
-- Core/Domain 不能出现用户可见文案。
+```
+fgm-domain ← fgm-core ← fgm-infra
+                  ↑          ↑
+              fgm-ffi    fgm-node
+                  ↑          ↑
+                CLI      Electron 主进程 ← preload ← renderer
+```
+
+`fgm-domain` / `fgm-core` 顶部 `#![forbid(unsafe_code)]`；`unsafe`、FFI、Win32 只出现在 `fgm-infra` 的平台子模块、`fgm-ffi` 和 `fgm-node`。
 
 ## 3. 功能切片
 
 ```
-Core/Features/
-  Library/          游戏库扫描、手动添加、封面缓存
-  Deployment/       统一部署/还原/状态检测
-  Framegen/         帧生成资产族与 INI 策略
-  SmoothMotion/     NVIDIA 驱动配置与组件部署
-  Dlss5/            ReShade / GITC Uplift 资产族
-  Gpu/              GPU/驱动检测与路由
-  Packs/            资产包获取、校验、版本
-  Diagnostics/      日志、诊断包
-  Settings/         配置读写与校验
+fgm-core/src/features/<feature>/
+  mod.rs
+  service.rs
+  ports.rs
+  model.rs
 ```
 
-每个功能自带服务接口、实现、模型和测试。功能之间通过接口或领域事件协作，禁止直接引用另一个功能的内部类型。
+功能包括游戏库、统一部署引擎、帧生成、Smooth Motion、DLSS5、ANR、REFramework、GPU 检测、资产包、诊断与设置。删除一个功能 = 删除对应目录 + 删一行注册。
 
 ## 4. Asset Pack
 
-上游布局是数据，不是代码：
+上游文件布局是数据，不是代码：
 
-- `pack.json` 描述文件、目标路径、角色（proxy/runtime/addon/model/shaper）、INI 模板、步骤和信任级别。
-- 代码只实现通用步骤执行器；新上游版本 = 新 pack。
-- Pack 独立版本、独立发布、按需下载，带 SHA-256、断点续传、镜像回退和离线包。
-- 校验器在 CI 和新版加载时都运行：路径穿越、哈希、大小、步骤类型、目标白名单、`minAppVersion`。
-
-详细决策见 [ADR-0002](decisions/ADR-0002-asset-packs.md)。
+- `pack.json` 描述文件、目标路径、代理槽、INI 模板、安装步骤和哈希。
+- 代码只实现通用步骤：`copyFiles`、`writeIni`、`runInstaller`、`removeStaleFiles`。
+- Pack 独立版本、独立发布；加载和 CI 都校验路径穿越、哈希、大小、步骤类型、目标白名单、`minAppVersion`。
+- 资产不进 git；发布为 Release 资产 + `packs.json` 索引 + 离线包。
 
 ## 5. 部署引擎
 
-所有资产族共用一个引擎：
-
-```
-PlanAsync
-  → 校验目标目录 / 游戏进程 / 代理槽
-  → 获取目标锁
-  → 备份原件（BackupStore）
-  → 临时文件写入
-  → 原子替换
-  → 校验哈希
-  → 写 manifest（状态机）
-```
-
-Manifest 状态：
+所有资产族共用一个 `BackupStore` 和状态机：
 
 ```
 planned → backingUp → writing → verifying → installed
@@ -85,70 +78,55 @@ planned → backingUp → writing → verifying → installed
 
 关键规则：
 
-- 备份目录按目标路径 SHA-256 建键，统一存 `.bak` 和 `manifest.json`。
-- 还原只删除“哈希仍等于部署时哈希”的文件；冲突文件保留并报告。
-- 路径安全统一走 `SafePath`。
-- 占用检测优先用 Restart Manager，不用 PID 猜测。
-- 不在启动时自动清理旧部署。
+- 备份键为目标路径 SHA-256，manifest 记录每个文件的部署时哈希。
+- 还原只删除“当前哈希 == 部署时哈希”的文件；用户改过的文件保留并报告冲突。
+- 路径安全统一走 `SafePath`；写操作串行化并可通过 `OperationRunner` 取消。
+- 失败只回滚本次实际写入的文件；完整回滚恢复旧 manifest。
+- 不在启动时自动清理旧部署；每局游戏显式显示状态。
 
-## 6. 错误模型
+## 6. 错误与本地化
 
-- Domain：`ErrorCode` 枚举 + 参数对象。
-- Core：返回 `Result<T>` / `AppError`，不返回用户文案。
-- App：resx 按语言渲染，附错误码和诊断入口。
-- 日志：英文结构化，带 operation id。
+- Domain 定义 `ErrorCode` + 结构化字段，不返回用户文案。
+- Core 返回 `Result<T>` / `AppError`。
+- Electron 渲染层用 `ui-electron/l10n/*.arb` 生成 `renderer/l10n.js`，运行时切换中英文。
+- 日志为英文结构化输出，带 operation id；进度事件只带稳定 key 和参数。
+- 错误弹窗显示本地化文案、错误码和诊断复制按钮。
 
 ## 7. 数据与持久化
 
+安装版：
+
 ```
-%LOCALAPPDATA%\FrameGenManagerNext\
+%LOCALAPPDATA%\FrameGen-Manager-Next\
   config\app.json
   library\library.json
-  packs\<pack-id>\<version>\
+  packs\<pack-id>\
   backups\<family>\<sha256(target)>\
   logs\
   cache\covers\
-  state\operations\
+  state\
 ```
 
-- 所有 JSON 带 `schemaVersion`。
-- 写入使用“临时文件 + 原子替换”；损坏文件隔离为 `.bad`。
-- 不读取旧版数据；不做多跳迁移。
-- `FGM_DATA_DIR` 可覆盖根目录，用于测试。
-- 便携版在 exe 同目录放 `portable.flag`，数据写到 `data\`；不写注册表。
+便携版在 exe 同目录放 `portable.flag`，数据写到 `<app>\userdata`；不写注册表。`FGM_DATA_DIR` 可覆盖根目录用于测试。所有 JSON 带 `schemaVersion`，写入使用临时文件 + 原子替换，损坏文件隔离为 `.bad`。
 
 ## 8. UI
 
-- WPF 只保留 `FluentWindow` 外壳和 WebView2 宿主，业务界面全部在 `WebAssets/`。
-- 顶部横向导航：帧生成 / Smooth Motion / DLSS5 / 日志 / 设置 / 关于；GPU 状态嵌在帧生成页左侧。
-- 前端结构：
-  - `js/app.js`：启动、导航、语言和全局进度。
-  - `js/api.js`：请求/响应与事件桥。
-  - `js/i18n.js`：从 C# 获取本地化字符串。
-  - `js/ui.js`：Toast、弹层、确认框和 DOM 辅助。
-  - `js/pages/*.js`：每个页面一个模块。
-- C# 桥接按功能拆分：`AppWebBridge.*.cs`，只暴露白名单命令。
-- 耗时操作带进度事件、错误码和日志关联；封面由宿主转成 data URL，前端不直接读文件系统。
+- `renderer/app.js`：应用壳、导航、页面调度。
+- `renderer/core.js`：公共状态、命令调用、Toast/弹层辅助。
+- `renderer/<page>.js`：帧生成、Smooth Motion、DLSS5、ANR、日志、关于、打赏页面模块。
+- `styles.css` / `theme.css` / `motion.css`：浅色、暗色与动效；`boot-theme.js` 在首屏前应用主题。
+- 渲染进程只依赖 `preload.js` 暴露的窄 API，不直接接触 Node、文件系统或平台实现。
 
-## 9. 原生互操作
+## 9. 更新与分发
 
-- Win32：CsWin32 生成绑定（Restart Manager、Shell 图标、版本资源、UAC）。
-- NVAPI：显式结构布局 + `LibraryImport`，隔离在 `Infrastructure/NvApi`，通过 `INvApi` 端口暴露。
-- PE：`System.Reflection.PortableExecutable` + `FileVersionInfo`；必要时用 PeNet。
-- 提权操作走独立白名单小工具，不整体提权主程序。
+- 便携版优先；验收通过后生成 Inno Setup 安装包。安装包沿用 C# 2.x 的 AppId，支持原地升级。
+- Electron 客户端读取 `main/update.json`；C# 2.x 旧客户端读取 `main/docs/update.json`，发布时两份同步。
+- 安装包下载校验大小与 SHA-256，支持 GitHub 直连与镜像回退。
+- 程序版本与资产包版本独立；发布前校验 SHA-256，代码签名暂缓。
 
-## 10. 更新与分发
-
-- 便携版优先：`build/publish-portable.ps1` 生成自包含 win-x64 纯文件夹；先验收，后做安装包。WebView2 Runtime 使用系统 Evergreen 运行时。
-- Velopack：每用户安装、增量更新、GitHub Releases（Phase 5）。
-- 程序版本与资产包版本分离。
-- 发布前校验 SHA-256；代码签名后续补上。
-- 旧版仓库和旧更新源保持不变。
-
-## 11. 非目标
+## 10. 非目标
 
 - 不做跨平台。
 - 不做帧生成渲染。
-- 不读取/迁移旧版数据。
-- 不在 v1 做 GPU 顶号（作为后续高级功能）。
+- 不引入本地 HTTP / sidecar / 独立核心服务。
 - 不做通用插件系统；Asset Pack 是唯一扩展点。

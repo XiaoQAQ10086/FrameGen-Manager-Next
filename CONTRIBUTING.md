@@ -2,56 +2,66 @@
 
 ## Scope
 
-FrameGen Manager-Next is a Windows-only frame-generation deployment manager built with .NET 10, a WPF host and a WebView2 HTML/CSS UI. It scans game libraries, deploys proxy/runtime assets, and records backups so users can restore their game directories safely.
+FrameGen Manager-Next is a Windows-only frame-generation deployment manager built with a Rust core and an Electron desktop UI. The Rust core is loaded into the Electron main process through a napi-rs native addon; the renderer uses static HTML/CSS/JS through a narrow preload API.
 
 The old `FrameGen Manager` repository is kept for reference and is not modified.
 
 ## Build and test
 
-```powershell
-dotnet restore FrameGenManagerNext.slnx
-dotnet format FrameGenManagerNext.slnx --verify-no-changes
-dotnet build FrameGenManagerNext.slnx -c Debug --no-restore
-dotnet test  FrameGenManagerNext.slnx -c Debug --no-build
-```
-
-Full gate, including pack schema validation and structural checks:
+Rust:
 
 ```powershell
-pwsh ./build/verify.ps1 -Configuration Debug
+cd rust
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+cargo build --workspace --release
 ```
 
-If PowerShell 7 is unavailable:
+Electron:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./build/verify.ps1 -Configuration Debug
+cd ui-electron
+npm ci
+npm run lint
+npm run build
+npm run smoke
 ```
 
-The .NET SDK may be installed under `%LOCALAPPDATA%\Microsoft\dotnet`. In that case, set `DOTNET_ROOT` to the same directory and add it to `PATH`.
+Full gate:
+
+```powershell
+pwsh ./build/verify-rust-electron.ps1
+```
+
+Windows desktop builds need the Visual Studio "Desktop development with C++" workload for the napi-rs addon.
 
 ## Architecture
 
 ```
-Domain  ←  Core  ←  Infrastructure
-                 ↗
-App / Cli  ─────┘
+fgm-domain ← fgm-core ← fgm-infra
+                  ↑          ↑
+              fgm-ffi    fgm-node
+                  ↑          ↑
+                CLI      Electron main ← preload ← renderer
 ```
 
-- `FrameGenManagerNext.Domain`: models, rules, error codes and pack contracts. No OS or UI dependencies.
-- `FrameGenManagerNext.Core`: use cases and port interfaces.
-- `FrameGenManagerNext.Infrastructure`: Windows, file system, HTTP, NVAPI, ReShade and persistence implementations.
-- `FrameGenManagerNext.App`: WPF host, WebView2 bridge and web assets.
-- `FrameGenManagerNext.Cli`: headless commands used by tests and diagnostics.
+- `fgm-domain`: models, rules, error codes and pack contracts. No OS or UI dependencies.
+- `fgm-core`: use cases and port traits. Depends on domain only.
+- `fgm-infra`: Windows, file system, NVAPI, ReShade, network and persistence implementations.
+- `fgm-node`: napi-rs mapping and async scheduling only.
+- `fgm-ffi`: stable C ABI mapping only.
+- `fgm-cli`: headless acceptance entry point.
+- `ui-electron`: Electron shell and static renderer modules.
 
-Features live in vertical slices under `Core/Features/<Feature>`. Keep each feature's service, models and tests together.
+Features live in vertical slices under `fgm-core/src/features/<feature>/`.
 
 ## Coding rules
 
-- Use the latest stable .NET/NuGet versions pinned in `Directory.Packages.props`. No preview packages.
-- Keep `Domain` and `Core` free of WPF, WinForms and Win32 dependencies.
-- Put all P/Invoke and native interop under `Infrastructure`.
-- Do not put user-facing text in `Domain` or `Core`. Return structured errors and progress keys; the UI and CLI own the wording.
-- Do not hardcode absolute paths. Use `AppPaths` or an injected abstraction.
+- Rust and Electron track the latest pinned versions; upgrade separately and run the full gate.
+- Keep `fgm-domain` and `fgm-core` free of platform crates and `unsafe`; both start with `#![forbid(unsafe_code)]`.
+- Do not put user-facing text in Domain/Core. Return structured errors and progress keys; the renderer owns wording.
+- Do not hardcode absolute paths. Use `AppPaths` or an injected port.
 - Keep files under 400 lines where practical; CI fails above 500.
 - Prefer one public type per file.
 - Add tests for every rule that can be tested without hardware.
@@ -60,9 +70,9 @@ Features live in vertical slices under `Core/Features/<Feature>`. Keep each feat
 ## Definition of done
 
 - The relevant behavior spec in `docs/behavior/` is updated.
-- Rules have unit tests; file-system or OS behavior has integration tests or a documented reason.
+- Rules have Rust unit tests; file-system or OS behavior has integration tests or a documented reason.
 - Failure paths map to an `ErrorCode`.
-- `dotnet format --verify-no-changes` and `build/verify.ps1` pass.
+- `cargo fmt`, `cargo clippy -D warnings`, Rust tests, `npm run check` and `npm run test` pass.
 - No new hardcoded paths, localized strings in Core, or oversized files.
 
 ## Git and release
@@ -70,5 +80,6 @@ Features live in vertical slices under `Core/Features/<Feature>`. Keep each feat
 - Work on a feature branch; keep pull requests focused on one module.
 - Commit messages: `<type>(<scope>): <summary>`.
 - App and asset-pack versions are independent.
-- Portable builds are produced with `build/publish-portable.ps1` and are accepted before an installer is generated.
-- Releases use Velopack and GitHub Releases. Verify SHA-256 before publishing.
+- Build the portable folder first; only build an installer after the maintainer approves it.
+- Do not push code, tags, releases or installers without explicit maintainer approval.
+- Releases use GitHub Releases and Inno Setup. Verify SHA-256 before publishing.

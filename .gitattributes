@@ -12,17 +12,5 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 
-# The C# tree is a frozen behavior oracle; it is not part of the shipping app.
-# Exclude the whole legacy tree from GitHub's language statistics so the
-# repository is reported as Rust + Electron, not C#.
-src/** linguist-vendored
-tests/** linguist-vendored
-src/** linguist-detectable=false
-*.cs linguist-vendored
-*.cs linguist-detectable=false
-*.xaml linguist-vendored
-*.xaml linguist-detectable=false
-*.csproj linguist-vendored
-*.slnx linguist-vendored
-*.props linguist-vendored
-*.targets linguist-vendored
+# The frozen C# 2.x tree was removed after the Rust + Electron build reached
+# parity; no C# sources are tracked anymore.

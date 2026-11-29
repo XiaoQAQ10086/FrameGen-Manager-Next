@@ -1,7 +1,7 @@
 # GPU / 驱动行为规格
 
-来源：旧版 `crates/core/src/gpu.rs`、`scan.rs::classify_gpu`、`sm.rs` 与真实机器对照。
-新实现：`Domain/Gpu/*`、`Infrastructure/Gpu/NvidiaSmiGpuProbe.cs`。
+来源：真实机器对照与旧版 GPU 路由行为。
+新实现：`rust/crates/fgm-infra/src/gpu/`、`rust/crates/fgm-node/src/`。
 
 ## 读取
 
@@ -15,7 +15,7 @@
 ## 检测时机
 
 - 每个进程只执行一次 `nvidia-smi` 探测；结果由 `GpuService` 缓存，帧生成页、Smooth Motion 页和诊断包共享。
-- `AppWebBridge` 构造时开始预热探测，与 WebView2 初始化并行，页面请求通常直接命中缓存。
+- Electron 主进程启动后开始预热探测，页面请求通常直接命中缓存。
 - 调用方取消只取消自己的等待，不会取消共享探测；探测失败不缓存，下次请求会重试。
 - GPU 卡片独立于游戏列表渲染，不再等待 `games.state` 完成。
 - 检测结果在本次启动内视为稳定；HAGS 或驱动变更需要重启程序后刷新。

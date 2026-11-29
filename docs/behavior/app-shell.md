@@ -25,12 +25,12 @@
 
 ## 日志清理
 
-- 日志页【清理日志】删除 `logs/` 下除最新文件以外的 `*.log`；最新文件是 Serilog 当前写入的 sink，始终保留。
+- 日志页【清理日志】删除 `logs/` 下除最新文件以外的 `*.log`；最新文件是当前进程正在写入的日志，始终保留。
 - 清理后返回删除数量并重新读取日志尾部；没有历史文件时提示“没有可清理的历史日志”。被占用而无法删除的文件计入失败数，不影响其他文件。
 
 ## 窗口缩放
 
-- `WebView2` 是独立子窗口，会吞掉边框上的鼠标消息。`BrowserHost` 保留 6px 外边距，`WindowChrome.ResizeBorderThickness` 设为 6 DIP，让缩放命中区落在 WPF 窗口本身；窗口四个方向都可拉伸。
+- Electron 无边框窗口四边都可拉伸；顶栏使用可拖拽区域，最小化/最大化/关闭按钮通过 preload 的 `windowControl` 调用主进程。
 - 关闭窗口时把宽度、高度和最大化状态写入 `app.json`；最大化时记录 `RestoreBounds`，下次启动恢复上次的普通尺寸和最大化状态。读取时按 `MinWidth`/`MinHeight` 与当前虚拟屏幕尺寸钳制，显示器布局变化后不会恢复出屏幕外的尺寸。
 - 关于页内容高于可视区时由 `.view` 容器滚动到底，底部“反馈”卡片完整可见；页面主体使用 `height: auto`，不会被 `height: 100%` 的页面容器裁切。
 - 顶栏导航在英文下使用短标签（FrameGen / DLSS5 / ANR）；导航条位于品牌和语言框之间，空间不足时只在自身区域横向滚动，不再溢出到语言选择器。响应式收紧：≤1450px 缩小顶栏间距、导航间距和导航项内边距；≤1320px 隐藏导航图标和“语言”标签；≤1200px 隐藏品牌文字，只保留图标和版本；≤1120px 进一步缩小导航字号和内边距。切页时把当前导航项滚动到可见区域。语言下拉固定在右侧、不参与压缩。语言下拉右侧是主题切换按钮：浅色显示月亮、暗色显示太阳，点击立即切换并保存为显式浅色/暗色；跟随系统/浅色/暗色三档完整选择在关于页“外观”。
@@ -40,7 +40,7 @@
 
 ## 第三方许可
 
-- 根目录 `licenses/` 与程序一起发布，安装包和便携版都带（`build\publish-installer.ps1`、`build\publish-portable.ps1` 各拷一次；Inno 的 `[Files]` 递归收录）。
+- 根目录 `licenses/` 与程序一起发布，安装包和便携版都带（`ui-electron/scripts/package.js` 复制到便携目录，`build/installer-electron.iss` 的 `[Files]` 递归收录）。
 - `licenses\README.md` 是组件 × 许可 × 全文位置的索引；各子目录放上游原文（`dlssg_for_sm86`、`gitc_uplift`、`reshade`、`reshade_shaders`、`reframework`、`smooth_motion`）。
 - “关于”页提供“打开许可目录”，走 `settings.openFolder` 的 `which=licenses`；目录缺失时返回 `ErrorCode.FileNotFound`，不静默创建空目录。
 - 许可文本不写进游戏目录：部署只放运行所需文件，卸载不会留下我们的文档。
@@ -59,21 +59,3 @@
 - 游戏库“已移除的游戏”按钮在数量为 0 时完全隐藏；只有存在被移除/忽略的游戏时才显示按钮和数量。
 - Chromium 关闭未使用的 WebGL 和拼写检查；V8 半空间上限设为 8 MB，降低渲染器提交内存。
 - 窗口尺寸和位置写入 `config/window.json`；窗口最小尺寸 1360×820。
-
-## 浏览器进程故障
-
-- `ProcessFailed` 记录失败类型、原因、退出码、失败模块和进程描述。
-- 宿主最多自动重建三次 WebView2：
-  1. 第一次重建使用默认参数。
-  2. 第二次及以后追加 `--disable-gpu --disable-gpu-compositing --disable-software-rasterizer`。
-  3. 三次都失败后显示回退面板，提供“重新加载界面”按钮。
-- 重建时移除旧控件、在原位置插入新控件，并重新绑定桥接事件。
-- 浏览器进程已退出时，桥接层丢弃迟到的 `PostWebMessageAsJson` 响应，不抛出异常。
-
-## 外部注入冲突
-
-RivaTuner Statistics Server（RTSS）/ MSI Afterburner 会把 `RTSSHooks64.dll` 注入 `msedgewebview2.exe`。部分 RTSS 版本在 Chromium 154 上会在浏览器进程内触发访问冲突（`0xC0000005`），WebView2 报 `BrowserProcessExited`。
-
-- 启动时若检测到 RTSS 安装目录，且 `msedgewebview2.exe.cfg` 排除配置不存在，应用会尝试写入 `[Hooking] EnableHooking=0`（`Profiles` 和 `ProfileTemplates` 各一份）；已有配置不覆盖。
-- 写入需要管理员权限。权限不足时保留 RTSS 专用回退说明，并提示用户在 RTSS 中手动排除 `msedgewebview2.exe`（Application detection level = None）。
-- 应用不降低 WebView2 的安全设置，也不修改 RTSS 的其它配置。
