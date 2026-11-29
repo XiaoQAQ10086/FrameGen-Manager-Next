@@ -7,14 +7,6 @@
 [![CI](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4)](#requirements)
-[![Core](https://img.shields.io/badge/core-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![UI](https://img.shields.io/badge/UI-Electron%2045-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
-
-## Tech stack
-
-- **Core:** Rust (nightly, embedded in the Electron main process through a napi-rs native addon).
-- **Desktop UI:** Electron with static HTML/CSS/JS.
-- The frozen C# / .NET 2.x tree is kept only as a behavior reference; it is not part of the current build or release.
 
 ## What is this
 
