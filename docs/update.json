@@ -1,16 +1,16 @@
 {
-  "version": "2.4.13",
-  "notes": "【更新】\n1.跟进上游资产文件更新DLSS5插件GITC Uplift 2.1.0版本\n2.跟进上游Re框架资产文件\n3.增加公告栏与日志反馈，现在出现问题时或有建议反馈可以在反馈页面下反馈BUG了\n4.增加暗色主题，并跟随用户系统设置\n\n【修复】\n1.修复DLSS5部署时呼出快捷键被篡改的问题\n2.修复DLSS5部署时修改Reshade呼出键后，退出部署界面会恢复成默认Home键的问题\n3.修复DLSS5已部署但软件显示未部署的问题，并支持无部署记录时卸载\n4.修复超长游戏名在部署弹窗中换行、撑高标题的问题\n5.修复卸载后残留空文件夹、临时更新目录和 AppData 配置的问题；卸载前会结束占用进程\n6.修复公告栏收起状态：默认展开，手动收起后按公告记忆，新公告重新展开\n\n【新增】\n1.滚木\n",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.13",
+  "version": "2.4.14",
+  "notes": "【更新】\r\n1.跟进上游资产文件更新DLSS5插件GITC Uplift 2.1.0版本\r\n2.跟进上游Re框架资产文件\r\n3.增加公告栏与日志反馈，现在出现问题时或有建议反馈可以在反馈页面下反馈BUG了\r\n4.增加暗色主题，并跟随用户系统设置\r\n\r\n【修复】\r\n1.修复DLSS5部署时呼出快捷键被篡改的问题\r\n2.修复DLSS5部署时修改Reshade呼出键后，退出部署界面会恢复成默认Home键的问题\r\n\r\n【新增】\r\n1.滚木",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.14",
   "installer": {
-    "name": "FrameGenManagerNext-2.4.13-win-Setup.exe",
-    "size": 394801920,
-    "sha256": "5D892E703E9DF0CADF79C8CA322F5D39982EAAB52968A14001D01220E884686C",
+    "name": "FrameGenManagerNext-2.4.14-win-Setup.exe",
+    "size": 394813321,
+    "sha256": "1DCB4C337E1CE873281F741D6853EA3A69E9802B611D39B3D1AA82B210492BA6",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.13/FrameGenManagerNext-2.4.13-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.13/FrameGenManagerNext-2.4.13-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.13/FrameGenManagerNext-2.4.13-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.13/FrameGenManagerNext-2.4.13-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.14/FrameGenManagerNext-2.4.14-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.14/FrameGenManagerNext-2.4.14-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.14/FrameGenManagerNext-2.4.14-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.14/FrameGenManagerNext-2.4.14-win-Setup.exe"
     ]
   }
 }
