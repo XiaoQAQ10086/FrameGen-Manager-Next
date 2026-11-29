@@ -7,6 +7,14 @@
 [![CI](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4)](#环境要求)
+[![Core](https://img.shields.io/badge/core-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![UI](https://img.shields.io/badge/UI-Electron%2045-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+
+## 技术栈
+
+- **核心**：Rust（nightly，通过 napi-rs 原生插件嵌入 Electron 主进程）。
+- **桌面界面**：Electron + 静态 HTML/CSS/JS。
+- 冻结的 C# / .NET 2.x 代码仅作为行为对照保留，不参与当前构建与发布。
 
 ## 这是什么
 

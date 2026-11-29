@@ -7,6 +7,14 @@
 [![CI](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4)](#requirements)
+[![Core](https://img.shields.io/badge/core-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![UI](https://img.shields.io/badge/UI-Electron%2045-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+
+## Tech stack
+
+- **Core:** Rust (nightly, embedded in the Electron main process through a napi-rs native addon).
+- **Desktop UI:** Electron with static HTML/CSS/JS.
+- The frozen C# / .NET 2.x tree is kept only as a behavior reference; it is not part of the current build or release.
 
 ## What is this
 
@@ -50,14 +58,6 @@ As FrameGen-Manager grew and went through long-term iteration, structural proble
 ## Requirements
 
 - Windows 10 / 11 x64
-
-## Architecture principles
-
-- Rules and use cases do not depend on the UI or the operating system; platform capabilities are injected through ports.
-- Asset files, target paths, proxy slots and install steps are data-driven, so upstream layout changes do not require code changes.
-- Deployment, backup, restore and cleanup share one reversible state machine.
-- The UI consumes a stable contract and never touches the file system or driver directly.
-- New dependencies stay minimal and are recorded in an ADR.
 
 ## Acknowledgements and disclaimer
 
