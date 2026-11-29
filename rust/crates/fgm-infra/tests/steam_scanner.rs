@@ -45,6 +45,31 @@ fn skips_steam_junk_apps() {
     assert_eq!(games[0].id, "steam:11");
 }
 
+#[test]
+fn identifies_the_steam_app_that_owns_an_executable() {
+    let dir = TestDir::new("steam-identify");
+    let root = dir.path().join("Steam");
+    write_game(&root, "300", "Game Three", "GameThree");
+    let executable = root
+        .join("steamapps")
+        .join("common")
+        .join("GameThree")
+        .join("GameThree.exe");
+
+    let app = SteamGameScanner::identify_executable(&root, &executable).unwrap();
+
+    assert_eq!(app.app_id, "300");
+    assert_eq!(app.name, "Game Three");
+    assert_eq!(
+        app.install_directory,
+        root.join("steamapps").join("common").join("GameThree")
+    );
+    assert!(
+        SteamGameScanner::identify_executable(&root, dir.path().join("outside.exe").as_path())
+            .is_none()
+    );
+}
+
 fn write_game(root: &Path, app_id: &str, name: &str, install_dir: &str) {
     let steamapps = root.join("steamapps");
     fs::create_dir_all(&steamapps).unwrap();

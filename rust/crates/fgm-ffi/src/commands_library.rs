@@ -71,6 +71,39 @@ pub(crate) fn add_manual(request: &str) -> Result<Value, AppError> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SetTargetRequest {
+    game_id: String,
+    executable: String,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+/// Remembers the executable the user picked as the deployment target. Games
+/// inside a Steam library also gain their Steam AppID so the launch button can
+/// start them online through Steam.
+pub(crate) fn set_target(request: &str) -> Result<Value, AppError> {
+    let request: SetTargetRequest = parse(request)?;
+    let executable = absolute(Path::new(&request.executable))?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let game = LibraryService::set_target_override(&paths, &request.game_id, &executable)?;
+    let target = game.target_directory.display().to_string();
+    super::commands::log_event(
+        &paths,
+        "info",
+        "library target changed",
+        &[("game", &request.game_id), ("target", &target)],
+    );
+    Ok(json!({ "ok": true, "game": game }))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fgm_library_set_target_json(request: *const u8, length: usize) -> *mut c_char {
+    execute_request(request, length, set_target)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct LaunchRequest {
     game_id: String,
     #[serde(default)]

@@ -160,3 +160,7 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
 
 - 关于页“每次启动软件时自动扫描游戏库”已生效：启动并加载缓存、渲染首屏后，若 `autoScanOnStartup=true`，延迟约 800ms 执行一次完整扫描；扫描进度显示在左下角，成功时不弹“扫描完成”提示，失败仍提示错误。默认关闭。
 - 手动添加游戏：`pickExecutable` 返回后调用 `library.addManual` 使用 `exePath`。之前传 `path` 会让后端认为没有选择文件而再次打开文件选择器，表现为“点一次出两个弹窗、第一次选择作废、要选两次才添加”。后端同时接受 `path` 作为别名以兼容旧调用。
+- C# 2.x 的 `library/library.json` 用 `scanned`/`manual` 两个数组保存游戏，Rust 缓存只认 `games` 且拒绝未知字段，2.4.0 首次启动会把旧文件隔离为 `library.json.bad` 并显示空库。现在读取时自动迁移：`manual` 在前、`scanned` 在后，按安装目录去重；`ignoredIds`、`targetOverrides` 原样保留，`launcher`/`graphicsApi` 映射到 Rust 枚举，`targetOverrides` 在迁移和每次 `list` 时应用。若旧文件已被隔离，会从 `.bad` 恢复并另存 `library.json.csharp.bak`；迁移结果写回新格式。
+- 部署目标以 `targetDirectory` 为准；`renderExePath` 只用于启动。旧版设置过“目标 EXE”的游戏在升级后仍按覆盖后的目录部署，不再出现新版写错目录、旧版仍生效的情况。
+- 帧生成部署详情提供“更改目标 EXE”：选择 Steam 实际启动的游戏 exe 后，`library.setTargetOverride` 更新 `renderExe`/`targetDirectory` 并写回 `targetOverrides`，部署和启动都以该 exe 所在目录为准。旧目录若有帧生成、Smooth Motion、DLSS5 或 ANR 的活动部署，返回 `Conflict`，要求先卸载/还原，避免旧目录残留无法管理；本工具安装的 REFramework 会在切换时自动卸载，下次部署重新安装。
+- 手动添加或更改目标时，如果 exe 位于 Steam 库（`appmanifest` 的 `installdir` 前缀匹配），自动把来源改为 Steam 并写入 AppID/安装根目录；启动按钮改用 `steam://rungameid/<appid>`，避免直接启动 exe 导致 Steamworks 游戏离线。非 Steam 的手动游戏仍直接启动 exe，在线状态由对应平台决定，需要在线时从该平台启动。

@@ -29,8 +29,28 @@ impl SettingsStore {
             Err(error) => return Err(io_error(&self.path, error)),
         };
 
-        match serde_json::from_slice(&bytes) {
-            Ok(settings) => Ok(settings),
+        match serde_json::from_slice::<AppSettings>(&bytes) {
+            Ok(mut settings) => {
+                // Schema 3 had no theme UI and always wrote `light`. Treat that
+                // as "follow the OS" once, while keeping an explicit choice in
+                // newer files untouched.
+                let mut changed = false;
+                if settings.schema_version < 4 {
+                    if settings.theme == "light" {
+                        settings.theme = "system".to_string();
+                    }
+                    settings.schema_version = 4;
+                    changed = true;
+                }
+                if !matches!(settings.theme.as_str(), "system" | "light" | "dark") {
+                    settings.theme = "system".to_string();
+                    changed = true;
+                }
+                if changed {
+                    let _ = self.save(&settings);
+                }
+                Ok(settings)
+            }
             Err(_) => {
                 let bad = self.path.with_extension("json.bad");
                 let _ = std::fs::remove_file(&bad);

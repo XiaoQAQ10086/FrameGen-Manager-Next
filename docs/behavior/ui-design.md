@@ -27,8 +27,17 @@
 
 - 圆角：`--radius-sm:8px`（控件/下拉项）、`--radius-md:12px`（内嵌卡片/菜单）、`--radius-lg:16px`（主卡片/面板/弹窗）；胶囊/开关/进度条保留 999px。
 - 间距：`--space-1:4px` … `--space-8:32px`，所有 padding/margin/gap 均引用 token。
-- 状态色：success / danger / launch 各有语义 token；内容卡片使用实色 `#fff`。
+- 状态色：success / danger / launch 各有语义 token；内容卡片使用 `--card` 实色，暗色下为深色面板。
 - 玻璃只用于 modal overlay（6px blur）；内容卡片、表单、日志、进度卡均为实色。
+
+## 主题（2.4.9）
+
+- `theme` 取值 `system` / `light` / `dark`，默认 `system`；`schemaVersion=4`。schema 3 的旧 `theme=light` 在加载时迁移为 `system`，显式选择保留。
+- `boot-theme.js` 在样式表之前读取本地主题偏好并写入 `data-theme`，避免首帧闪烁；`theme.js` 监听 `prefers-color-scheme`，仅在 `system` 模式下跟随系统切换。
+- 顶栏右侧日/月按钮快速切换显式浅色/暗色；关于页“外观”三档按钮可选择跟随系统/浅色/暗色，选择写入 `config/app.json`。
+- 暗色令牌集中在 `theme.css`：背景 `#0b1119 → #101925`，面板 `#141e2b`，主文字 `#e8eef8`，次文字 `#9aa9bc`，强调色 `#5aa7ff`。面板/弹窗/表单/按钮/徽章/状态色/导航/滚动条均有暗色覆盖。
+- 暗色对比度基线：主文字/面板约 14.4:1，次文字约 7.0:1，强调色约 6.7:1，警告/错误/成功文字均 ≥ 8:1；绿色主按钮白字约 5.2:1。
+- 主题切换只影响颜色，不改变动效、间距和布局；`prefers-reduced-motion` 规则不变。
 
 ## 排版
 

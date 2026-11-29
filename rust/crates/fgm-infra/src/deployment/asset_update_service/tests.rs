@@ -1,0 +1,446 @@
+use super::*;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sha2::{Digest, Sha256};
+
+static PACK_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+fn paths() -> AppPaths {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    AppPaths::new(
+        std::env::temp_dir().join(format!("fgm-assets-{stamp}")),
+        false,
+    )
+    .unwrap()
+}
+
+#[test]
+fn fingerprint_tracks_manifest_changes() {
+    let paths = paths();
+    assert_eq!(backup_fingerprint(&paths).manifests, 0);
+    let directory = paths.backups().join("framegen.sm86").join("key");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("manifest.json"), b"{}").unwrap();
+    let fingerprint = backup_fingerprint(&paths);
+    assert_eq!(fingerprint.manifests, 1);
+    assert!(fingerprint.bytes >= 2);
+    save_fingerprint(&paths, &fingerprint);
+    assert_eq!(load_fingerprint(&paths), Some(fingerprint));
+    let _ = std::fs::remove_dir_all(paths.root());
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn write_reframework_pack(directory: &Path, version: &str, payload: &[u8]) {
+    std::fs::create_dir_all(directory).unwrap();
+    std::fs::write(directory.join("dinput8.dll"), payload).unwrap();
+    let manifest = format!(
+        r#"{{
+  "schemaVersion": 1,
+  "id": "reframework",
+  "version": "{version}",
+  "displayName": "REFramework test",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Any"],
+  "files": [
+    {{
+      "source": "dinput8.dll",
+      "target": "dinput8.dll",
+      "role": "runtime",
+      "required": true,
+      "proxySlot": false,
+      "sha256": "{}",
+      "size": {}
+    }}
+  ],
+  "trust": "bundled"
+}}"#,
+        sha256(payload),
+        payload.len()
+    );
+    std::fs::write(directory.join("pack.json"), manifest).unwrap();
+}
+
+fn write_dlss5_pack(directory: &Path, version: &str) {
+    std::fs::create_dir_all(directory).unwrap();
+    let manifest = format!(
+        r#"{{
+  "schemaVersion": 1,
+  "id": "dlss5.reshade-gitc",
+  "version": "{version}",
+  "displayName": "DLSS5 test",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Any"],
+  "files": [],
+  "trust": "bundled"
+}}"#
+    );
+    std::fs::write(directory.join("pack.json"), manifest).unwrap();
+}
+
+fn write_csharp_manifest(
+    paths: &AppPaths,
+    family: &str,
+    target: &Path,
+    manifest: serde_json::Value,
+) {
+    let directory = paths
+        .backups()
+        .join(family)
+        .join(crate::fs::DeploymentKey::for_path(target).unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("manifest.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+}
+
+fn deploy_files(
+    target: &Path,
+    paths: &AppPaths,
+    family: &str,
+    pack_id: &str,
+    version: &str,
+    files: &[(&str, &[u8], &str)],
+) {
+    let files: Vec<crate::deployment::DeploymentFile> = files
+        .iter()
+        .map(
+            |(relative, content, role)| crate::deployment::DeploymentFile {
+                relative_path: (*relative).to_string(),
+                source: None,
+                content: Some(content.to_vec()),
+                sha256: sha256(content),
+                size: content.len() as i64,
+                role: (*role).to_string(),
+            },
+        )
+        .collect();
+    crate::deployment::DeploymentEngine::apply(
+        &files,
+        target,
+        family,
+        pack_id,
+        version,
+        &BTreeMap::new(),
+        &[],
+        None,
+        &paths.backups(),
+        &paths.state().join("locks"),
+        &AtomicBool::new(false),
+        None,
+    )
+    .unwrap();
+}
+
+fn deploy_reframework(pack_directory: &Path, target: &Path, paths: &AppPaths) {
+    let pack = crate::pack_json::PackJson::load(&pack_directory.join("pack.json")).unwrap();
+    let options = BTreeMap::new();
+    let plan = crate::deployment::PackDeploymentPlanner::plan(
+        &pack,
+        pack_directory,
+        target,
+        &options,
+        &[],
+        Some("2.4.0"),
+    )
+    .unwrap();
+    crate::deployment::DeploymentEngine::apply(
+        &plan.files,
+        target,
+        "reframework",
+        &pack.id,
+        &pack.version,
+        &options,
+        &pack.owned_directories,
+        None,
+        &paths.backups(),
+        &paths.state().join("locks"),
+        &AtomicBool::new(false),
+        None,
+    )
+    .unwrap();
+}
+
+struct PackRootEnv {
+    previous: Option<OsString>,
+}
+
+impl PackRootEnv {
+    fn set(root: &Path) -> Self {
+        let previous = std::env::var_os("FGM_PACKS_DIR");
+        unsafe { std::env::set_var("FGM_PACKS_DIR", root) };
+        Self { previous }
+    }
+}
+
+impl Drop for PackRootEnv {
+    fn drop(&mut self) {
+        unsafe {
+            match self.previous.take() {
+                Some(value) => std::env::set_var("FGM_PACKS_DIR", value),
+                None => std::env::remove_var("FGM_PACKS_DIR"),
+            }
+        }
+    }
+}
+
+#[test]
+fn reconcile_upgrades_reframework_automatically() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-upgrade-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+
+    let old_pack = root.join("old-pack");
+    write_reframework_pack(&old_pack, "1.0.0", b"ref-old");
+    deploy_reframework(&old_pack, &target, &paths);
+
+    let packs = root.join("packs");
+    write_reframework_pack(&packs.join("reframework"), "2.0.0", b"ref-new");
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.4.0")
+    };
+
+    assert_eq!(report.upgraded.len(), 1);
+    assert!(report.cleared.is_empty());
+    assert!(report.failed.is_empty());
+    assert_eq!(report.upgraded[0].family, "reframework");
+    assert_eq!(report.upgraded[0].old_version, "1.0.0");
+    assert_eq!(report.upgraded[0].new_version, "2.0.0");
+    assert_eq!(
+        std::fs::read(target.join("dinput8.dll")).unwrap(),
+        b"ref-new"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn clearing_dlss5_keeps_reshade_and_an_upgraded_reframework() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-dlss5-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+
+    deploy_files(
+        &target,
+        &paths,
+        "dlss5",
+        "dlss5.reshade-gitc",
+        "1.0.0",
+        &[
+            ("gitc-uplift.addon64", b"old-addon", "addon"),
+            ("dxgi.dll", b"reshade-proxy", "proxy"),
+            ("ReShade.ini", b"[INPUT]\n", "config"),
+        ],
+    );
+    let old_pack = root.join("old-ref");
+    write_reframework_pack(&old_pack, "1.0.0", b"ref-old");
+    deploy_reframework(&old_pack, &target, &paths);
+
+    let packs = root.join("packs");
+    write_reframework_pack(&packs.join("reframework"), "2.0.0", b"ref-new");
+    write_dlss5_pack(&packs.join("dlss5.reshade-gitc"), "2.0.0");
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.4.6")
+    };
+
+    assert_eq!(report.upgraded.len(), 1);
+    assert_eq!(report.upgraded[0].family, "reframework");
+    assert_eq!(report.cleared.len(), 1);
+    assert_eq!(report.cleared[0].family, "dlss5");
+    assert!(report.failed.is_empty());
+    assert_eq!(
+        std::fs::read(target.join("dinput8.dll")).unwrap(),
+        b"ref-new"
+    );
+    assert!(!target.join("gitc-uplift.addon64").exists());
+    assert_eq!(
+        std::fs::read(target.join("dxgi.dll")).unwrap(),
+        b"reshade-proxy"
+    );
+    assert_eq!(
+        std::fs::read(target.join("ReShade.ini")).unwrap(),
+        b"[INPUT]\n"
+    );
+    assert!(load_fingerprint(&paths).is_some());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn csharp_reframework_manifest_upgrades_and_uninstalls_cleanly() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-csharp-ref-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("dinput8.dll"), b"ref-old").unwrap();
+    write_csharp_manifest(
+        &paths,
+        "reframework",
+        &target,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "familyId": "reframework",
+            "packId": "reframework",
+            "packVersion": "1.0.0",
+            "targetDirectory": target.to_string_lossy(),
+            "createdUtc": "2026-11-01T00:00:00+00:00",
+            "state": "installed",
+            "files": [{
+                "relativePath": "dinput8.dll",
+                "sha256": sha256(b"ref-old"),
+                "size": 7,
+                "existedBefore": false,
+                "backupRelativePath": null,
+                "role": "runtime"
+            }],
+            "options": {}
+        }),
+    );
+
+    let packs = root.join("packs");
+    write_reframework_pack(&packs.join("reframework"), "2.0.0", b"ref-new");
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.4.6")
+    };
+
+    assert_eq!(report.upgraded.len(), 1);
+    assert!(report.failed.is_empty());
+    assert_eq!(
+        std::fs::read(target.join("dinput8.dll")).unwrap(),
+        b"ref-new"
+    );
+
+    ReframeworkService::uninstall(&target, &paths).unwrap();
+    assert!(!target.join("dinput8.dll").exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn csharp_dlss5_manifest_clears_without_touching_untracked_reshade() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-csharp-dlss5-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("gitc-uplift.addon64"), b"old-addon").unwrap();
+    std::fs::write(target.join("dxgi.dll"), b"reshade-proxy").unwrap();
+    write_csharp_manifest(
+        &paths,
+        "dlss5",
+        &target,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "familyId": "dlss5",
+            "packId": "dlss5.reshade-gitc",
+            "packVersion": "6.8.2",
+            "targetDirectory": target.to_string_lossy(),
+            "createdUtc": "2026-11-01T00:00:00+00:00",
+            "state": "installed",
+            "files": [{
+                "relativePath": "gitc-uplift.addon64",
+                "sha256": sha256(b"old-addon"),
+                "size": 9,
+                "existedBefore": false,
+                "backupRelativePath": null,
+                "role": "addon"
+            }],
+            "options": {}
+        }),
+    );
+
+    let packs = root.join("packs");
+    write_dlss5_pack(&packs.join("dlss5.reshade-gitc"), "6.9.0");
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.4.6")
+    };
+
+    assert_eq!(report.cleared.len(), 1);
+    assert_eq!(report.cleared[0].family, "dlss5");
+    assert!(report.failed.is_empty());
+    assert!(!target.join("gitc-uplift.addon64").exists());
+    assert_eq!(
+        std::fs::read(target.join("dxgi.dll")).unwrap(),
+        b"reshade-proxy"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn failed_reframework_upgrade_is_reported_and_retried_next_start() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-failed-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+
+    let old_pack = root.join("old-pack");
+    write_reframework_pack(&old_pack, "1.0.0", b"ref-old");
+    deploy_reframework(&old_pack, &target, &paths);
+
+    let packs = root.join("packs");
+    let new_pack = packs.join("reframework");
+    write_reframework_pack(&new_pack, "2.0.0", b"ref-new");
+    // Corrupt the payload so the manifest hash no longer matches.
+    std::fs::write(new_pack.join("dinput8.dll"), b"corrupted").unwrap();
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.4.0")
+    };
+
+    assert_eq!(report.failed.len(), 1);
+    assert!(report.upgraded.is_empty());
+    assert_eq!(report.failed[0].family, "reframework");
+    assert!(load_fingerprint(&paths).is_none());
+    assert_eq!(
+        std::fs::read(target.join("dinput8.dll")).unwrap(),
+        b"ref-old"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

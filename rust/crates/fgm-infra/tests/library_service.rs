@@ -1,8 +1,12 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fgm_domain::library::{GameEntry, GraphicsApi, LibrarySource};
+use fgm_infra::deployment::{DeploymentEngine, DeploymentFile};
+use fgm_infra::hashing::FileHasher;
 use fgm_infra::library::{LibraryCache, LibraryService, LibraryStore};
 use fgm_infra::paths::AppPaths;
 
@@ -116,6 +120,53 @@ fn add_manual_rejects_a_missing_file() {
     let error = LibraryService::add_manual(&paths, &root.join("missing.exe")).unwrap_err();
 
     assert_eq!(error.code, fgm_domain::error::ErrorCode::FileNotFound);
+}
+
+#[test]
+fn target_override_refuses_to_orphan_an_existing_deployment() {
+    let root = unique_dir("library-override-deployed");
+    fs::create_dir_all(root.join("game").join("bin")).unwrap();
+    let executable = root.join("game").join("demo.exe");
+    let actual = root.join("game").join("bin").join("real.exe");
+    let source = root.join("source.dll");
+    fs::write(&executable, b"not-a-pe").unwrap();
+    fs::write(&actual, b"not-a-pe").unwrap();
+    fs::write(&source, b"proxy").unwrap();
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    let entry = LibraryService::add_manual(&paths, &executable).unwrap();
+    let sha256 = FileHasher::sha256_file(&source).unwrap();
+    let file = DeploymentFile {
+        relative_path: "version.dll".to_string(),
+        source: Some(source),
+        content: None,
+        sha256,
+        size: 5,
+        role: "proxy".to_string(),
+    };
+    DeploymentEngine::apply(
+        &[file],
+        &entry.target_directory,
+        "framegen.sm86",
+        "framegen.sm86",
+        "0.4.2",
+        &BTreeMap::new(),
+        &[],
+        None,
+        &paths.backups(),
+        &paths.state().join("locks"),
+        &AtomicBool::new(false),
+        None,
+    )
+    .unwrap();
+
+    let error = LibraryService::set_target_override(&paths, &entry.id, &actual).unwrap_err();
+
+    assert_eq!(error.code, fgm_domain::error::ErrorCode::Conflict);
+    assert_eq!(
+        LibraryService::list(&paths)[0].target_directory,
+        entry.target_directory
+    );
 }
 
 fn unique_dir(name: &str) -> PathBuf {

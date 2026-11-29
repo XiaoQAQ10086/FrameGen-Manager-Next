@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "id":  "dlss5.reshade-gitc",
-    "version":  "6.8.2",
-    "displayName":  "DLSS5 ReShade 6.8.0 + GITC Uplift 2.0.0",
+    "version":  "6.9.0",
+    "displayName":  "DLSS5 ReShade 6.8.0 + GITC Uplift 2.1.0",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
                       "Sm86",
@@ -16,8 +16,8 @@
                       "role":  "addon",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "fa18fbbc2f67e31cde2d25b585b78c9d8359566eb916ea44e02fa54277eb40c2",
-                      "size":  6373376
+                      "sha256":  "c8e0dc29acf9165e47f4e94a7bdb2ef8ede78bab11a11d8b0ded2e81c29507eb",
+                      "size":  6678528
                   },
                   {
                       "source":  "Addons/gitc-uplift.addon32",
@@ -25,8 +25,8 @@
                       "role":  "addon",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "baec0d6d78a0503ff0bb175f4bd2b1a1fb443887bdd7758115a3b261b5396a71",
-                      "size":  3087360
+                      "sha256":  "df17d51445aec1eb49a625f34467988ad2fc6937f74e32a77424a09da915e445",
+                      "size":  3093504
                   },
                   {
                       "source":  "Addons/gitc-uplift-helper64.exe",
@@ -34,8 +34,8 @@
                       "role":  "other",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "9c593aefee8db43f6d1d971666a1eb3564eed59d1c9b0cdfbc6d1b671de697f6",
-                      "size":  3346944
+                      "sha256":  "95709062c8d34477c66c54018117d79291e2629fffdb6482a094a4baf14f1847",
+                      "size":  3350528
                   },
                   {
                       "source":  "Shaders/Uplift.fx",

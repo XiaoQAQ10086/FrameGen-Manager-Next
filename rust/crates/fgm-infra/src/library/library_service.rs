@@ -3,9 +3,11 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use fgm_domain::deployment::DeploymentState;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::library::{GameEntry, LibrarySource};
 
+use crate::deployment::DeploymentSummary;
 use crate::hashing::sha256_hex;
 use crate::paths::AppPaths;
 use crate::platform::DriveRoots;
@@ -18,6 +20,7 @@ use super::library_cache::LibraryCache;
 use super::library_scanner::LibraryScanner;
 use super::library_store::LibraryStore;
 use super::path_key;
+use super::steam_game_scanner::SteamGameScanner;
 use super::steam_locator::SteamLocator;
 
 /// Library cache operations: scanning with manual entries, manual add, launch.
@@ -68,7 +71,11 @@ impl LibraryService {
 
     pub fn list(paths: &AppPaths) -> Vec<GameEntry> {
         let store = Self::store(paths);
-        visible(&store.load().unwrap_or_else(|_| LibraryCache::default()))
+        let mut cache = store.load().unwrap_or_default();
+        // C# applied per-game target overrides when listing; keep that behavior
+        // so a corrected render executable is used immediately.
+        apply_overrides(&mut cache.games, &cache.target_overrides);
+        visible(&cache)
     }
 
     /// Games the user removed from the library but whose records are kept.
@@ -144,7 +151,7 @@ impl LibraryService {
             })
             .unwrap_or_else(|| "Game".to_string());
         let graphics_api = GraphicsApiDetector::detect(&executable, &directory);
-        let entry = GameEntry {
+        let mut entry = GameEntry {
             id: manual_id(&executable),
             name,
             source: LibrarySource::Manual,
@@ -155,6 +162,7 @@ impl LibraryService {
             app_id: None,
             is_manual: true,
         };
+        apply_steam_identity(&mut entry);
 
         let store = Self::store(paths);
         let mut cache = store.load()?;
@@ -180,6 +188,11 @@ impl LibraryService {
                 .with("path", executable.display().to_string())
                 .with("reason", error.to_string())
         })?;
+        if !executable.is_file() {
+            return Err(AppError::new(ErrorCode::FileNotFound)
+                .with("path", executable.display().to_string())
+                .with("reason", "the selected executable does not exist"));
+        }
         let Some(directory) = executable.parent().map(Path::to_path_buf) else {
             return Err(AppError::new(ErrorCode::InvalidPath)
                 .with("path", executable.display().to_string()));
@@ -189,8 +202,21 @@ impl LibraryService {
         let Some(game) = cache.games.iter_mut().find(|game| game.id == game_id) else {
             return Err(AppError::new(ErrorCode::FileNotFound).with("gameId", game_id.to_string()));
         };
+        if path_key(&game.target_directory) != path_key(&directory) {
+            ensure_nothing_deployed(paths, &game.target_directory)?;
+            // REFramework is auxiliary and is recreated by the next deploy.
+            // Remove our copy instead of leaving it behind in the old folder.
+            crate::reframework::ReframeworkService::uninstall(&game.target_directory, paths)?;
+        }
+        let graphics_api = GraphicsApiDetector::detect(&executable, &directory);
+        let was_manual = matches!(game.source, LibrarySource::Manual);
         game.render_exe = Some(executable.clone());
         game.target_directory = directory;
+        game.graphics_api = graphics_api;
+        if was_manual {
+            game.install_directory = game.target_directory.clone();
+        }
+        apply_steam_identity(&mut *game);
         let updated = game.clone();
         cache
             .target_overrides
@@ -279,6 +305,43 @@ impl LibraryService {
     fn store(paths: &AppPaths) -> LibraryStore {
         LibraryStore::new(paths.library().join("library.json"))
     }
+}
+
+/// A game added by hand may still be a Steam install. Remember its AppID so
+/// the launch button uses `steam://rungameid` (online) instead of running the
+/// executable directly (offline for Steamworks titles).
+fn apply_steam_identity(entry: &mut GameEntry) {
+    if !matches!(entry.source, LibrarySource::Manual | LibrarySource::Loose) {
+        return;
+    }
+    let Some(executable) = entry.render_exe.as_deref() else {
+        return;
+    };
+    let Some(steam_root) = SteamLocator::locate() else {
+        return;
+    };
+    let Some(app) = SteamGameScanner::identify_executable(&steam_root, executable) else {
+        return;
+    };
+    entry.source = LibrarySource::Steam;
+    entry.app_id = Some(app.app_id);
+    entry.install_directory = app.install_directory;
+}
+
+/// Moving a target while files are deployed would orphan the old deployment.
+fn ensure_nothing_deployed(paths: &AppPaths, target: &Path) -> Result<(), AppError> {
+    for family in ["framegen.sm86", "smooth-motion", "dlss5", "anr"] {
+        let state = DeploymentSummary::state(family, target, &paths.backups(), None)?;
+        if !matches!(state, DeploymentState::NotDeployed) {
+            return Err(AppError::new(ErrorCode::Conflict)
+                .with("family", family.to_string())
+                .with(
+                    "reason",
+                    "restore existing deployments before changing the target executable",
+                ));
+        }
+    }
+    Ok(())
 }
 
 fn apply_overrides(

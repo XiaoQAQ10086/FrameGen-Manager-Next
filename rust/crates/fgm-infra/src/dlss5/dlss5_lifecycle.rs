@@ -1,15 +1,20 @@
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
+use fgm_domain::deployment::DeploymentManifest;
 use fgm_domain::error::{AppError, ErrorCode};
 
 use crate::deployment::{BackupStore, DeploymentEngine, RestoreReport};
 use crate::hashing::FileHasher;
 use crate::library::{LibraryService, path_key};
+use crate::pack_json::PackJson;
+use crate::packs::PackLocator;
 use crate::paths::{AppPaths, TargetPath};
 use crate::reframework::ReframeworkService;
 
 use super::dlss5_config::Dlss5Config;
 use super::dlss5_hotkey_queue::HotkeyQueue;
+use super::dlss5_legacy_cleanup::cleanup_csharp_reshade;
 use super::dlss5_service::Dlss5Service;
 
 impl Dlss5Service {
@@ -36,6 +41,9 @@ impl Dlss5Service {
     pub fn uninstall(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
         let store = BackupStore::new(paths.backups());
         let previous = store.load_manifest(Self::FAMILY, target_directory)?;
+        if previous.is_none() {
+            return Self::uninstall_unmanaged(target_directory, paths);
+        }
         let vulkan = previous.as_ref().is_some_and(|manifest| {
             manifest
                 .options
@@ -97,6 +105,69 @@ impl Dlss5Service {
                 let _ = std::fs::remove_file(target_directory.join(name));
             }
         }
+        ReframeworkService::uninstall(target_directory, paths)?;
+        Ok(report)
+    }
+
+    /// Removes a recognizable DLSS5 payload that has no manifest (for example
+    /// files restored by hand or left by an older build). Only files matching
+    /// the bundled pack hash are deleted; modified files are reported.
+    fn uninstall_unmanaged(
+        target_directory: &Path,
+        paths: &AppPaths,
+    ) -> Result<RestoreReport, AppError> {
+        let pack_directory = PackLocator::find(Self::PACK_ID)
+            .ok_or_else(|| AppError::new(ErrorCode::PackNotFound).with("pack", Self::PACK_ID))?;
+        let pack = PackJson::load(&pack_directory.join("pack.json"))?;
+        let mut report = RestoreReport::default();
+        let mut touched_directories: BTreeSet<PathBuf> = BTreeSet::new();
+        for file in pack.files.iter().flatten() {
+            let Ok(target) = TargetPath::combine(target_directory, &file.target) else {
+                continue;
+            };
+            if !target.is_file() {
+                continue;
+            }
+            let ours = file.sha256.as_deref().is_some_and(|expected| {
+                FileHasher::sha256_file(&target)
+                    .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+            });
+            if ours {
+                if std::fs::remove_file(&target).is_ok() {
+                    report.removed_files += 1;
+                    if let Some(parent) = target.parent() {
+                        touched_directories.insert(parent.to_path_buf());
+                    }
+                } else {
+                    report.conflicts.push(file.target.clone());
+                }
+            } else {
+                report.conflicts.push(file.target.clone());
+            }
+        }
+        let mut directories: Vec<PathBuf> = touched_directories.into_iter().collect();
+        directories.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+        for directory in directories {
+            if directory != target_directory && directory.starts_with(target_directory) {
+                let _ = std::fs::remove_dir(directory);
+            }
+        }
+
+        let mut manifest = DeploymentManifest {
+            target_directory: target_directory.display().to_string(),
+            ..Default::default()
+        };
+        let target = path_key(target_directory);
+        if let Some(game_exe) = LibraryService::list(paths)
+            .into_iter()
+            .find(|game| path_key(&game.target_directory) == target)
+            .and_then(|game| game.render_exe)
+        {
+            manifest
+                .options
+                .insert("gameExe".to_string(), game_exe.display().to_string());
+        }
+        cleanup_csharp_reshade(target_directory, &manifest, paths, &mut report);
         ReframeworkService::uninstall(target_directory, paths)?;
         Ok(report)
     }

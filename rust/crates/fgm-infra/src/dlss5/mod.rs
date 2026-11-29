@@ -3,6 +3,7 @@ pub mod dlss5_hotkey_outcome;
 pub mod dlss5_hotkey_queue;
 pub mod dlss5_hotkey_store;
 pub mod dlss5_inspection;
+mod dlss5_legacy_cleanup;
 mod dlss5_lifecycle;
 pub mod dlss5_report;
 pub mod dlss5_service;

@@ -13,7 +13,7 @@ use super::deployment_progress::DeploymentProgress;
 use super::deployment_report::DeploymentReport;
 use super::deployment_support::{
     acquire_target_lock, backup_relative_path, ensure_sources_match, hash_file, io_error,
-    now_unix_ms, validate_target_directory,
+    now_unix_ms, transient_backup_relative, validate_target_directory,
 };
 
 /// Copies planned files into a target directory with backups, manifest state
@@ -51,6 +51,7 @@ impl DeploymentEngine {
 
         let store = BackupStore::new(backups_root.to_path_buf());
         let previous = store.load_manifest(family, target_directory)?;
+        let previous_snapshot = previous.clone();
         let previous_by_path: HashMap<String, DeployedFileRecord> = previous
             .as_ref()
             .map(|manifest| {
@@ -76,6 +77,8 @@ impl DeploymentEngine {
         let backup_directory = store.directory(family, target_directory)?;
         std::fs::create_dir_all(&backup_directory)
             .map_err(|error| io_error(&backup_directory, error))?;
+        // A previous run may have crashed while holding rollback copies.
+        let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
 
         let mut records = Vec::with_capacity(planned.len());
         let mut files_backed_up = 0;
@@ -133,21 +136,34 @@ impl DeploymentEngine {
         if let Some(progress) = progress {
             progress.start(planned.len());
         }
-        let write_result = write_files(&planned, cancelled, progress, family);
+        let mut applied = Vec::new();
+        let write_result = write_files(&planned, cancelled, progress, family, &mut applied);
         if let Err(error) = write_result {
             let complete = super::deployment_rollback::rollback(
                 &planned,
                 &records,
+                &applied,
                 &store,
                 &backup_directory,
                 target_directory,
             );
-            manifest.state = if complete && !stale_proxy_removed {
-                DeploymentManifestState::RolledBack
+            let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
+            if complete
+                && !stale_proxy_removed
+                && let Some(previous) = previous_snapshot.as_ref()
+            {
+                // A complete rollback put the old files back; keep the old
+                // manifest so the next attempt compares against what is
+                // actually deployed instead of the version that failed.
+                let _ = store.save_manifest(previous);
             } else {
-                DeploymentManifestState::Partial
-            };
-            let _ = store.save_manifest(&manifest);
+                manifest.state = if complete && !stale_proxy_removed {
+                    DeploymentManifestState::RolledBack
+                } else {
+                    DeploymentManifestState::Partial
+                };
+                let _ = store.save_manifest(&manifest);
+            }
             return Err(error.with("rollback", if complete { "complete" } else { "partial" }));
         }
 
@@ -180,18 +196,29 @@ impl DeploymentEngine {
             let complete = super::deployment_rollback::rollback(
                 &planned,
                 &records,
+                &applied,
                 &store,
                 &backup_directory,
                 target_directory,
             );
-            manifest.state = if complete && !stale_proxy_removed {
-                DeploymentManifestState::RolledBack
+            let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
+            if complete
+                && !stale_proxy_removed
+                && let Some(previous) = previous_snapshot.as_ref()
+            {
+                let _ = store.save_manifest(previous);
             } else {
-                DeploymentManifestState::Partial
-            };
-            let _ = store.save_manifest(&manifest);
+                manifest.state = if complete && !stale_proxy_removed {
+                    DeploymentManifestState::RolledBack
+                } else {
+                    DeploymentManifestState::Partial
+                };
+                let _ = store.save_manifest(&manifest);
+            }
             return Err(error.with("rollback", if complete { "complete" } else { "partial" }));
         }
+
+        let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
 
         Ok(DeploymentReport {
             state,
@@ -253,8 +280,8 @@ fn prepare_record(
     }
 
     let current = hash_file(target)?;
-    let reusable = previous
-        .get(&file.relative_path.to_ascii_lowercase())
+    let previous_record = previous.get(&file.relative_path.to_ascii_lowercase());
+    let reusable = previous_record
         .and_then(|old| old.backup_relative_path.clone())
         .filter(|relative| {
             store
@@ -263,10 +290,42 @@ fn prepare_record(
         });
 
     if current.eq_ignore_ascii_case(&file.sha256) {
-        if let Some(relative) = reusable {
+        match previous_record {
+            Some(old) if old.existed_before => {
+                if let Some(relative) = reusable {
+                    record.existed_before = true;
+                    record.backup_relative_path = Some(relative);
+                }
+            }
+            Some(_) => {}
+            None => {
+                // The file was already on disk with the exact payload but no
+                // deployment owns it yet. Keep a copy so uninstall restores it
+                // instead of deleting a file the user already had.
+                record.existed_before = true;
+                let relative = backup_relative_path(&file.relative_path);
+                store.store_file(backup_directory, &relative, target)?;
+                *files_backed_up += 1;
+                record.backup_relative_path = Some(relative);
+            }
+        }
+        return Ok(record);
+    }
+
+    // The file on disk is the previous pack version, not a user file. Keep a
+    // rollback copy outside the manifest and inherit the original backup, so a
+    // later uninstall deletes it (or restores the user's pre-install file)
+    // instead of leaving the old pack version behind.
+    if previous_record.is_some_and(|old| current.eq_ignore_ascii_case(&old.sha256)) {
+        if let Some(old) = previous_record
+            && old.existed_before
+            && let Some(relative) = reusable
+        {
             record.existed_before = true;
             record.backup_relative_path = Some(relative);
         }
+        let transient = transient_backup_relative(&file.relative_path);
+        store.store_file(backup_directory, &transient, target)?;
         return Ok(record);
     }
 
@@ -287,10 +346,20 @@ fn write_files(
     cancelled: &AtomicBool,
     progress: Option<&dyn DeploymentProgress>,
     family: &str,
+    applied: &mut Vec<usize>,
 ) -> Result<(), AppError> {
-    for (file, target) in planned {
+    for (index, (file, target)) in planned.iter().enumerate() {
         if cancelled.load(Ordering::Relaxed) {
             return Err(cancelled_error(family));
+        }
+
+        if target.is_file()
+            && hash_file(target).is_ok_and(|hash| hash.eq_ignore_ascii_case(&file.sha256))
+        {
+            if let Some(progress) = progress {
+                progress.advance();
+            }
+            continue;
         }
 
         if let Some(source) = &file.source {
@@ -302,6 +371,7 @@ fn write_files(
                 .with("path", file.relative_path.clone())
                 .with("reason", "deployment file has no source or content"));
         }
+        applied.push(index);
         let actual = hash_file(target)?;
         if !actual.eq_ignore_ascii_case(&file.sha256) {
             return Err(AppError::new(ErrorCode::PackHashMismatch)

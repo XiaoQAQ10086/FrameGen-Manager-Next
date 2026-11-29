@@ -1,12 +1,21 @@
 use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
 
-use fgm_domain::deployment::DeploymentState;
+use fgm_domain::deployment::{
+    DeployedFileRecord, DeploymentManifest, DeploymentManifestState, DeploymentState,
+};
 use fgm_domain::error::ErrorCode;
-use fgm_infra::dlss5::{Dlss5Service, HotkeyOutcome, HotkeyQueue};
+use fgm_infra::deployment::BackupStore;
+use fgm_infra::dlss5::{Dlss5Service, HotkeyOutcome, HotkeyQueue, ReShadeInstaller};
+use fgm_infra::hashing::FileHasher;
 use fgm_infra::pack_json::PackJson;
+use fgm_infra::paths::AppPaths;
 
 mod support;
 use support::Fixture;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn deploys_pack_and_installs_the_reshade_proxy() {
@@ -135,6 +144,39 @@ fn clean_legacy_removes_only_known_residue() {
     assert!(!fixture.target.join("renodx-dlss-SF-1.addon64").exists());
     assert!(!fixture.target.join("nvngx_dlssnr.dll").exists());
     assert!(fixture.target.join("keep.dll").exists());
+}
+
+#[test]
+fn applying_a_hotkey_drops_an_older_queued_value() {
+    let fixture = Fixture::new("dlss5-hotkey-replaces-queue");
+    fixture.install().unwrap();
+    let paths = fixture.paths();
+    let pack = PackJson::load(&fixture.pack.join("pack.json")).unwrap();
+    HotkeyQueue::enqueue(&paths, &fixture.target, None, 0x70).unwrap();
+
+    let outcome = Dlss5Service::set_hotkey(&fixture.target, 0x71, None, &paths).unwrap();
+
+    assert_eq!(outcome, HotkeyOutcome::Applied);
+    assert_eq!(HotkeyQueue::pending(&paths, &fixture.target), None);
+    let inspection = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+    assert_eq!(inspection.hotkey_vk, Some(0x71));
+}
+
+#[test]
+fn inspect_prefers_a_queued_hotkey_over_the_ini_default() {
+    let fixture = Fixture::new("dlss5-hotkey-pending");
+    let paths = fixture.paths();
+    let pack = PackJson::load(&fixture.pack.join("pack.json")).unwrap();
+    fs::write(
+        fixture.target.join("ReShade.ini"),
+        "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n",
+    )
+    .unwrap();
+    HotkeyQueue::enqueue(&paths, &fixture.target, None, 0x70).unwrap();
+
+    let inspection = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+
+    assert_eq!(inspection.hotkey_vk, Some(0x70));
 }
 
 #[test]
@@ -268,4 +310,143 @@ fn set_hotkey_before_deployment_is_applied_on_install() {
     fixture.install().unwrap();
     let text = fs::read_to_string(fixture.target.join("ReShade.ini")).unwrap();
     assert!(text.contains("KeyOverlay=118,0,0,0"));
+}
+
+#[test]
+fn clearing_a_csharp_dlss5_deployment_removes_untracked_reshade_files() {
+    let _lock = ENV_LOCK.lock().unwrap();
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("assets")
+        .join("packs");
+    let setup = packs
+        .join("dlss5.reshade-gitc")
+        .join("ReShade_Setup_6.8.0_Addon.exe");
+    if !setup.is_file() {
+        return;
+    }
+    let previous = std::env::var_os("FGM_PACKS_DIR");
+    unsafe { std::env::set_var("FGM_PACKS_DIR", &packs) };
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-csharp-dlss5-{stamp}"));
+    let target = root.join("game");
+    fs::create_dir_all(&target).unwrap();
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+
+    let module =
+        ReShadeInstaller::extract_module(&setup, &std::env::current_exe().unwrap()).unwrap();
+    fs::write(target.join("dxgi.dll"), &module).unwrap();
+    fs::write(target.join("ReShade.ini"), b"[GENERAL]\r\n").unwrap();
+    let addon = b"old-addon";
+    fs::write(target.join("gitc-uplift.addon64"), addon).unwrap();
+
+    let record = DeployedFileRecord {
+        relative_path: "gitc-uplift.addon64".to_string(),
+        sha256: FileHasher::sha256_file(&target.join("gitc-uplift.addon64")).unwrap(),
+        size: addon.len() as i64,
+        role: "addon".to_string(),
+        ..Default::default()
+    };
+
+    let manifest = DeploymentManifest {
+        family_id: "dlss5".to_string(),
+        pack_id: "dlss5.reshade-gitc".to_string(),
+        pack_version: "6.8.9".to_string(),
+        target_directory: target.display().to_string(),
+        state: DeploymentManifestState::Installed,
+        files: vec![record],
+        options: [
+            ("api".to_string(), "Direct3D12".to_string()),
+            (
+                "gameExe".to_string(),
+                std::env::current_exe().unwrap().display().to_string(),
+            ),
+        ]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    BackupStore::new(paths.backups())
+        .save_manifest(&manifest)
+        .unwrap();
+
+    let report = Dlss5Service::clear_for_update(&target, &paths).unwrap();
+
+    assert!(report.conflicts.is_empty());
+    assert!(!target.join("gitc-uplift.addon64").exists());
+    assert!(!target.join("dxgi.dll").exists());
+    assert!(!target.join("ReShade.ini").exists());
+    assert!(
+        fs::read_dir(paths.state().join("legacy-dlss5"))
+            .unwrap()
+            .flatten()
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "ini"))
+    );
+
+    let _ = fs::remove_dir_all(root);
+    unsafe {
+        match previous {
+            Some(value) => std::env::set_var("FGM_PACKS_DIR", value),
+            None => std::env::remove_var("FGM_PACKS_DIR"),
+        }
+    }
+}
+
+#[test]
+fn inspect_recognizes_pack_files_without_a_manifest() {
+    let fixture = Fixture::new("dlss5-unmanaged-recognize");
+    fs::write(fixture.target.join("shader.fx"), b"old-version").unwrap();
+    let paths = fixture.paths();
+    let pack = PackJson::load(&fixture.pack.join("pack.json")).unwrap();
+
+    let inspection = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+
+    assert_eq!(inspection.state, DeploymentState::InstalledWithoutManifest);
+    assert!(!inspection.has_manifest);
+}
+
+#[test]
+fn uninstall_without_a_manifest_removes_matching_pack_files() {
+    let _lock = ENV_LOCK.lock().unwrap();
+    let fixture = Fixture::new("dlss5-unmanaged-uninstall");
+    let packs = fixture.root.join("packs");
+    let staged = packs.join("dlss5.reshade-gitc");
+    fs::create_dir_all(&staged).unwrap();
+    for name in ["shader.fx", "nested", "setup.exe", "pack.json"] {
+        let source = fixture.pack.join(name);
+        let destination = staged.join(name);
+        if source.is_dir() {
+            fs::create_dir_all(&destination).unwrap();
+            for entry in fs::read_dir(&source).unwrap().flatten() {
+                fs::copy(entry.path(), destination.join(entry.file_name())).unwrap();
+            }
+        } else {
+            fs::copy(source, destination).unwrap();
+        }
+    }
+    let previous = std::env::var_os("FGM_PACKS_DIR");
+    unsafe { std::env::set_var("FGM_PACKS_DIR", &packs) };
+    fs::write(fixture.target.join("shader.fx"), b"shader").unwrap();
+    fs::create_dir_all(fixture.target.join("nested")).unwrap();
+    fs::write(fixture.target.join("nested").join("data.bin"), b"nested").unwrap();
+    let paths = fixture.paths();
+
+    let report = Dlss5Service::uninstall(&fixture.target, &paths).unwrap();
+
+    assert!(report.conflicts.is_empty());
+    assert_eq!(report.removed_files, 2);
+    assert!(!fixture.target.join("shader.fx").exists());
+    assert!(!fixture.target.join("nested").exists());
+    unsafe {
+        match previous {
+            Some(value) => std::env::set_var("FGM_PACKS_DIR", value),
+            None => std::env::remove_var("FGM_PACKS_DIR"),
+        }
+    }
 }

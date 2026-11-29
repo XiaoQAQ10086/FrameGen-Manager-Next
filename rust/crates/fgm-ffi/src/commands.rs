@@ -348,7 +348,7 @@ pub(crate) fn absolute(path: &Path) -> Result<PathBuf, AppError> {
 pub(crate) fn assets_reconcile() -> Result<Value, AppError> {
     let paths = data_paths(None)?;
     paths.ensure_created()?;
-    let report = AssetUpdateService::reconcile(&paths);
+    let report = AssetUpdateService::reconcile(&paths, VERSION);
     Ok(json!({
         "ok": true,
         "cleared": report.cleared.iter().map(|item| json!({
@@ -357,7 +357,7 @@ pub(crate) fn assets_reconcile() -> Result<Value, AppError> {
             "oldVersion": item.old_version,
             "newVersion": item.new_version,
         })).collect::<Vec<Value>>(),
-        "upgrades": report.upgrades.iter().map(|item| json!({
+        "upgraded": report.upgraded.iter().map(|item| json!({
             "family": item.family,
             "targetDirectory": item.target_directory,
             "oldVersion": item.old_version,

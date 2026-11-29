@@ -14,7 +14,11 @@ import { checkAssetUpdates } from './assets.js';
 import { enhanceSelects, observeSelects } from './select.js';
 import { perfMark } from './perf.js';
 import { refreshFeedbackBadge } from './feedback.js';
+import { applyTheme, initTheme } from './theme.js';
+import { initAnnouncementBar, showAnnouncementOnce } from './announcement.js';
 
+initTheme();
+initAnnouncementBar();
 perfMark('renderer-start');
 window.addEventListener('error', (event) => {
   perfMark('renderer-error', { message: String(event.message || '') });
@@ -131,6 +135,10 @@ function moveIndicator() {
   indicator.style.top = `${active.offsetTop}px`;
   indicator.style.bottom = 'auto';
   indicator.style.height = `${active.offsetHeight}px`;
+  if (nav.scrollWidth > nav.clientWidth) {
+    const centered = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, centered), behavior: 'smooth' });
+  }
 }
 
 function renderBootShell() {
@@ -191,6 +199,8 @@ async function boot() {
       call('settings.get'),
     ]);
     state.settings = settingsReply.settings || {};
+    applyTheme(state.settings.theme);
+    initAnnouncementBar();
     const language = state.settings.language || 'system';
     setLanguage(language);
     state.paths = paths;
@@ -226,6 +236,22 @@ async function boot() {
 
 
 $$('.nav-item').forEach((item) => item.addEventListener('click', () => selectSection(item.dataset.page)));
+$('#theme-toggle')?.addEventListener('click', async () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  state.settings = { ...state.settings, theme: next };
+  applyTheme(next);
+  try {
+    await call('settings.set', state.settings);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+});
+window.addEventListener('fgm-theme-change', (event) => {
+  const preference = event.detail?.preference || 'system';
+  document.querySelectorAll('[data-theme-choice]').forEach((node) => {
+    node.classList.toggle('active', node.dataset.themeChoice === preference);
+  });
+});
 $('.window-controls')?.addEventListener('click', (event) => {
   const button = event.target.closest('[data-window]');
   if (!button) return;
@@ -254,9 +280,28 @@ document.addEventListener('click', async (event) => {
 });
 
 setTimeout(() => refreshFeedbackBadge(), 5000);
+async function processHotkeyQueue() {
+  try {
+    await call('dlss5.processHotkeyQueue');
+  } catch {}
+}
+setTimeout(processHotkeyQueue, 4500);
+setInterval(processHotkeyQueue, 30000);
 setTimeout(async () => {
   await checkAssetUpdates();
-  setTimeout(() => autoCheckUpdate(), 3000);
+  setTimeout(async () => {
+    const update = await autoCheckUpdate();
+    if (update && !update.available) {
+      const showWhenClear = (attempt = 0) => {
+        if (document.querySelector('.overlay')) {
+          if (attempt < 120) setTimeout(() => showWhenClear(attempt + 1), 1000);
+          return;
+        }
+        showAnnouncementOnce();
+      };
+      showWhenClear();
+    }
+  }, 3000);
 }, 2500);
 boot().then(() => {
   const params = new URLSearchParams(location.search);

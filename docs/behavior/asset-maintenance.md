@@ -1,6 +1,6 @@
 # 资产更新与旧部署清除
 
-目标：软件升级后，如果内置资产 pack 版本变化，先检测受影响的游戏。帧生成、Smooth Motion、DLSS5 由用户确认后清除旧部署，再由用户手动重新部署；REFramework 是自包含小资产，允许用户直接点击“升级”原位替换，并保留原始备份。不会自动重装，也不会在启动时静默删游戏文件。
+目标：软件升级后，如果内置资产 pack 版本发生变化，启动时自动检测受影响的游戏。REFramework 是自包含小资产，直接自动原位升级（移除旧版本部署文件后安装新版本，保留原始备份）并在弹窗中告知；帧生成、Smooth Motion、DLSS5 则清除旧部署，在弹窗中列出资产、版本变化和受影响的游戏，引导用户重新手动部署。不会自动重新部署其他资产。
 
 ## 触发条件
 
@@ -10,7 +10,7 @@
 - pack 缺失、版本不同 → 该游戏进入对应功能分组。
 - 用户修改文件导致的 `Conflict` 但不涉及 pack 版本变化 → 不触发批量清除，仍按单游戏冲突处理。
 
-检测只读，不写游戏目录。
+检测本身只读；REFramework 自动升级会在检测阶段写入游戏目录并立即告知，其他资产只负责清除。
 
 ## 功能分组
 
@@ -18,72 +18,66 @@
 |---|---|---|
 | 帧生成 | 游戏目标目录 | 部署引擎还原原文件 |
 | Smooth Motion | 游戏目标目录 | 还原文件并关闭驱动级 SM 设置 |
-| DLSS5 | 游戏目标目录 | 完整卸载：ReShade 卸载器、模块、INI、日志、插件、模型和残留 |
-| REFramework | 游戏目标目录 | 原位升级：用新 pack 重新部署，复用原有备份，不删除部署记录 |
+| DLSS5 | 游戏目标目录 | Rust 部署：清除 pack 文件和 `GITC-Uplift` 目录，保留 ReShade 代理与 `ReShade.ini`；C# 2.x 部署：pack 文件清除后，额外删除与 bundled ReShade 模块哈希一致的旧代理，并清理/备份旧 `ReShade.ini`、日志、Preset。两种情况都不卸载 REFramework |
+| REFramework | 游戏目标目录 | 自动原位升级：移除旧版本部署文件后用新 pack 重新部署，复用原有备份，并弹窗告知 |
 
 只有某个功能确实存在版本变化的部署时，才显示该功能；例如只有 SM 更新，弹窗只显示 SM。
 
 ## 用户流程
 
-1. 启动后后台检测，完成后弹窗：
-   - 按功能分组列出受影响的具体游戏名（不是只给数量）；名称以标签展示，悬停可看目标目录，列表过长时在弹窗内滚动。
-   - 提示先退出所有游戏、暂时关闭杀毒软件。
-   - 明确说明：清除后需要手动重新部署。
-2. 用户选择“稍后”：
-   - 不写文件。
-   - 页面顶部保留待处理提示，点击可重新打开弹窗。
-3. 用户选择“一键清除”：
-   - 清除前重新读取 manifest；如果用户在等待期间已经手动更新了某个游戏，它不会被清除。
-   - 串行逐游戏执行，显示进度，可取消。
-   - 每个游戏成功/失败独立记录，不因为一个失败中断整批。
-4. 结果弹窗：
-   - 成功：提示已清除数量，请手动重新部署。
-   - 失败：显示【清除/还原失败的游戏：】，列出游戏名、错误码、失败原因、路径，并提供打开目录；提示手动清理。
+1. 启动时自动检测（`assets.reconcile`），不需要用户确认。
+2. REFramework 有更新：
+   - 直接原位升级：移除旧版本部署的文件（旧版本遗留、且新 pack 不再包含的文件一并清理），安装新版本，复用原始备份，manifest 的 `PackVersion` 更新为新版本。
+   - 弹窗告知“内置 REFramework 资产已更新”，按游戏列出旧版本 → 新版本。
+   - 升级失败（例如游戏正在运行、文件被占用）进入失败列表；保留旧部署和指纹，下次启动自动重试。
+3. 帧生成、Smooth Motion、DLSS5 有更新：
+   - 自动清除旧部署（还原/卸载规则见上表），不自动重新部署。
+   - 弹窗按游戏显示**游戏名和封面**，并标明受影响的资产（帧生成 / SM / DLSS5 / REFramework）；不再显示 pack 版本号。
+4. 弹窗只展示结果，点击“知道了”关闭；没有“稍后”/“一键清除”的二次确认。
 
 ## 成功与失败判定
 
-- 帧生成 / SM：还原报告必须 `Conflicts=0`、无 leftovers、无 warnings，且驱动设置写回成功。
-- REFramework 升级：新 pack 写入并校验通过，manifest 的 `PackVersion` 更新为新版本；原文件的备份记录保留，仍可正常还原。
-- DLSS5：卸载报告 `IsClean=true`，即 `Remaining` 为空。
-- 成功：清除后丢弃该部署的 manifest 和备份目录。
-- 失败：保留 manifest 和备份，列出原因；用户关闭游戏/杀毒软件后可重试，或手动清理。
-- 用户修改过的文件不会被强删；会作为失败列出。
+- 帧生成 / SM：还原报告必须 `Conflicts=0`；SM 的驱动设置写回是尽力而为，失败只记录日志，不阻塞文件清除。
+- REFramework 自动升级：新 pack 写入并校验通过，manifest 的 `PackVersion` 更新为新版本；旧版本不在新 pack 里的文件必须被移除；原始备份记录保留，卸载时仍能恢复用户最初的文件。
+- DLSS5：Rust 部署清除报告 `Conflicts=0`，保留代理/INI；C# 2.x 部署额外用 bundled ReShade 模块哈希校验并删除旧代理，旧 `ReShade.ini` 先备份到 `state/legacy-dlss5/` 再清理，日志和 Preset 一并删除。无法校验的 ReShade 代理保留并写入 warning。
+- 成功清除：丢弃该部署的 pack 记录；Rust DLSS5 保留代理/INI 的 `Restored` manifest；C# DLSS5 清理后不保留代理/INI。REFramework 升级成功则保留 manifest 和原始备份。
+- 失败：保留 manifest 和备份，列出错误码和原因；用户关闭游戏/杀毒软件后，REFramework 下次启动自动重试，其他资产按清除流程重试。
+- 用户修改过的文件不会被强删；会作为失败/冲突列出。
+- DLSS5 清除不再调用 REFramework 卸载，避免同一次对账里“先升级 REFramework、又被 DLSS5 清除删掉”的连锁删除。
+
+## C# 2.x（FrameGen-Manager-Next）部署
+
+- C# 2.x 的 manifest 位于同一 `backups/<family>/<key>/manifest.json`，camelCase 字段和字符串枚举与 Rust 兼容；family `framegen` 自动映射到 `framegen.sm86`。
+- `files[].backupRelativePath` 同为 `files/<relative>`；`existedBefore=false` 的旧包文件在清除/升级时按本工具文件处理，卸载会删除，不会残留旧 DLL。
+- C# 的 DLSS5 manifest 只记录 pack 文件，不记录 ReShade 代理/INI；资产清除会按上述哈希校验流程清理这两类旧文件，不会把它们当成用户自己的 ReShade 保留。
+- 已用 C# 形态的 manifest 做回归：REFramework 原位升级后卸载不留 `dinput8.dll`，DLSS5 清除只移除 pack 文件。
 
 ## 旧版（FrameGen-Manager / DLSSG-Manager）部署
 
 当前版本**不读取**旧版的 `%APPDATA%\FrameGen-Manager\backups\<key>\manifest.json`（以及 legacy `DLSSG-Manager`）。因此：
-
 - 旧部署文件与当前 pack 哈希有匹配时，显示 `InstalledWithoutManifest`（“已部署（无记录）”），只能重新部署，不能还原旧部署。
 - 旧资产版本不同、文件哈希都不匹配时，显示 `NotDeployed`，但目录里其实有文件；此时直接部署会把旧部署文件当作“原件”备份，而不是恢复旧版真正备份的原件。
 - 旧版 manifest 的字段（`game_dir`、`proxy_name`、`files[].deployed_sha256/original_sha256/backup_name/existed_before`）是可解析的，后续应增加一次性导入：把旧 manifest 和扁平 `.bak` 转成新的部署记录并校验原始哈希，再允许还原。导入前不能静默覆盖旧部署。
 
 ## 与其他流程的关系
 
-- 全局资产更新存在时，单游戏仍可按现有流程手动更新；点“一键清除”前会重新检测，已经手动更新的游戏不会被清除。
+- 资产更新在启动时一次性检测并处理；之后用户在各页面手动部署/更新单游戏，不会再触发全局清除。
 - 清除完成后，游戏回到未部署状态，由用户手动点“部署”。
 - 不自动结束游戏进程；检测到占用时直接失败并报告。
 - DLSS5 只处理本工具记录过部署的游戏；用户自己安装的 ReShade 不在自动卸载范围内。
 
-## 命令
-
-```powershell
-fgm-next assets check [--json]
-fgm-next assets clear --yes
-```
-
-`check` 只读；`clear` 必须显式 `--yes`。
-
 ## 测试
 
-- `Core.Tests/AssetMaintenanceServiceTests`：只报告变化的 family、相同版本不报告、干净还原、冲突/残留失败、DLSS5 残留失败。
-- `Infrastructure.Tests/DeploymentEngineTests`：有冲突的还原保留 `Partial` manifest，便于重试。
-## Electron/Rust 实现状态（2026-11-21）
+- `fgm-infra` `asset_update_service`：指纹追踪、REFramework 自动升级并上报、升级失败上报且不保存指纹（下次重试）、DLSS5 清除保留 ReShade/REFramework、C# 形态 manifest 的升级与清除。
+- `fgm-infra` `reframework`：原位替换、保留原始备份、清理新 pack 不再包含的旧文件。
+- `fgm-infra` `deployment_engine`：有冲突的还原保留 `Partial` manifest，便于重试；升级替换旧 pack 文件不登记为用户文件，卸载后不残留；失败回滚只撤销本次写入。
+
+## Electron/Rust 实现状态（2026-11-24）
 
 - 启动后调用 `assets.reconcile`，先计算指纹（`backups/*/*/manifest.json` 的文件数、总字节、最新 mtime，加上当前内置 pack 的 id/version 列表）；与 `state/assets-fingerprint.json` 相同就跳过解析。程序升级导致内置 pack 版本变化时指纹也会变化，从而重新检测。
 - 只有当前内置版本**高于**已部署版本时才处理（例如部署 0.4.2、内置 0.4.3），降级或同版本不处理。
-- REFramework 进入 `upgrades` 列表，弹窗显示“升级”按钮；点击后调用 `assets.upgrade`，经由部署引擎原位重新部署并校验。其余功能仍进入 `cleared`，由用户确认后清除。
-- 清理失败时保留旧指纹，下次启动重试；清理成功后重新计算并保存指纹。
-- 自动清除旧部署（帧生成、SM、DLSS5），清除成功后再弹窗列出已清理游戏和版本，提示用户手动重新部署；不会自动重装。
-- 存在待升级的 REFramework 时不保存指纹，下次启动仍会提示；升级成功后使指纹失效并重新检测。
+- REFramework 直接调用 `ReframeworkService::upgrade_from` 自动原位升级：通过部署引擎写入新 pack、清理旧版本遗留文件、复用原始备份，并把 manifest 的 `PackVersion` 更新为新版本；成功后进入 `upgraded` 列表，弹窗告知旧 → 新版本。
+- 帧生成、SM、DLSS5 进入 `cleared`，由启动时的自动清除处理；弹窗列出本地化资产名、旧 → 新版本和游戏目录，提示用户手动重新部署。
+- 有失败项时不保存指纹，下次启动重试；全部成功后才保存。REFramework 失败不阻塞其他资产的清除。
 - 有冲突/残留时保留 manifest，列入失败列表；运行时目录和日志按各功能清理规则处理。
 - ANR 是用户导入的外部包，不参与内置资产版本检查。

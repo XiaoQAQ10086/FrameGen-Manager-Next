@@ -1,33 +1,115 @@
-import { $, call, esc, hideProgress, showProgress, toast } from './core.js';
+import { $, call, esc, state } from './core.js';
 import { t } from './l10n.js';
 
-function folderName(path) {
-  const parts = String(path || '').split(/[\/]/).filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : path;
+const FAMILY_KEYS = {
+  'framegen.sm86': 'assetFamilyFramegen',
+  framegen: 'assetFamilyFramegen',
+  'smooth-motion': 'assetFamilySmoothMotion',
+  dlss5: 'assetFamilyDlss5',
+  anr: 'assetFamilyAnr',
+  reframework: 'assetFamilyReframework',
+};
+
+function familyLabel(family) {
+  const key = FAMILY_KEYS[String(family || '').toLowerCase()];
+  return key ? t(key) : String(family || '');
+}
+
+function normalizePath(path) {
+  return String(path || '')
+    .replace(/\//g, '\\')
+    .replace(/\\+$/, '')
+    .toLowerCase();
+}
+
+function gameForTarget(target) {
+  const key = normalizePath(target);
+  return state.games.find((game) => normalizePath(game.targetDirectory) === key);
+}
+
+function gameForItem(item) {
+  const game = gameForTarget(item.targetDirectory);
+  return {
+    id: game?.id,
+    name: game?.name || String(item.targetDirectory || '').split(/[\\/]/).filter(Boolean).pop() || '',
+    cover: game ? state.covers[game.id] : '',
+  };
+}
+
+async function loadReportCovers(report) {
+  if (state.settings?.showCovers === false) return;
+  const ids = new Set();
+  for (const item of [...(report.cleared || []), ...(report.upgraded || []), ...(report.failed || [])]) {
+    const game = gameForItem(item);
+    if (game.id && !state.covers[game.id]) ids.add(game.id);
+  }
+  await Promise.all(
+    [...ids].map(async (id) => {
+      try {
+        const cover = await call('cover', { gameId: id });
+        if (cover.url) state.covers[id] = cover.url;
+      } catch {
+        // The generated initial remains a usable fallback.
+      }
+    }),
+  );
+}
+
+function coverNode(game) {
+  if (game.cover) {
+    return `<img class="asset-game-cover" src="${esc(game.cover)}" alt="" loading="lazy" />`;
+  }
+  return `<span class="asset-game-cover asset-game-cover-ph" aria-hidden="true">${esc(game.name.slice(0, 1))}</span>`;
+}
+
+function groupRows(items) {
+  return items
+    .map((item) => {
+      const game = gameForItem(item);
+      return `
+        <div class="asset-update-group">
+          ${coverNode(game)}
+          <span class="asset-update-copy">
+            <b>${esc(game.name)}</b>
+            <span class="muted small">${esc(familyLabel(item.family))}</span>
+          </span>
+        </div>`;
+    })
+    .join('');
+}
+
+function failedRows(items) {
+  return items
+    .map((item) => {
+      const game = gameForItem(item);
+      return `
+        <div class="asset-update-group">
+          ${coverNode(game)}
+          <span class="asset-update-copy">
+            <b>${esc(game.name)}</b>
+            <span class="muted small">${esc(familyLabel(item.family))} · ${esc(item.code)} · ${esc(item.reason)}</span>
+          </span>
+        </div>`;
+    })
+    .join('');
 }
 
 export function showAssetReport(report) {
   const cleared = report.cleared || [];
-  const upgrades = report.upgrades || [];
+  const upgraded = report.upgraded || [];
   const failed = report.failed || [];
-  if (!cleared.length && !upgrades.length && !failed.length) return false;
+  if (!cleared.length && !upgraded.length && !failed.length) return false;
   const overlay = document.createElement('div');
   overlay.className = 'overlay';
   overlay.innerHTML = `
     <section class="modal confirm-modal asset-update-modal" role="dialog" aria-modal="true">
       <header class="modal-head"><h2>${t('assetUpdateTitle')}</h2></header>
-      ${upgrades.length ? `<p class="hint" data-upgrade-hint>${t('assetUpdateUpgradeHint', { count: upgrades.length })}</p>
-        <div class="asset-update-groups">
-          ${upgrades.map((item) => `<div class="asset-update-group"><b>${esc(folderName(item.targetDirectory))}</b><span class="muted small">${esc(item.family)} · ${esc(item.oldVersion)} → ${esc(item.newVersion)}</span><button class="btn small success" data-asset-upgrade data-target="${esc(item.targetDirectory)}" type="button">${t('assetUpdateUpgrade')}</button></div>`).join('')}
-        </div>` : ''}
+      ${upgraded.length ? `<p class="hint">${t('assetUpdateUpgradedHint')}</p>
+        <div class="asset-update-groups">${groupRows(upgraded)}</div>` : ''}
       ${cleared.length ? `<p class="hint">${t('assetUpdateCleared', { count: cleared.length })}</p>
-        <div class="asset-update-groups">
-          ${cleared.map((item) => `<div class="asset-update-group"><b>${esc(folderName(item.targetDirectory))}</b><span class="muted small">${esc(item.family)} · ${esc(item.oldVersion)} → ${esc(item.newVersion)}</span></div>`).join('')}
-        </div>` : ''}
+        <div class="asset-update-groups">${groupRows(cleared)}</div>` : ''}
       ${failed.length ? `<p class="hint danger">${t('assetUpdateFailed', { count: failed.length })}</p>
-        <div class="asset-update-groups">
-          ${failed.map((item) => `<div class="asset-update-group"><b>${esc(folderName(item.targetDirectory))}</b><span class="muted small">${esc(item.family)} · ${esc(item.code)} · ${esc(item.reason)}</span></div>`).join('')}
-        </div>` : ''}
+        <div class="asset-update-groups">${failedRows(failed)}</div>` : ''}
       <footer class="modal-foot">
         <span></span>
         <div class="foot-actions"><button class="btn success" data-asset-close type="button">${t('assetUpdateClose')}</button></div>
@@ -38,29 +120,6 @@ export function showAssetReport(report) {
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) close();
   });
-  overlay.addEventListener('click', async (event) => {
-    const button = event.target.closest('[data-asset-upgrade]');
-    if (!button) return;
-    button.disabled = true;
-    showProgress(t('assetUpdateUpgrading'), false);
-    try {
-      const reply = await call('assets.upgrade', { targetDir: button.dataset.target });
-      toast(reply.upgraded ? t('assetUpdateUpgraded') : t('assetUpdateLatest'));
-      button.closest('.asset-update-group')?.remove();
-      const remaining = overlay.querySelectorAll('[data-asset-upgrade]').length;
-      const hint = overlay.querySelector('[data-upgrade-hint]');
-      if (hint) {
-        if (remaining > 0) hint.textContent = t('assetUpdateUpgradeHint', { count: remaining });
-        else hint.remove();
-      }
-      if (!overlay.querySelector('.asset-update-group')) setTimeout(close, 600);
-    } catch (error) {
-      toast(error.message, 'error');
-      button.disabled = false;
-    } finally {
-      hideProgress();
-    }
-  });
   $('#modal-root').appendChild(overlay);
   return true;
 }
@@ -68,6 +127,10 @@ export function showAssetReport(report) {
 export async function checkAssetUpdates() {
   try {
     const report = await call('assets.reconcile');
+    if (!(report.cleared?.length || report.upgraded?.length || report.failed?.length)) {
+      return false;
+    }
+    await loadReportCovers(report);
     return showAssetReport(report);
   } catch {
     return false;

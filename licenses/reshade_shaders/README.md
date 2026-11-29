@@ -9,7 +9,7 @@
 | 目录 | 内容 | 版权与许可 |
 | --- | --- | --- |
 | `Shaders\`（根） | Blending.fxh、Daltonize.fx、Deband.fx、DisplayDepth.fx、DrawText.fxh、UIMask.fx、ReShade.fxh、ReShadeUI.fxh 等基础效果 | 各文件头部保留作者与许可；例如 Deband.fx 为 Copyright (c) 2015 Niklas Haas（MIT），其余多为 MIT 或同等的宽松许可 |
-| `Shaders\GITC-Uplift\` | Uplift.fx、UpliftMask.fx | GITC 2.0.0，Copyright (c) 2026 Hussain Abdullah（MIT），见 `..\gitc_uplift\LICENSE.txt` |
+| `Shaders\GITC-Uplift\` | Uplift.fx、UpliftMask.fx | GITC 2.1.0，Copyright (c) 2026 Hussain Abdullah（MIT），见 `..\gitc_uplift\LICENSE.txt` |
 | `Shaders\iMMERSE\` | MartysMods_MXAO / _SMAA / _SHARPEN / _SOLARIS / _FILMGRAIN / _LAUNCHPAD 及 `MartysMods\*.fxh` | Copyright (c) Pascal Gilcher. All rights reserved. — 文件头写明 "Unauthorized copying of this file, via any medium is strictly prohibited / Proprietary and confidential"。这些文件来自作者本人在上述官方仓库的公开发布，本程序未修改、原样分发；如需彻底规避该条款，应在打包时剔除 `effects\Shaders\iMMERSE\` 与 `effects\Textures\iMMERSE\` |
 | `Shaders\SweetFX\` | SweetFX 系列（Levels、LumaSharpen、Vibrance、Curves、Tonemap、CRT 等） | Copyright (c) CeeJay.dk（MIT）；其中 SMAA 由 Jimenez 等人提供（宽松许可），FXAA 为 NVIDIA FXAA 3.11 by Timothy Lottes（版权声明保留在 `FXAA.fxh` 头部） |
 | `Shaders\ReShade_HDR_shaders\` | lilium 的 HDR 相关效果与 `lilium__include\` 头文件 | 版权与许可声明在各文件内 |

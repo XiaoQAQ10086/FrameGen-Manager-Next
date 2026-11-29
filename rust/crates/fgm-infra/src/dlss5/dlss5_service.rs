@@ -8,8 +8,8 @@ use fgm_domain::library::GraphicsApi;
 use fgm_domain::pack::{AssetPack, AssetPackStep};
 
 use crate::deployment::{
-    DeploymentEngine, DeploymentFile, DeploymentInspector, DeploymentProgress,
-    PackDeploymentPlanner,
+    BackupStore, DeploymentEngine, DeploymentFile, DeploymentInspector, DeploymentProgress,
+    PackDeploymentPlanner, RestoreReport,
 };
 use crate::hashing::{FileHasher, sha256_hex};
 use crate::pack_json::PackJson;
@@ -21,10 +21,11 @@ use super::dlss5_hotkey_outcome::HotkeyOutcome;
 use super::dlss5_hotkey_queue::HotkeyQueue;
 use super::dlss5_hotkey_store::Dlss5HotkeyStore;
 use super::dlss5_inspection::Dlss5Inspection;
+use super::dlss5_legacy_cleanup::{cleanup_csharp_reshade, is_csharp_manifest};
 use super::dlss5_report::Dlss5Report;
 use super::reshade_installer::ReShadeInstaller;
 
-const PROXY_CANDIDATES: [&str; 7] = [
+pub(super) const PROXY_CANDIDATES: [&str; 7] = [
     "dxgi.dll",
     "d3d9.dll",
     "d3d10.dll",
@@ -208,6 +209,30 @@ impl Dlss5Service {
         })
     }
 
+    /// Removes a pre-2.4 deployment during an asset update. C# 2.x tracked the
+    /// GITC pack files but left the ReShade proxy and INI outside its manifest,
+    /// so those need a verified cleanup as well.
+    pub fn clear_for_update(
+        target_directory: &Path,
+        paths: &AppPaths,
+    ) -> Result<RestoreReport, AppError> {
+        let store = BackupStore::new(paths.backups());
+        let previous = store.load_manifest(Self::FAMILY, target_directory)?;
+        if !previous.as_ref().is_some_and(is_csharp_manifest) {
+            return Self::restore_keeping_reshade(target_directory, paths);
+        }
+        let mut report = DeploymentEngine::restore(
+            Self::FAMILY,
+            target_directory,
+            &paths.backups(),
+            &paths.state().join("locks"),
+        )?;
+        if let Some(manifest) = previous.as_ref() {
+            cleanup_csharp_reshade(target_directory, manifest, paths, &mut report);
+        }
+        Ok(report)
+    }
+
     /// Reports pack state plus ReShade presence and legacy RenoDX residue.
     pub fn inspect(
         target_directory: &Path,
@@ -216,6 +241,29 @@ impl Dlss5Service {
     ) -> Result<Dlss5Inspection, AppError> {
         let inspection =
             DeploymentInspector::inspect(Self::FAMILY, target_directory, &paths.backups(), pack)?;
+        let mut state = inspection.state;
+        let mut details = inspection.details.clone();
+        // A C#-era or manually restored deployment may have valid pack files
+        // but no manifest, or a `Restored` manifest whose pack files were put
+        // back later. Treat recognizable DLSS5 payload as deployed so the UI
+        // offers uninstall/redeploy instead of showing "not deployed".
+        if state == fgm_domain::deployment::DeploymentState::NotDeployed
+            && let Some(pack) = pack
+        {
+            let present = pack
+                .files
+                .iter()
+                .flatten()
+                .filter(|file| {
+                    TargetPath::combine(target_directory, &file.target)
+                        .is_ok_and(|path| path.is_file())
+                })
+                .count();
+            if present > 0 {
+                state = fgm_domain::deployment::DeploymentState::InstalledWithoutManifest;
+                details.push("DLSS5 pack files are present without a usable manifest".to_string());
+            }
+        }
         let proxy_module = inspection
             .options
             .as_ref()
@@ -238,15 +286,16 @@ impl Dlss5Service {
                     || super::dlss5_vulkan::vulkan_layer_present()));
 
         Ok(Dlss5Inspection {
-            state: inspection.state,
+            state,
             has_manifest: inspection.has_manifest,
             pack_version: inspection.pack_version,
             proxy_module,
             re_shade_present,
-            hotkey_vk: read_hotkey(target_directory)
-                .or_else(|| Dlss5HotkeyStore::pending(target_directory, paths)),
+            hotkey_vk: Dlss5HotkeyStore::pending(target_directory, paths)
+                .or_else(|| HotkeyQueue::pending(paths, target_directory))
+                .or_else(|| read_hotkey(target_directory)),
             legacy_files: legacy_residue(target_directory),
-            details: inspection.details,
+            details,
         })
     }
 
@@ -287,7 +336,10 @@ impl Dlss5Service {
             return Ok(HotkeyOutcome::Queued);
         }
         match Self::apply_hotkey_now(target_directory, virtual_key, paths) {
-            Ok(()) => Ok(HotkeyOutcome::Applied),
+            Ok(()) => {
+                HotkeyQueue::remove(paths, target_directory);
+                Ok(HotkeyOutcome::Applied)
+            }
             Err(error) if super::dlss5_lifecycle::is_locked(&error) => {
                 HotkeyQueue::enqueue(paths, target_directory, game_exe, virtual_key)?;
                 Ok(HotkeyOutcome::Queued)
@@ -357,7 +409,7 @@ fn legacy_residue(target_directory: &Path) -> Vec<String> {
     names
 }
 
-fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String> {
+pub(super) fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String> {
     for step in steps.iter().flatten() {
         if !step.kind.eq_ignore_ascii_case("runInstaller") {
             continue;

@@ -11,6 +11,48 @@ use fgm_infra::fs::TargetLock;
 use fgm_infra::hashing::FileHasher;
 
 #[test]
+fn upgrading_owned_files_does_not_claim_them_as_user_files() {
+    let fixture = Fixture::new("engine-upgrade-owned");
+    fixture.apply(&fixture.files()).unwrap();
+    fs::write(fixture.source.join("version.dll"), b"new-proxy-v2").unwrap();
+    fs::write(fixture.source.join("runtime.dll"), b"new-runtime-v2").unwrap();
+
+    let report = fixture.apply_version(&fixture.files(), "0.5.0").unwrap();
+
+    assert_eq!(report.state, DeploymentManifestState::Installed);
+    assert_eq!(report.files_backed_up, 0);
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("runtime.dll")).unwrap(),
+        "new-runtime-v2"
+    );
+
+    let restore = fixture.restore().unwrap();
+    assert!(restore.conflicts.is_empty());
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
+        "original"
+    );
+    assert!(!fixture.target.join("runtime.dll").exists());
+}
+
+#[test]
+fn upgrading_preserves_a_user_edit_until_uninstall() {
+    let fixture = Fixture::new("engine-upgrade-user-edit");
+    fixture.apply(&fixture.files()).unwrap();
+    fs::write(fixture.target.join("runtime.dll"), b"user-runtime").unwrap();
+    fs::write(fixture.source.join("runtime.dll"), b"new-runtime-v2").unwrap();
+
+    let report = fixture.apply_version(&fixture.files(), "0.5.0").unwrap();
+
+    assert_eq!(report.files_backed_up, 1);
+    fixture.restore().unwrap();
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("runtime.dll")).unwrap(),
+        "user-runtime"
+    );
+}
+
+#[test]
 fn reports_file_progress_to_the_sink() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -314,6 +356,27 @@ impl Fixture {
         files: &[DeploymentFile],
     ) -> Result<fgm_infra::deployment::DeploymentReport, fgm_domain::error::AppError> {
         self.apply_with_cancel(files, &AtomicBool::new(false))
+    }
+
+    fn apply_version(
+        &self,
+        files: &[DeploymentFile],
+        version: &str,
+    ) -> Result<fgm_infra::deployment::DeploymentReport, fgm_domain::error::AppError> {
+        DeploymentEngine::apply(
+            files,
+            &self.target,
+            "framegen.sm86",
+            "framegen.sm86",
+            version,
+            &BTreeMap::new(),
+            &["owned".to_string()],
+            None,
+            &self.backups,
+            &self.locks,
+            &AtomicBool::new(false),
+            None,
+        )
     }
 
     fn apply_with_progress(

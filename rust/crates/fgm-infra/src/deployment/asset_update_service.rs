@@ -11,6 +11,7 @@ use crate::fs::AtomicFile;
 use crate::pack_json::PackJson;
 use crate::packs::PackLocator;
 use crate::paths::AppPaths;
+use crate::reframework::ReframeworkService;
 use crate::smooth_motion::SmoothMotionService;
 use crate::updates::update_checker::is_newer;
 
@@ -43,7 +44,7 @@ pub struct AssetFailure {
 #[derive(Clone, Debug, Default)]
 pub struct AssetUpdateReport {
     pub cleared: Vec<ClearedAsset>,
-    pub upgrades: Vec<AssetUpgrade>,
+    pub upgraded: Vec<AssetUpgrade>,
     pub failed: Vec<AssetFailure>,
 }
 
@@ -57,12 +58,13 @@ struct BackupFingerprint {
     packs: String,
 }
 
-/// Detects deployed packs whose version no longer matches the bundled pack,
-/// clears those deployments, and leaves redeployment to the user.
+/// Detects deployed packs whose version no longer matches the bundled pack.
+/// REFramework is upgraded in place automatically; other families are cleared
+/// and left for the user to redeploy.
 pub struct AssetUpdateService;
 
 impl AssetUpdateService {
-    pub fn reconcile(paths: &AppPaths) -> AssetUpdateReport {
+    pub fn reconcile(paths: &AppPaths, app_version: &str) -> AssetUpdateReport {
         let fingerprint = backup_fingerprint(paths);
         if load_fingerprint(paths).as_ref() == Some(&fingerprint) {
             return AssetUpdateReport::default();
@@ -82,7 +84,7 @@ impl AssetUpdateService {
             let Some(pack_id) = pack_id(effective, &manifest) else {
                 continue;
             };
-            let Some(current_version) = pack_version(&pack_id) else {
+            let Some((current_version, pack_directory)) = bundled_pack(&pack_id) else {
                 continue;
             };
             if manifest.pack_version.is_empty()
@@ -93,16 +95,26 @@ impl AssetUpdateService {
             if !seen.insert((effective.to_string(), target.clone())) {
                 continue;
             }
-            // REFramework is a small, self-contained deployment. Upgrading it
-            // in place preserves the user's backup and avoids a clear/redeploy
-            // round trip.
+            // REFramework is a small, self-contained deployment. Replace the
+            // deployed files with the new pack in place, preserving the user's
+            // original backup, and tell the user afterwards.
             if effective == "reframework" {
-                report.upgrades.push(AssetUpgrade {
-                    family: effective.to_string(),
-                    target_directory: target.display().to_string(),
-                    old_version: manifest.pack_version.clone(),
-                    new_version: current_version,
-                });
+                match ReframeworkService::upgrade_from(&pack_directory, &target, app_version, paths)
+                {
+                    Ok(true) => report.upgraded.push(AssetUpgrade {
+                        family: effective.to_string(),
+                        target_directory: target.display().to_string(),
+                        old_version: manifest.pack_version.clone(),
+                        new_version: current_version,
+                    }),
+                    Ok(false) => {}
+                    Err(error) => report.failed.push(AssetFailure {
+                        family: effective.to_string(),
+                        target_directory: target.display().to_string(),
+                        code: format!("{:?}", error.code),
+                        reason: first_reason(&error),
+                    }),
+                }
                 continue;
             }
             match clear(effective, &target, paths) {
@@ -120,7 +132,7 @@ impl AssetUpdateService {
                 }),
             }
         }
-        if report.failed.is_empty() && report.upgrades.is_empty() {
+        if report.failed.is_empty() {
             save_fingerprint(paths, &backup_fingerprint(paths));
         }
         report
@@ -255,16 +267,18 @@ fn pack_id(family: &str, manifest: &DeploymentManifest) -> Option<String> {
     }
 }
 
-fn pack_version(pack_id: &str) -> Option<String> {
+fn bundled_pack(pack_id: &str) -> Option<(String, PathBuf)> {
     let directory = PackLocator::find(pack_id)?;
-    PackJson::load(&directory.join("pack.json"))
-        .ok()
-        .map(|pack| pack.version)
+    let pack = PackJson::load(&directory.join("pack.json")).ok()?;
+    Some((pack.version, directory))
 }
 
 fn clear(family: &str, target: &Path, paths: &AppPaths) -> Result<(), AppError> {
     if family == "dlss5" {
-        let report = Dlss5Service::uninstall(target, paths)?;
+        // C# 2.x left the ReShade proxy and INI outside its manifest; the
+        // update path removes those verified leftovers. Rust deployments keep
+        // their tracked ReShade proxy and INI as before.
+        let report = Dlss5Service::clear_for_update(target, paths)?;
         if report.conflicts.is_empty() {
             return Ok(());
         }
@@ -298,34 +312,4 @@ fn first_reason(error: &AppError) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn paths() -> AppPaths {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        AppPaths::new(
-            std::env::temp_dir().join(format!("fgm-assets-{stamp}")),
-            false,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn fingerprint_tracks_manifest_changes() {
-        let paths = paths();
-        assert_eq!(backup_fingerprint(&paths).manifests, 0);
-        let directory = paths.backups().join("framegen.sm86").join("key");
-        std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(directory.join("manifest.json"), b"{}").unwrap();
-        let fingerprint = backup_fingerprint(&paths);
-        assert_eq!(fingerprint.manifests, 1);
-        assert!(fingerprint.bytes >= 2);
-        save_fingerprint(&paths, &fingerprint);
-        assert_eq!(load_fingerprint(&paths), Some(fingerprint));
-        let _ = std::fs::remove_dir_all(paths.root());
-    }
-}
+mod tests;

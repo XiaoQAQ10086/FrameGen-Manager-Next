@@ -28,7 +28,7 @@ pub use library_store::LibraryStore;
 pub use loose_game_scanner::LooseGameScanner;
 pub use render_exe::RenderExe;
 pub use render_exe_selector::RenderExeSelector;
-pub use steam_game_scanner::SteamGameScanner;
+pub use steam_game_scanner::{SteamAppIdentity, SteamGameScanner};
 pub use steam_locator::SteamLocator;
 pub use xbox_game_scanner::XboxGameScanner;
 

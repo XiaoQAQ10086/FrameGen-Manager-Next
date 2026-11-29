@@ -67,6 +67,11 @@ export function applyChrome() {
   document.querySelectorAll('[data-nav]').forEach((node) => {
     node.textContent = t(node.dataset.nav);
   });
+  const themeToggle = $('#theme-toggle');
+  if (themeToggle) {
+    themeToggle.title = t('themeToggle');
+    themeToggle.setAttribute('aria-label', t('themeToggle'));
+  }
   const language = $('#lang-select');
   if (language) {
     language.options[0].textContent = t('languageSystem');
@@ -132,7 +137,9 @@ export async function syncRemovedCount(root) {
     const reply = await call('library.removed');
     const button = root?.querySelector?.('[data-action="removed"]');
     if (button) {
-      button.textContent = t('removedCount', { count: (reply.games || []).length });
+      const count = (reply.games || []).length;
+      button.textContent = t('removedCount', { count });
+      button.classList.toggle('hidden', count === 0);
     }
   } catch {
     // The library may still be loading; keep the plain label.
@@ -159,7 +166,8 @@ export async function call(name, payload) {
   if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };
   if (
     MODE_MUTATIONS.test(name)
-    || (name === 'assets.reconcile' && (reply.data?.cleared?.length || reply.data?.upgrades?.length))
+    || (name === 'assets.reconcile'
+      && (reply.data?.cleared?.length || reply.data?.upgraded?.length || reply.data?.failed?.length))
   ) {
     invalidateModes();
   }

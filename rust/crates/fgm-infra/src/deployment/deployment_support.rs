@@ -96,6 +96,13 @@ pub(super) fn backup_relative_path(relative_path: &str) -> String {
     format!("files/{relative_path}")
 }
 
+/// Rollback copy of the byte stream we are about to replace. It is kept out of
+/// the manifest so a later uninstall does not mistake our old pack file for a
+/// user-owned file.
+pub(super) fn transient_backup_relative(relative_path: &str) -> String {
+    format!("previous/{relative_path}")
+}
+
 pub(super) fn io_error(path: &Path, error: std::io::Error) -> AppError {
     let code = match error.kind() {
         std::io::ErrorKind::NotFound => ErrorCode::FileNotFound,

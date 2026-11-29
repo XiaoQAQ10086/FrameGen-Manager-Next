@@ -14,12 +14,32 @@ function formatSpeed(bytesPerSecond) {
 }
 
 export async function autoCheckUpdate() {
-  try {
-    const info = await call('update.check', { force: false });
-    if (info.available) showUpdateDialog(info);
-  } catch {
-    // Startup checks are silent: offline or no manifest is not an error.
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const info = await call('update.check', { force: false });
+      if (info.available) {
+        showUpdateDialog(info);
+        return { available: true, upToDate: false };
+      }
+      return { available: false, upToDate: true };
+    } catch (error) {
+      lastError = error;
+      // Startup checks are silent: offline or no manifest is not an error.
+      // A missing manifest means there is no published update to install.
+      if (error.code === 'UpdateNotFound') {
+        return { available: false, upToDate: true };
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+    }
   }
+  return {
+    available: false,
+    upToDate: false,
+    updateError: lastError?.code || '',
+  };
 }
 
 export function showUpdateDialog(info) {

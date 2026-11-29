@@ -17,27 +17,23 @@ const JUNK_NAMES: [&str; 7] = [
     "steam linux runtime",
 ];
 
+/// The Steam app that owns an executable, used when a game was added by hand
+/// inside a Steam library.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SteamAppIdentity {
+    pub app_id: String,
+    pub name: String,
+    pub install_directory: PathBuf,
+}
+
 /// Reads Steam library folders and `appmanifest_*.acf` files.
 pub struct SteamGameScanner;
 
 impl SteamGameScanner {
     pub fn scan(steam_root: &Path) -> Vec<GameEntry> {
-        let mut libraries = vec![steam_root.to_path_buf()];
-        let library_file = steam_root.join("steamapps").join("libraryfolders.vdf");
-        if let Ok(text) = std::fs::read_to_string(&library_file)
-            && let Some(document) = ValveDocument::parse(&text)
-        {
-            for path in document.all_strings("path") {
-                let path = PathBuf::from(path);
-                if path.is_dir() {
-                    libraries.push(path);
-                }
-            }
-        }
-
         let mut games = Vec::new();
         let mut seen = HashSet::new();
-        for library in libraries {
+        for library in libraries(steam_root) {
             let steamapps = library.join("steamapps");
             let Ok(entries) = std::fs::read_dir(&steamapps) else {
                 continue;
@@ -62,21 +58,62 @@ impl SteamGameScanner {
 
         games
     }
+
+    /// Finds the Steam app whose install directory contains `executable`.
+    pub fn identify_executable(steam_root: &Path, executable: &Path) -> Option<SteamAppIdentity> {
+        let executable = normalized_path(executable);
+        for library in libraries(steam_root) {
+            let steamapps = library.join("steamapps");
+            let Ok(entries) = std::fs::read_dir(&steamapps) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let file_name = path
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().to_lowercase());
+                if !(file_name.starts_with("appmanifest_") && file_name.ends_with(".acf")) {
+                    continue;
+                }
+                let Some(identity) = read_identity(&path, &steamapps) else {
+                    continue;
+                };
+                if is_junk(&identity.name) {
+                    continue;
+                }
+                let install = normalized_path(&identity.install_directory);
+                if executable == install || executable.starts_with(&format!("{install}\\")) {
+                    return Some(identity);
+                }
+            }
+        }
+        None
+    }
+}
+
+fn libraries(steam_root: &Path) -> Vec<PathBuf> {
+    let mut libraries = vec![steam_root.to_path_buf()];
+    let library_file = steam_root.join("steamapps").join("libraryfolders.vdf");
+    if let Ok(text) = std::fs::read_to_string(&library_file)
+        && let Some(document) = ValveDocument::parse(&text)
+    {
+        for path in document.all_strings("path") {
+            let path = PathBuf::from(path);
+            if path.is_dir() {
+                libraries.push(path);
+            }
+        }
+    }
+    libraries
 }
 
 fn read_manifest(manifest_path: &Path, steamapps: &Path) -> Option<GameEntry> {
-    let text = std::fs::read_to_string(manifest_path).ok()?;
-    let document = ValveDocument::parse(&text)?;
-    let app_state = document.object("AppState")?;
-
-    let app_id = object_string(app_state, "appid")?;
-    let name = object_string(app_state, "name")?;
-    let install_dir = object_string(app_state, "installdir")?;
-    if is_junk(&name) {
+    let identity = read_identity(manifest_path, steamapps)?;
+    if is_junk(&identity.name) {
         return None;
     }
 
-    let install_directory = steamapps.join("common").join(install_dir);
+    let install_directory = identity.install_directory;
     if !install_directory.is_dir() {
         return None;
     }
@@ -91,16 +128,39 @@ fn read_manifest(manifest_path: &Path, steamapps: &Path) -> Option<GameEntry> {
     });
 
     Some(GameEntry {
-        id: format!("steam:{app_id}"),
-        name,
+        id: format!("steam:{}", identity.app_id),
+        name: identity.name,
         source: LibrarySource::Steam,
         install_directory,
         render_exe: render.map(|candidate| candidate.path),
         target_directory,
         graphics_api,
-        app_id: Some(app_id),
+        app_id: Some(identity.app_id),
         is_manual: false,
     })
+}
+
+fn read_identity(manifest_path: &Path, steamapps: &Path) -> Option<SteamAppIdentity> {
+    let text = std::fs::read_to_string(manifest_path).ok()?;
+    let document = ValveDocument::parse(&text)?;
+    let app_state = document.object("AppState")?;
+    let app_id = object_string(app_state, "appid")?;
+    let name = object_string(app_state, "name")?;
+    let install_dir = object_string(app_state, "installdir")?;
+    Some(SteamAppIdentity {
+        app_id,
+        name,
+        install_directory: steamapps.join("common").join(install_dir),
+    })
+}
+
+fn normalized_path(path: &Path) -> String {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    absolute
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
 }
 
 fn object_string(entries: &[(String, ValveValue)], key: &str) -> Option<String> {

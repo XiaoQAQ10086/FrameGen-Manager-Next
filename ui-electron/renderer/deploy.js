@@ -26,7 +26,8 @@ export function openDeployDialog(game, refresh) {
       <header class="modal-head">
         <div class="modal-game-head">
           <div class="modal-cover">${state.covers[game.id] ? `<img src="${esc(state.covers[game.id])}" alt="">` : esc(game.name.slice(0, 1))}</div>
-          <div><h2>${esc(game.name)}</h2><p class="muted">${esc(prettyPath(game.targetDirectory))}</p></div>
+          <div><h2 title="${esc(game.name)}">${esc(game.name)}</h2><p class="muted">${esc(prettyPath(game.targetDirectory))}</p>
+            <button class="btn small" data-pick-target type="button">${t('changeTargetExe')}</button></div>
         </div>
         <button class="icon-btn" data-close type="button">✕</button>
       </header>
@@ -55,6 +56,21 @@ export function openDeployDialog(game, refresh) {
       </footer>
     </section>`;
   $('#modal-root').appendChild(modal);
+  $('[data-pick-target]', modal).onclick = async () => {
+    try {
+      const picked = await call('pickExecutable', { title: t('pickExeTitle') });
+      if (!picked || picked.cancelled || !picked.path) return;
+      await call('library.setTargetOverride', {
+        gameId: game.id,
+        executable: picked.path,
+      });
+      modal.remove();
+      toast(t('targetExeUpdated'));
+      await refresh();
+    } catch (error) {
+      toast(error.code === 'Conflict' ? t('targetExeBusy') : error.message, 'error');
+    }
+  };
   const syncXess = () => {
     const engine = $('[data-option="engine"]', modal)?.value || 'DLSS';
     const xess = engine === 'XeSS';

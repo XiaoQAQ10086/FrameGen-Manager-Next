@@ -107,7 +107,7 @@ impl ReframeworkService {
         Self::upgrade_from(&pack_directory, target_directory, app_version, paths)
     }
 
-    fn upgrade_from(
+    pub(crate) fn upgrade_from(
         pack_directory: &Path,
         target_directory: &Path,
         app_version: &str,
@@ -133,7 +133,11 @@ impl ReframeworkService {
             &[],
             Some(app_version),
         )?;
-        DeploymentEngine::apply(
+        let game_exe = LibraryService::list(paths)
+            .into_iter()
+            .find(|game| path_key(&game.target_directory) == path_key(target_directory))
+            .and_then(|game| game.render_exe);
+        let applied = DeploymentEngine::apply(
             &plan.files,
             target_directory,
             Self::FAMILY,
@@ -141,12 +145,19 @@ impl ReframeworkService {
             &pack.version,
             &options,
             &pack.owned_directories,
-            None,
+            game_exe.as_deref(),
             &paths.backups(),
             &paths.state().join("locks"),
             &AtomicBool::new(false),
             None,
-        )?;
+        );
+        if applied.is_err() {
+            // A partial rollback can leave the new pack version in the
+            // manifest even though the files are still mixed. Put the old
+            // manifest back so the next startup retries the upgrade.
+            let _ = store.save_manifest(&previous);
+        }
+        applied?;
         Ok(true)
     }
 
@@ -182,9 +193,28 @@ mod tests {
             .collect()
     }
 
-    fn write_pack(directory: &Path, version: &str, payload: &[u8]) {
+    fn write_pack_files(directory: &Path, version: &str, files: &[(&str, &[u8])]) {
         std::fs::create_dir_all(directory).unwrap();
-        std::fs::write(directory.join("dinput8.dll"), payload).unwrap();
+        let entries = files
+            .iter()
+            .map(|(name, bytes)| {
+                std::fs::write(directory.join(name), bytes).unwrap();
+                format!(
+                    r#"{{
+      "source": "{name}",
+      "target": "{name}",
+      "role": "runtime",
+      "required": true,
+      "proxySlot": false,
+      "sha256": "{}",
+      "size": {}
+    }}"#,
+                    sha256(bytes),
+                    bytes.len()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",\n    ");
         let manifest = format!(
             r#"{{
   "schemaVersion": 1,
@@ -194,22 +224,16 @@ mod tests {
   "minAppVersion": "2.0.0",
   "gpuRoutes": ["Any"],
   "files": [
-    {{
-      "source": "dinput8.dll",
-      "target": "dinput8.dll",
-      "role": "runtime",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "{}",
-      "size": {}
-    }}
+    {entries}
   ],
   "trust": "bundled"
-}}"#,
-            sha256(payload),
-            payload.len()
+}}"#
         );
         std::fs::write(directory.join("pack.json"), manifest).unwrap();
+    }
+
+    fn write_pack(directory: &Path, version: &str, payload: &[u8]) {
+        write_pack_files(directory, version, &[("dinput8.dll", payload)]);
     }
 
     #[test]
@@ -278,6 +302,76 @@ mod tests {
 
         ReframeworkService::uninstall(&target, &paths).unwrap();
         assert_eq!(std::fs::read(target.join("dinput8.dll")).unwrap(), original);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn upgrade_removes_files_that_are_not_in_the_new_pack() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("fgm-ref-stale-{stamp}"));
+        let target = root.join("game");
+        let pack = root.join("pack");
+        let paths = AppPaths::new(root.join("data"), false).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        let original = b"game-original";
+        std::fs::write(target.join("dinput8.dll"), original).unwrap();
+
+        write_pack_files(
+            &pack,
+            "1.0.0",
+            &[("dinput8.dll", b"ref-old"), ("legacy.bin", b"old-extra")],
+        );
+        let old = PackJson::load(&pack.join("pack.json")).unwrap();
+        let options = BTreeMap::new();
+        let plan = PackDeploymentPlanner::plan(&old, &pack, &target, &options, &[], Some("2.4.0"))
+            .unwrap();
+        DeploymentEngine::apply(
+            &plan.files,
+            &target,
+            ReframeworkService::FAMILY,
+            &old.id,
+            &old.version,
+            &options,
+            &old.owned_directories,
+            None,
+            &paths.backups(),
+            &paths.state().join("locks"),
+            &AtomicBool::new(false),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(target.join("legacy.bin")).unwrap(),
+            b"old-extra"
+        );
+
+        write_pack(&pack, "2.0.0", b"ref-new");
+        assert!(ReframeworkService::upgrade_from(&pack, &target, "2.4.0", &paths).unwrap());
+
+        assert_eq!(
+            std::fs::read(target.join("dinput8.dll")).unwrap(),
+            b"ref-new"
+        );
+        assert!(!target.join("legacy.bin").exists());
+        let store = BackupStore::new(paths.backups());
+        let manifest = store
+            .load_manifest(ReframeworkService::FAMILY, &target)
+            .unwrap()
+            .unwrap();
+        assert_eq!(manifest.pack_version, "2.0.0");
+        let record = &manifest.files[0];
+        let backup = store
+            .backup_file_path(
+                &store
+                    .directory(ReframeworkService::FAMILY, &target)
+                    .unwrap(),
+                record.backup_relative_path.as_deref().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(std::fs::read(backup).unwrap(), original);
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -26,7 +26,7 @@ export async function renderDlss5(root) {
         </div>
         <div class="lh-actions">
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
-          <button class="btn" data-action="removed" type="button">${t('removedTitle')}</button>
+          <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
@@ -200,7 +200,7 @@ function openDetail(root, game) {
   detail.innerHTML = `
     <section class="modal dlss-modal" role="dialog" aria-modal="true">
       <header class="modal-head">
-        <div><h2>${esc(game.name)}</h2><p class="muted">${esc(prettyPath(game.targetDirectory))}</p></div>
+        <div><h2 title="${esc(game.name)}">${esc(game.name)}</h2><p class="muted">${esc(prettyPath(game.targetDirectory))}</p></div>
         <button class="icon-btn" data-action="close-detail" type="button">✕</button>
       </header>
       <div class="dlss-detail">
@@ -356,7 +356,7 @@ async function recordHotkey(game) {
       return;
     }
     try {
-      await call('dlss5.setHotkey', {
+      const reply = await call('dlss5.setHotkey', {
         targetDir: game.targetDirectory,
         virtualKey,
         exePath: game.renderExe,
@@ -366,6 +366,13 @@ async function recordHotkey(game) {
       const badge = detail?.querySelector('.hotkey-row .badge');
       if (badge) badge.textContent = hotkeyLabel(virtualKey);
       renderWall(document.querySelector('.page-host') || document.querySelector('#view'));
+      if (reply.queued) {
+        toast(t('dlss5HotkeyQueued'), 'warn');
+      } else if (reply.deferred) {
+        toast(t('dlss5HotkeyDeferred'), 'warn');
+      } else {
+        toast(t('dlss5HotkeySaved', { key: hotkeyLabel(virtualKey) }));
+      }
     } catch (error) {
       toast(error.message, 'error');
     } finally {

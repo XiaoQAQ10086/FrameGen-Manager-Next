@@ -8,6 +8,7 @@ const electronDist = path.dirname(require('electron'));
 const outputRoot = path.join(root, 'dist');
 const stage = path.join(outputRoot, 'FrameGen-Manager-Next');
 const appStage = path.join(outputRoot, 'app-stage');
+const version = require(path.join(root, 'package.json')).version;
 
 async function main() {
   fs.rmSync(stage, { recursive: true, force: true });
@@ -25,8 +26,8 @@ async function main() {
       ProductName: 'FrameGen Manager-Next',
       OriginalFilename: 'FrameGen-Manager-Next.exe',
     },
-    'file-version': '2.4.0',
-    'product-version': '2.4.0',
+    'file-version': version,
+    'product-version': version,
   });
   fs.renameSync(exe, targetExe);
 
@@ -47,7 +48,7 @@ async function main() {
       {
         name: 'framegen-manager-next',
         productName: 'FrameGen Manager-Next',
-        version: '2.4.0',
+        version,
         main: 'main.js',
       },
       null,

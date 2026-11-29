@@ -19,6 +19,9 @@ pub struct AppSettings {
     pub auto_install_reframework: bool,
     #[serde(default)]
     pub local_covers_only: bool,
+    /// Last announcement id acknowledged by the user. Empty means none yet.
+    #[serde(default)]
+    pub announcement_seen: String,
 }
 
 impl Default for AppSettings {
@@ -31,16 +34,17 @@ impl Default for AppSettings {
             show_covers: true,
             auto_install_reframework: true,
             local_covers_only: false,
+            announcement_seen: String::new(),
         }
     }
 }
 
 const fn default_schema_version() -> u32 {
-    3
+    4
 }
 
 fn default_theme() -> String {
-    "light".to_string()
+    "system".to_string()
 }
 
 const fn default_true() -> bool {

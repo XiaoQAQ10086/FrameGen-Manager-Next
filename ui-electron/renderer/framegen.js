@@ -20,7 +20,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
         </div>
         <div class="lh-actions">
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
-          <button class="btn" data-action="removed" type="button">${t('removedTitle')}</button>
+          <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan${scanBusy ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>

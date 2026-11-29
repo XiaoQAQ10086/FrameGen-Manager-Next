@@ -71,11 +71,15 @@ impl super::deployment_engine::DeploymentEngine {
                     }
                 };
 
-            let backup = record.backup_relative_path.as_deref().filter(|relative| {
-                store
-                    .backup_file_path(&backup_directory, relative)
-                    .is_ok_and(|path| path.is_file())
-            });
+            let backup = if record.existed_before {
+                record.backup_relative_path.as_deref().filter(|relative| {
+                    store
+                        .backup_file_path(&backup_directory, relative)
+                        .is_ok_and(|path| path.is_file())
+                })
+            } else {
+                None
+            };
 
             if target.is_file() {
                 let current = hash_file(&target)?;

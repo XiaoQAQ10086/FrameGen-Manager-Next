@@ -7,30 +7,31 @@
 
 - `fgm-infra/src/settings/`：`AppSettings`、`AppLanguage`、`SettingsStore`。
   - 读取 `config/app.json`；缺失返回默认；损坏隔离为 `app.json.bad`；写入原子替换。
-  - 默认 `schemaVersion=3`、`language=system`、`theme=light`、`autoScanOnStartup=false`、`showCovers=true`、`autoInstallReframework=true`。
+  - 默认 `schemaVersion=4`、`language=system`、`theme=system`、`autoScanOnStartup=false`、`showCovers=true`、`autoInstallReframework=true`、`announcementSeen=""`。
 - FFI：`fgm_settings_get_json`、`fgm_settings_set_json`。
-- Electron：顶栏语言下拉 + 关于页开关；语言切换立即重渲染文案，其余设置立即保存。
-- 尚未迁移：旧 schema 迁移、封面、系统语言检测细节、设置页的 GPU/日志入口。
+- Electron：顶栏语言下拉、主题切换按钮 + 关于页主题三档；语言/主题切换立即生效，其余设置立即保存。
 - 测试：`rust/crates/fgm-infra/tests/settings_store.rs`。
 
 ## 设置文件
 
 - 位置：`<数据目录>\config\app.json`。
-- 字段：`schemaVersion`、`language`、`theme`、`autoScanOnStartup`、`showCovers`、`autoInstallReframework`、`localCoversOnly`。
+- 字段：`schemaVersion`、`language`、`theme`、`autoScanOnStartup`、`showCovers`、`autoInstallReframework`、`localCoversOnly`、`announcementSeen`。
 - 读取失败或 JSON 损坏：隔离为 `app.json.bad`，使用默认值。
 - 写入：临时文件 + 原子替换；未知枚举值回退到默认。
-- `schemaVersion < 2` 的旧文件在读取时把 `language` 迁移为 `system`；`schemaVersion < 3` 的旧文件把 `autoInstallReframework` 迁移为 `true`。当前写回 `schemaVersion = 3`。
+- `schemaVersion < 4` 的旧文件把默认 `theme=light` 迁移为 `system` 并写回 `schemaVersion=4`；显式 `light`/`dark` 保留。更早的 language/autoInstallReframework 迁移规则保留。
+- `announcementSeen` 保存最近一次已读公告 ID；公告 ID 变化后重新弹出。
 
 默认值：
 
 | 字段 | 默认 |
 |---|---|
 | language | `system`（跟随 Windows 显示语言：中文 → 简体中文，其他 → English） |
-| theme | `light`（固定浅色，暂不适配深色） |
+| theme | `system`（跟随 Windows 浅色/暗色；可选 `light` / `dark`） |
 | autoScanOnStartup | `false` |
 | showCovers | `true` |
 | localCoversOnly | `false` |
 | autoInstallReframework | `true`（检测到 RE Engine 时随 DLSS5 自动安装 REFramework） |
+| announcementSeen | `""`（空字符串表示尚未读过任何公告） |
 
 可选语言值：`system`、`chineseSimplified`、`english`。选择 `system` 时每次启动重新检测系统语言；手动选择中文或 English 后保持该选择。
 
@@ -38,8 +39,8 @@
 
 | 编号 | 条件 | 行为 |
 |---|---|---|
-| SET-001 | 启动主题 | 固定浅色；不读取系统深色模式 |
-| SET-002 | 保存设置 | 立即写盘并应用浅色主题；页面显示“设置已保存” |
+| SET-001 | 启动主题 | 默认跟随系统浅色/暗色；显式浅色/暗色时固定该主题，系统变化只影响 `system` 模式 |
+| SET-002 | 保存设置 | 立即写盘；主题、语言立即应用；页面显示“设置已保存” |
 | SET-003 | 自动扫描开启 | 启动加载缓存后执行一次完整扫描；默认关闭 |
 | SET-004 | 封面关闭 | 游戏库不解析/下载封面，表格封面列为空 |
 | SET-005 | HAGS 快捷入口 | 打开 `ms-settings:display-advancedgraphics-default`（Win11）或 `ms-settings:display-advancedgraphics`（Win10）；不写注册表 |

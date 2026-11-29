@@ -23,8 +23,9 @@
 - 仅在 `game.engine == ReEngine` 且该开关开启时，部署**帧生成或 DLSS5**都会自动安装 REFramework，不在详情页额外询问；已经存在时跳过并弹窗说明。
 - REFramework 使用独立 pack `reframework`，文件为 `dinput8.dll` + `reframework_revision.txt`，版本和 SHA-256 固定在 `pack.json`。
 - 安装前由部署引擎备份同名 `dinput8.dll`；卸载时只有当哈希仍匹配部署值才恢复/删除，用户替换过的文件保留并报告冲突。
+- 启动资产对账发现内置 pack 版本高于已部署版本时，自动原位升级：先移除旧版本部署的文件（含新 pack 不再包含的旧文件），再安装新版本；原始备份保留，并在弹窗中告知旧 → 新版本。升级前按游戏库中的渲染 EXE 检查进程，运行中直接失败；失败保留旧 manifest/版本，下次启动重试。
 - REFramework 安装失败时中止本次 DLSS5 安装，避免出现“DLSS5 已装但依赖没装”的半成品状态。
-- 卸载 DLSS5 时尝试卸载本工具安装的 REFramework；没有我们的 manifest 时不动其他工具安装的同名文件。
+- 卸载 DLSS5（用户主动卸载）时尝试卸载本工具安装的 REFramework；资产更新触发的 DLSS5 清除**不**卸载 REFramework，避免连锁删除。没有我们的 manifest 时不动其他工具安装的同名文件。
 - REFramework 使用 `dinput8.dll`，帧生成的代理选择必须避开该入口。帧生成页面收到 `reframeworkProxy=dinput8.dll` 时禁用该选项并提示。
 
 
@@ -36,13 +37,14 @@
 - 帧生成部署前会读取 `gameModes.engine`；RE Engine 且自动安装开关开启时，代理选择禁用 `dinput8.dll`，后端也会在 REFramework 安装前返回 `Conflict`，避免先装 REFramework 再被帧生成覆盖。
 - 已存在 `reframework_revision.txt` 或本工具 reframework manifest 时跳过安装，不覆盖用户已有 REFramework。
 - 已知差异：pack 缺失时静默跳过而不是报错，避免没有资产的构建阻塞主功能。
-- 测试：`engine_detector.rs` 单测（chunk/patch/安装根目录/MT/未知）、`tests/reframework.rs`（非 RE Engine 跳过、已有 revision 跳过、dinput8 代理冲突、无 manifest 卸载不动第三方文件）。完整 pack 需要 23 MB 资产，未纳入 CI 集成测试。
+- 测试：`engine_detector.rs` 单测（chunk/patch/安装根目录/MT/未知）、`tests/reframework.rs`（非 RE Engine 跳过、已有 revision 跳过、dinput8 代理冲突、无 manifest 卸载不动第三方文件）、`reframework.rs` 单测（原位升级保留原始备份、清理新 pack 不再包含的旧文件）。完整 pack 需要约 22 MB 资产，未纳入 CI 集成测试。
 
 ## 资产来源
 
 - 官方：`praydog/REFramework-nightly`。
-- 当前固定 nightly `nightly-01441`，revision `49c21b26d50b23a333e9025743c8d45c46bb460e`（2026-11-17 发布），`REFramework.zip` SHA-256 `49a897335cea7368885477426e90a524659329e2ac74dde302eb5769ba777c11`。
-- 包内 `dinput8.dll` SHA-256 `28222866b3fb8182f522b6eb8d8bf9d04cec08a4e87bfc302c5aa0374b8e2b95`，大小 23,097,856 bytes。pack 版本从 `1.0.0` 升到 `1.1.0`；旧版本部署会被资产更新流程识别为可原位升级，用户点击“升级”后替换为新资产并保留原始备份。
+- 当前固定 nightly `nightly-01451`，revision `22c713cef9372b918c08d3c0550fcec0ea6714e4`，`REFramework.zip` SHA-256 `1542fee2e5201ca5dc6d5e018cf2aa3ce66603f63879cc80669694bfa96faef6`。
+- 包内 `dinput8.dll` SHA-256 `4cfd11cbbf83ef7e0d3dd204dafc8c488f945ad609ae8a9e331f522186dcfbf8`，大小 22,435,840 bytes。pack 版本 `1.2.0`。
+- 旧版本部署会在启动时被资产对账自动原位升级：先移除旧版本文件再安装新版本，保留原始备份，并弹窗告知旧 → 新版本。
 - 上游更新需要替换 pack、更新 SHA，并在 RE Engine 真机验证；不自动跟随 latest。
 
 ## 测试

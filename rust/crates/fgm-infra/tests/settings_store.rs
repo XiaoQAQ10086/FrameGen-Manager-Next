@@ -20,18 +20,64 @@ fn settings_round_trip() {
     let dir = TestDir::new("settings-roundtrip");
     let store = SettingsStore::new(dir.path().join("app.json"));
     let settings = AppSettings {
-        schema_version: 3,
+        schema_version: 4,
         language: AppLanguage::English,
-        theme: "light".to_string(),
+        theme: "dark".to_string(),
         auto_scan_on_startup: true,
         show_covers: false,
         auto_install_reframework: false,
         local_covers_only: true,
+        announcement_seen: "preview".to_string(),
     };
 
     store.save(&settings).unwrap();
 
     assert_eq!(store.load().unwrap(), settings);
+}
+
+#[test]
+fn legacy_light_theme_migrates_to_follow_system() {
+    let dir = TestDir::new("settings-theme-migrate");
+    let path = dir.path().join("app.json");
+    fs::write(
+        &path,
+        br#"{
+  "schemaVersion": 3,
+  "language": "system",
+  "theme": "light",
+  "autoScanOnStartup": false,
+  "showCovers": true,
+  "autoInstallReframework": true,
+  "localCoversOnly": false
+}"#,
+    )
+    .unwrap();
+    let store = SettingsStore::new(&path);
+
+    let settings = store.load().unwrap();
+
+    assert_eq!(settings.theme, "system");
+    assert_eq!(settings.schema_version, 4);
+    let rewritten: AppSettings = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(rewritten.theme, "system");
+}
+
+#[test]
+fn explicit_light_theme_is_kept_on_schema_four() {
+    let dir = TestDir::new("settings-theme-light");
+    let path = dir.path().join("app.json");
+    fs::write(
+        &path,
+        br#"{
+  "schemaVersion": 4,
+  "language": "system",
+  "theme": "light"
+}"#,
+    )
+    .unwrap();
+    let store = SettingsStore::new(&path);
+
+    assert_eq!(store.load().unwrap().theme, "light");
 }
 
 #[test]

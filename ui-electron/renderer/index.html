@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
   <title>FrameGen Manager-Next</title>
+  <script src="boot-theme.js"></script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="announcement.css" />
+  <link rel="stylesheet" href="about-media.css" />
   <link rel="stylesheet" href="motion.css" />
 </head>
 <body>
@@ -37,6 +41,10 @@
           <option value="en">English</option>
         </select>
       </div>
+      <button class="theme-toggle" id="theme-toggle" type="button" title="切换主题" aria-label="切换主题">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.4A8.4 8.4 0 0 1 9.6 4a8.6 8.6 0 1 0 10.4 10.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
       <div class="window-controls">
         <button class="window-btn" data-window="minimize" type="button" title="最小化" aria-label="最小化">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
@@ -49,6 +57,8 @@
         </button>
       </div>
     </header>
+
+    <div class="announcement-bar hidden" id="announcement-bar"></div>
 
     <div class="global-progress hidden" id="global-progress" role="status" aria-live="polite">
       <div class="gp-head"><span class="gp-phase"></span><span class="gp-percent"></span><button class="gp-cancel" data-action="cancel-op" type="button">取消</button></div>

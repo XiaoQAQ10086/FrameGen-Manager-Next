@@ -45,15 +45,18 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
   - 可选 `game_exe`：检测到进程运行返回 `GameRunning`，不写任何文件、不等待锁
   - 获取 `TargetLock`；预检所有源文件存在、大小、SHA-256
   - 目标已存在且不是我们的文件才备份；旧 manifest 的有效备份复用
+  - 目标哈希等于旧 manifest 记录（上一版 pack 文件）时视为自己的文件：不新建用户备份，只在备份目录写一份仅供回滚的临时副本，成功后删除
+  - 旧 manifest 已有原始备份 → 复用原始备份，不覆盖
   - manifest 记录 `ownedDirectories`
   - 旧 manifest 中不再部署的代理文件：写新文件前先还原原文件或删除
   - 写入成功后清理其余遗留文件；只有当前哈希仍等于旧部署哈希才删除/还原，被修改的保留并标记 `partial`
   - manifest 状态 `backingUp → writing → installed`
-  - 逐文件原子复制并读回 SHA-256；任一步失败回滚已写文件
-  - 回滚成功标记 `rolledBack`，回滚自身失败标记 `partial`
+  - 逐文件原子复制并读回 SHA-256；已经等于目标哈希的文件跳过写入；任一步失败只回滚本次实际写入的文件
+  - 回滚成功后恢复旧 manifest（旧版本号/文件表），保证下次对账仍按磁盘上的旧版本重试；没有旧 manifest 时标记 `rolledBack`，回滚自身失败标记 `partial`
 - `fgm-infra/src/deployment/deployment_restore.rs`：`DeploymentEngine::restore`
   - 没有 manifest 返回 `ManifestMissing`
   - 只有当前哈希等于部署哈希才还原备份或删除；用户修改过的文件报告冲突并保留
+  - 只有 `existedBefore=true` 的记录才还原备份；部署时新建的文件直接删除，不会把旧版 pack 文件当成“原件”留下
   - 冲突为空时按 manifest 删除 `ownedDirectories`（递归），失败写入 warnings
   - 冲突为空时删除 manifest；否则标记 `partial`
 - `fgm-infra/src/deployment/deployment_inspector.rs`：`DeploymentInspector::inspect`
@@ -65,7 +68,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
   - Toolhelp32 快照按 EXE 文件名匹配；再用 `QueryFullProcessImageNameW` 比对完整路径
   - `OpenProcess` 或查询路径失败时，按“名称匹配即运行”处理，避免受保护进程被误判为未运行
   - 空路径、无法解析的路径返回 false
-- 新 manifest 状态使用统一阶段机 `planned/backingUp/writing/verifying/installed/rolledBack/partial`；不兼容旧版 `Installing/Restored` 字段，旧数据不迁移。
+- 新 manifest 状态使用统一阶段机 `planned/backingUp/writing/verifying/installed/rolledBack/partial`；同时兼容 C# 2.x 的 `Installing/Restored` 状态和 manifest 字段。
 - 尚未实现：Smooth Motion/帧生成互斥检查、ReShade/网络、FFI/UI 接线。- 测试：`rust/crates/fgm-infra/tests/backup_store.rs`、`fs_primitives.rs`、`process_probe.rs`、`deployment_engine.rs`、`pack_planner.rs`。
 
 ## 部署流程
@@ -96,7 +99,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
 8. 临时文件写入 → 原子替换 → 校验哈希。
 9. 清理旧 manifest 中其余不再属于当前 pack 的文件（仅当内容仍是我们的；第 7 步已移走的代理此时已不存在）。
 10. 写入 manifest（`Installed`）。
-11. 任一步失败：回滚已写文件（恢复备份或删除新建文件），manifest 标记 `RolledBack`。注意第 7 步删掉的旧代理不会被回滚（我们不再持有它的源文件），此时状态为 `Partial`，重新部署即可。
+11. 任一步失败：只回滚本次实际写入的文件（恢复上一次部署内容/用户原件，或删除新建文件），未写入的文件保持原样；回滚完成且存在旧 manifest 时恢复旧 manifest，否则标记 `RolledBack`。第 7 步删掉的旧代理不会被回滚（我们不再持有它的源文件），此时状态为 `Partial`，重新部署即可。
 
 ## 部署前预检与会话
 
