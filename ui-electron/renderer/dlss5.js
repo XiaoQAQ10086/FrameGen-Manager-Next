@@ -28,14 +28,14 @@ function modelPanelMarkup() {
   return `
     <section class="panel model-panel">
       <div class="ctitle">${t('dlss5ModelTitle')}</div>
-      ${models.length
-        ? `<div class="select-wrap"><select class="model-select" data-role="model-select" aria-label="${esc(t('dlss5ModelTitle'))}">
-             ${models.map((model) => `<option value="${esc(model.id)}" ${model.id === activeId ? 'selected' : ''}>${esc(model.name)}</option>`).join('')}
-           </select></div>
-           <span class="muted small">${esc(size)}</span>`
-        : ''}
       ${present ? '' : `<p class="model-warning">${t('dlss5ModelWarning')}</p>`}
       ${present ? '' : `<button class="btn wide" data-action="download-model" type="button">${t('dlss5ModelDownload')}</button>`}
+      <div class="select-wrap"><select class="model-select" data-role="model-select" aria-label="${esc(t('dlss5ModelTitle'))}" ${models.length ? '' : 'disabled'}>
+        ${models.length
+          ? models.map((model) => `<option value="${esc(model.id)}" ${model.id === activeId ? 'selected' : ''}>${esc(model.name)}</option>`).join('')
+          : `<option>${t('dlss5ModelNone')}</option>`}
+      </select></div>
+      ${present ? `<span class="muted small">${esc(size)}</span>` : ''}
       <div class="model-actions">
         <button class="btn wide" data-action="import-model" type="button">${present ? t('dlss5ModelReplace') : t('dlss5ModelImport')}</button>
         <button class="btn wide" data-action="open-model" type="button">${t('openFolder')}</button>
