@@ -338,7 +338,7 @@
   "dlss5ModelDeleteConfirm": "删除已导入的渲染模型？已部署的游戏不受影响，但之后部署需要重新导入。",
   "dlss5ModelImported": "渲染模型已导入。",
   "dlss5ModelDeleted": "渲染模型已删除。",
-  "dlss5ModelHint": "支持任意 DLL。软件会把它放到游戏的 GITC-Uplift\\nvngx_dlssnr.dll。",
+  "dlss5ModelHint": "支持任意 DLL。软件会把它放到游戏的 GITC-Uplift 文件夹。",
   "dlss5StateNotDeployed": "未安装",
   "dlss5StateInstalled": "已安装",
   "dlss5StateOutdated": "需更新",

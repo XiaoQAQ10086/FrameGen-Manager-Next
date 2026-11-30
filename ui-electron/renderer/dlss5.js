@@ -17,22 +17,29 @@ const CACHE_MS = 60000;
 const INSPECT_WORKERS = 4;
 
 function modelPanelMarkup() {
+  const models = modelStatus?.models || [];
+  const activeId = modelStatus?.activeId;
   const present = Boolean(modelStatus?.present);
-  const bytes = modelStatus?.size || 0;
+  const active = models.find((model) => model.id === activeId) || null;
+  const bytes = active?.size || 0;
   const size = present
     ? (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${Math.round(bytes / 1024 / 1024)} MB`)
     : '';
   return `
     <section class="panel model-panel">
       <div class="ctitle">${t('dlss5ModelTitle')}</div>
-      ${present
-        ? `<div class="model-file" title="${esc(modelStatus.name)}"><b class="badge ok">${esc(modelStatus.name)}</b><span class="muted small">${esc(size)}</span></div>`
-        : `<p class="model-warning">${t('dlss5ModelWarning')}</p>
-           <button class="btn small" data-action="download-model" type="button">${t('dlss5ModelDownload')}</button>`}
+      ${models.length
+        ? `<div class="select-wrap"><select class="model-select" data-role="model-select" aria-label="${esc(t('dlss5ModelTitle'))}">
+             ${models.map((model) => `<option value="${esc(model.id)}" ${model.id === activeId ? 'selected' : ''}>${esc(model.name)}</option>`).join('')}
+           </select></div>
+           <span class="muted small">${esc(size)}</span>`
+        : ''}
+      ${present ? '' : `<p class="model-warning">${t('dlss5ModelWarning')}</p>`}
+      ${present ? '' : `<button class="btn wide" data-action="download-model" type="button">${t('dlss5ModelDownload')}</button>`}
       <div class="model-actions">
-        <button class="btn small" data-action="import-model" type="button">${present ? t('dlss5ModelReplace') : t('dlss5ModelImport')}</button>
-        <button class="btn small" data-action="open-model" type="button">${t('openFolder')}</button>
-        ${present ? `<button class="btn small danger" data-action="delete-model" type="button">${t('dlss5ModelDelete')}</button>` : ''}
+        <button class="btn wide" data-action="import-model" type="button">${present ? t('dlss5ModelReplace') : t('dlss5ModelImport')}</button>
+        <button class="btn wide" data-action="open-model" type="button">${t('openFolder')}</button>
+        ${present ? `<button class="btn wide danger" data-action="delete-model" type="button">${t('dlss5ModelDelete')}</button>` : ''}
       </div>
       <p class="hint">${t('dlss5ModelHint')}</p>
     </section>`;
@@ -147,6 +154,13 @@ function renderWall(root) {
 }
 
 function bind(root) {
+  root.onchange = async (event) => {
+    const select = event.target.closest('[data-role="model-select"]');
+    if (!select) return;
+    await call('dlss5.selectModel', { id: select.value });
+    cachedAt = 0;
+    await renderDlss5(root);
+  };
   root.onclick = async (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;

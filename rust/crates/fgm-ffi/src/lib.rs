@@ -222,10 +222,16 @@ pub extern "C" fn fgm_dlss5_import_model_json(request: *const u8, length: usize)
     execute_request(request, length, commands_dlss5::dlss5_import_model)
 }
 
-/// Deletes the imported DLSS5 render model.
+/// Deletes an imported DLSS5 render model.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_dlss5_delete_model_json(request: *const u8, length: usize) -> *mut c_char {
     execute_request(request, length, commands_dlss5::dlss5_delete_model)
+}
+
+/// Selects the active DLSS5 render model.
+#[unsafe(no_mangle)]
+pub extern "C" fn fgm_dlss5_select_model_json(request: *const u8, length: usize) -> *mut c_char {
+    execute_request(request, length, commands_dlss5::dlss5_select_model)
 }
 
 /// Upgrades a deployed REFramework to the bundled nightly in place.

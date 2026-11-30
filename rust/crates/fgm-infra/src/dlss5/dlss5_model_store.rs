@@ -15,19 +15,31 @@ use super::dlss5_service::Dlss5Service;
 
 const MODEL_FILE: &str = "nvngx_dlssnr.dll";
 const META_FILE: &str = "model.json";
+const INDEX_FILE: &str = "index.json";
 const MIGRATION_FILE: &str = "legacy-model-migrated";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ModelMeta {
-    original_name: String,
-    sha256: String,
+struct ModelIndex {
+    #[serde(default)]
+    active: Option<String>,
+    #[serde(default)]
+    models: Vec<ModelEntry>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelEntry {
+    id: String,
+    name: String,
+    file: String,
     size: u64,
+    sha256: String,
     imported_unix_ms: i64,
 }
 
-/// Stores one user-imported render model. Any DLL is accepted; the file is
-/// copied to a fixed name so the DLSS5 pack can reference it predictably.
+/// Stores user-imported render models. Any DLL is accepted; one model is
+/// selected as active and copied to the fixed GITC target on deployment.
 pub struct Dlss5ModelStore;
 
 impl Dlss5ModelStore {
@@ -35,31 +47,31 @@ impl Dlss5ModelStore {
         paths.models().join("dlss5")
     }
 
-    pub fn path(paths: &AppPaths) -> PathBuf {
-        Self::directory(paths).join(MODEL_FILE)
+    pub fn files_directory(paths: &AppPaths) -> PathBuf {
+        Self::directory(paths).join("files")
     }
 
-    pub fn status(paths: &AppPaths) -> Option<Dlss5Model> {
-        let path = Self::path(paths);
-        let metadata = std::fs::metadata(&path).ok()?;
-        if !metadata.is_file() {
-            return None;
-        }
-        let meta = Self::read_meta(paths);
-        Some(Dlss5Model {
-            name: meta
-                .as_ref()
-                .map(|meta| meta.original_name.clone())
-                .filter(|name| !name.is_empty())
-                .unwrap_or_else(|| MODEL_FILE.to_string()),
-            path,
-            size: metadata.len(),
-            sha256: meta.map(|meta| meta.sha256).unwrap_or_default(),
-        })
+    pub fn list(paths: &AppPaths) -> Vec<Dlss5Model> {
+        let index = Self::load_index(paths);
+        index
+            .models
+            .into_iter()
+            .filter_map(|entry| Self::to_model(paths, entry))
+            .collect()
+    }
+
+    pub fn active(paths: &AppPaths) -> Option<Dlss5Model> {
+        let index = Self::load_index(paths);
+        let id = index.active?;
+        index
+            .models
+            .into_iter()
+            .find(|entry| entry.id == id)
+            .and_then(|entry| Self::to_model(paths, entry))
     }
 
     pub fn require(paths: &AppPaths) -> Result<Dlss5Model, AppError> {
-        let Some(mut model) = Self::status(paths) else {
+        let Some(mut model) = Self::active(paths) else {
             return Err(AppError::new(ErrorCode::FileNotFound)
                 .with("reason", "DLSS5 render model is not imported"));
         };
@@ -89,24 +101,32 @@ impl Dlss5ModelStore {
                 .with("reason", "the selected file is not a usable DLL"));
         }
 
-        let directory = Self::directory(paths);
-        std::fs::create_dir_all(&directory).map_err(|error| {
+        let sha256 = FileHasher::sha256_file(source)?;
+        let id = sha256[..16].to_string();
+        let mut index = Self::load_index(paths);
+        if let Some(existing) = index.models.iter().find(|entry| entry.id == id) {
+            let model = Self::to_model(paths, existing.clone())
+                .ok_or_else(|| AppError::new(ErrorCode::FileNotFound).with("model", id.clone()))?;
+            index.active = Some(id);
+            Self::save_index(paths, &index)?;
+            return Ok(model);
+        }
+
+        let files = Self::files_directory(paths);
+        std::fs::create_dir_all(&files).map_err(|error| {
             AppError::new(ErrorCode::AccessDenied)
-                .with("path", directory.display().to_string())
+                .with("path", files.display().to_string())
                 .with("reason", error.to_string())
         })?;
-        let destination = Self::path(paths);
-        let temporary = directory.join("nvngx_dlssnr.dll.part");
+        let file = format!("{id}.dll");
+        let destination = files.join(&file);
+        let temporary = files.join(format!("{id}.part"));
         let _ = std::fs::remove_file(&temporary);
         std::fs::copy(source, &temporary).map_err(|error| {
             AppError::new(ErrorCode::AccessDenied)
                 .with("path", source.display().to_string())
                 .with("reason", error.to_string())
         })?;
-        let size = std::fs::metadata(&temporary)
-            .map_err(|error| AppError::new(ErrorCode::Internal).with("reason", error.to_string()))?
-            .len();
-        let sha256 = FileHasher::sha256_file(&temporary)?;
         let _ = std::fs::remove_file(&destination);
         std::fs::rename(&temporary, &destination).map_err(|error| {
             AppError::new(ErrorCode::Internal)
@@ -114,45 +134,71 @@ impl Dlss5ModelStore {
                 .with("reason", error.to_string())
         })?;
 
-        let meta = ModelMeta {
-            original_name: source
+        let entry = ModelEntry {
+            id: id.clone(),
+            name: source
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| MODEL_FILE.to_string()),
-            sha256: sha256.clone(),
-            size,
+            file,
+            size: metadata.len(),
+            sha256,
             imported_unix_ms: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |value| value.as_millis() as i64),
         };
-        let bytes = serde_json::to_vec_pretty(&meta).map_err(|error| {
-            AppError::new(ErrorCode::Internal).with("reason", error.to_string())
+        let model = Self::to_model(paths, entry.clone()).ok_or_else(|| {
+            AppError::new(ErrorCode::Internal).with("reason", "model copy failed")
         })?;
-        AtomicFile::write(&directory.join(META_FILE), &bytes)?;
-
-        Ok(Dlss5Model {
-            name: meta.original_name,
-            path: destination,
-            size,
-            sha256,
-        })
+        index.models.push(entry);
+        index.active = Some(id);
+        Self::save_index(paths, &index)?;
+        Ok(model)
     }
 
-    pub fn delete(paths: &AppPaths) -> bool {
-        let directory = Self::directory(paths);
-        let model = std::fs::remove_file(Self::path(paths)).is_ok();
-        let _ = std::fs::remove_file(directory.join(META_FILE));
-        model
+    pub fn select(paths: &AppPaths, id: &str) -> Result<Option<Dlss5Model>, AppError> {
+        let mut index = Self::load_index(paths);
+        if id.trim().is_empty() {
+            index.active = None;
+            Self::save_index(paths, &index)?;
+            return Ok(None);
+        }
+        let entry = index
+            .models
+            .iter()
+            .find(|entry| entry.id == id)
+            .cloned()
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::FileNotFound).with("modelId", id.to_string())
+            })?;
+        index.active = Some(id.to_string());
+        Self::save_index(paths, &index)?;
+        Self::to_model(paths, entry)
+            .map(Some)
+            .ok_or_else(|| AppError::new(ErrorCode::FileNotFound).with("modelId", id.to_string()))
+    }
+
+    pub fn delete(paths: &AppPaths, id: &str) -> Result<bool, AppError> {
+        let mut index = Self::load_index(paths);
+        let Some(entry) = index.models.iter().find(|entry| entry.id == id).cloned() else {
+            return Ok(false);
+        };
+        let _ = std::fs::remove_file(Self::files_directory(paths).join(&entry.file));
+        index.models.retain(|entry| entry.id != id);
+        if index.active.as_deref() == Some(id) {
+            index.active = index.models.first().map(|entry| entry.id.clone());
+        }
+        Self::save_index(paths, &index)?;
+        Ok(true)
     }
 
     /// Imports the model bundled by 2.4.14 and earlier, or one already
     /// deployed in a game folder, before an asset update clears the old pack.
+    /// Runs once; deleting the result must not silently import it again.
     pub fn ensure_legacy(paths: &AppPaths) -> Result<Option<Dlss5Model>, AppError> {
-        if let Some(model) = Self::status(paths) {
+        if let Some(model) = Self::active(paths) {
             return Ok(Some(model));
         }
-        // Run the legacy migration once. If the user later deletes the model,
-        // a deployed game copy must not silently restore it again.
         let directory = Self::directory(paths);
         let marker = directory.join(MIGRATION_FILE);
         if marker.is_file() {
@@ -177,10 +223,77 @@ impl Dlss5ModelStore {
         Ok(None)
     }
 
-    fn read_meta(paths: &AppPaths) -> Option<ModelMeta> {
-        let path = Self::directory(paths).join(META_FILE);
-        let bytes = std::fs::read(path).ok()?;
-        serde_json::from_slice(&bytes).ok()
+    fn to_model(paths: &AppPaths, entry: ModelEntry) -> Option<Dlss5Model> {
+        let path = Self::files_directory(paths).join(&entry.file);
+        path.is_file().then_some(Dlss5Model {
+            id: entry.id,
+            name: entry.name,
+            path,
+            size: entry.size,
+            sha256: entry.sha256,
+        })
+    }
+
+    fn index_path(paths: &AppPaths) -> PathBuf {
+        Self::directory(paths).join(INDEX_FILE)
+    }
+
+    fn load_index(paths: &AppPaths) -> ModelIndex {
+        let path = Self::index_path(paths);
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(index) = serde_json::from_slice::<ModelIndex>(&bytes)
+        {
+            return index;
+        }
+        Self::migrate_single_model(paths).unwrap_or_default()
+    }
+
+    fn save_index(paths: &AppPaths, index: &ModelIndex) -> Result<(), AppError> {
+        std::fs::create_dir_all(Self::directory(paths)).map_err(|error| {
+            AppError::new(ErrorCode::AccessDenied)
+                .with("path", Self::directory(paths).display().to_string())
+                .with("reason", error.to_string())
+        })?;
+        let bytes = serde_json::to_vec_pretty(index).map_err(|error| {
+            AppError::new(ErrorCode::Internal).with("reason", error.to_string())
+        })?;
+        AtomicFile::write(&Self::index_path(paths), &bytes)
+    }
+
+    /// Converts the single-model layout used by the first 2.5 test builds.
+    fn migrate_single_model(paths: &AppPaths) -> Option<ModelIndex> {
+        let directory = Self::directory(paths);
+        let old = directory.join(MODEL_FILE);
+        if !old.is_file() {
+            return None;
+        }
+        let sha256 = FileHasher::sha256_file(&old).ok()?;
+        let id = sha256[..16].to_string();
+        let file = format!("{id}.dll");
+        let files = Self::files_directory(paths);
+        std::fs::create_dir_all(&files).ok()?;
+        std::fs::copy(&old, files.join(&file)).ok()?;
+        let name = std::fs::read(directory.join(META_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|value| value.get("originalName")?.as_str().map(str::to_string))
+            .unwrap_or_else(|| MODEL_FILE.to_string());
+        let entry = ModelEntry {
+            id: id.clone(),
+            name,
+            file,
+            size: std::fs::metadata(&old).ok()?.len(),
+            sha256,
+            imported_unix_ms: 0,
+        };
+        let index = ModelIndex {
+            active: Some(id),
+            models: vec![entry],
+        };
+        let _ = Self::save_index(paths, &index);
+        let _ = std::fs::remove_file(old);
+        let _ = std::fs::remove_file(directory.join(META_FILE));
+        Some(index)
     }
 }
 
@@ -200,27 +313,31 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
-    fn imports_replaces_and_deletes_a_model() {
-        let paths = paths();
-        let source = paths.root().join("my-model.dll");
+    fn dll(paths: &AppPaths, name: &str, fill: u8) -> PathBuf {
         std::fs::create_dir_all(paths.root()).unwrap();
-        std::fs::write(&source, vec![7_u8; 4096]).unwrap();
+        let path = paths.root().join(name);
+        std::fs::write(&path, vec![fill; 4096]).unwrap();
+        path
+    }
 
-        let model = Dlss5ModelStore::import(&paths, &source).unwrap();
-        assert_eq!(model.name, "my-model.dll");
-        assert_eq!(model.size, 4096);
-        assert_eq!(model.path, Dlss5ModelStore::path(&paths));
-        assert!(Dlss5ModelStore::status(&paths).is_some());
+    #[test]
+    fn imports_selects_and_deletes_multiple_models() {
+        let paths = paths();
+        let first = dll(&paths, "first.dll", 1);
+        let second = dll(&paths, "second.dll", 2);
 
-        let second = paths.root().join("other.dll");
-        std::fs::write(&second, vec![8_u8; 2048]).unwrap();
-        let replacement = Dlss5ModelStore::import(&paths, &second).unwrap();
-        assert_eq!(replacement.size, 2048);
-        assert_eq!(Dlss5ModelStore::status(&paths).unwrap().name, "other.dll");
+        let one = Dlss5ModelStore::import(&paths, &first).unwrap();
+        let two = Dlss5ModelStore::import(&paths, &second).unwrap();
+        assert_eq!(Dlss5ModelStore::list(&paths).len(), 2);
+        assert_eq!(Dlss5ModelStore::active(&paths).unwrap().id, two.id);
 
-        assert!(Dlss5ModelStore::delete(&paths));
-        assert!(Dlss5ModelStore::status(&paths).is_none());
+        Dlss5ModelStore::select(&paths, &one.id).unwrap();
+        assert_eq!(Dlss5ModelStore::active(&paths).unwrap().name, "first.dll");
+
+        assert!(Dlss5ModelStore::delete(&paths, &one.id).unwrap());
+        assert_eq!(Dlss5ModelStore::active(&paths).unwrap().id, two.id);
+        assert!(Dlss5ModelStore::delete(&paths, &two.id).unwrap());
+        assert!(Dlss5ModelStore::active(&paths).is_none());
     }
 
     #[test]
@@ -249,7 +366,7 @@ mod legacy_tests {
     use fgm_domain::library::{GameEntry, GraphicsApi, LibrarySource};
 
     #[test]
-    fn migrates_a_model_from_an_existing_game_deployment() {
+    fn migrates_a_model_from_an_existing_game_deployment_once() {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -283,12 +400,12 @@ mod legacy_tests {
             .unwrap();
 
         let model = Dlss5ModelStore::ensure_legacy(&paths).unwrap().unwrap();
-
         assert_eq!(model.name, "nvngx_dlssnr.dll");
         assert_eq!(model.size, 4096);
-        assert!(Dlss5ModelStore::path(&paths).is_file());
+        assert_eq!(Dlss5ModelStore::active(&paths).unwrap().id, model.id);
 
-        assert!(Dlss5ModelStore::delete(&paths));
+        let id = model.id.clone();
+        assert!(Dlss5ModelStore::delete(&paths, &id).unwrap());
         assert!(Dlss5ModelStore::ensure_legacy(&paths).unwrap().is_none());
         let _ = std::fs::remove_dir_all(root);
     }

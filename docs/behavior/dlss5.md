@@ -43,9 +43,10 @@
 
 ## 渲染模型（导入）
 
-- 从 2.5 开始安装包不再内置 534 MB 的 `nvngx_dlssnr.dll`，改为用户导入单个 DLL；不限制具体模型来源/版本。
-- 模型保存在 `%LOCALAPPDATA%\FrameGen-Manager-Next\models\dlss5\nvngx_dlssnr.dll`（便携版 `<app>\userdata\models\dlss5\`），`model.json` 记录原文件名、大小和 SHA-256。
-- DLSS5 页左侧“渲染模型”卡片显示当前模型名称/大小，支持导入/更换、删除和打开模型目录；缺少模型时用红色文案提示并从网盘下载后导入。
+- 从 2.5 开始安装包不再内置 534 MB 的 `nvngx_dlssnr.dll`，改为用户导入 DLL；不限制具体模型来源/版本。
+- 模型库位于 `%LOCALAPPDATA%\FrameGen-Manager-Next\models\dlss5\files\`（便携版 `<app>\userdata\models\dlss5\files\`），`index.json` 记录每个模型的原文件名、大小、SHA-256 和当前选中项。
+- 允许导入多个模型；DLSS5 页“渲染模型”卡片用下拉选择器切换当前部署使用的模型，导入后自动选中，删除当前模型后自动切换到剩余模型。
+- 卡片提供导入/更换、删除和打开模型目录；缺少模型时用红色文案提示并从网盘下载后导入。提示只说明放到游戏的 `GITC-Uplift` 文件夹，不展开内部文件名。
 - 部署时把导入的 DLL 作为 `role=model` 写入 `GITC-Uplift/nvngx_dlssnr.dll`，进入 manifest 与备份流程；还原/卸载按哈希删除或恢复，不会留下模型文件。
 - 缺少模型时安装返回 `FileNotFound`，界面禁用安装按钮并显示红色提示；删除模型不影响已经部署到游戏里的副本。
 - 旧版用户升级时，在资产更新清除旧部署前自动从游戏目录（或旧内置 pack）把已有的 `nvngx_dlssnr.dll` 迁移到模型库，因此 2.4.14 及更早的已部署用户不会丢失模型。

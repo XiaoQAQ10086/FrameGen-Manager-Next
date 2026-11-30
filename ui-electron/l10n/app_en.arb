@@ -434,7 +434,7 @@
   "dlss5ModelDeleteConfirm": "Delete the imported render model? Existing deployments are unaffected, but new deployments will need it imported again.",
   "dlss5ModelImported": "Render model imported.",
   "dlss5ModelDeleted": "Render model deleted.",
-  "dlss5ModelHint": "Any DLL is accepted. The app places it at GITC-Uplift\\nvngx_dlssnr.dll in the game folder.",
+  "dlss5ModelHint": "Any DLL is accepted. The app places it in the game's GITC-Uplift folder.",
   "dlss5StateNotDeployed": "Not installed",
   "dlss5StateInstalled": "Installed",
   "dlss5StateOutdated": "Update available",

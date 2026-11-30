@@ -169,6 +169,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "dlss5.modelStatus" => request(crate::fgm_dlss5_model_status_json, payload(body)),
         "dlss5.importModel" => request(crate::fgm_dlss5_import_model_json, payload(body)),
         "dlss5.deleteModel" => request(crate::fgm_dlss5_delete_model_json, payload(body)),
+        "dlss5.selectModel" => request(crate::fgm_dlss5_select_model_json, payload(body)),
         "dlss5.setHotkey" => request(crate::fgm_dlss5_set_hotkey_json, payload(body)),
         "dlss5.processHotkeyQueue" => take(fgm_dlss5_process_hotkey_queue_json()),
         "anr.current" => take(crate::fgm_anr_current_json()),

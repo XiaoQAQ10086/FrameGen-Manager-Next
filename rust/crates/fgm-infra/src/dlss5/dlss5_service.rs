@@ -298,7 +298,7 @@ impl Dlss5Service {
                 && (target_directory.join("ReShade.ini").is_file()
                     || super::dlss5_vulkan::vulkan_layer_present()));
 
-        let model = Dlss5ModelStore::status(paths);
+        let model = Dlss5ModelStore::active(paths);
         Ok(Dlss5Inspection {
             state,
             has_manifest: inspection.has_manifest,

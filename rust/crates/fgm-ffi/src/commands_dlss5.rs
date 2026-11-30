@@ -271,6 +271,26 @@ struct Dlss5ModelRequest {
     data_dir: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dlss5SelectModelRequest {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+fn model_json(model: &fgm_infra::dlss5::Dlss5Model, active: bool) -> Value {
+    json!({
+        "id": model.id,
+        "name": model.name,
+        "size": model.size,
+        "sha256": model.sha256,
+        "path": model.path.display().to_string(),
+        "active": active,
+    })
+}
+
 pub(crate) fn dlss5_model_status(request: &str) -> Result<Value, AppError> {
     let request: Dlss5ModelRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
@@ -278,15 +298,31 @@ pub(crate) fn dlss5_model_status(request: &str) -> Result<Value, AppError> {
     let _ = std::fs::create_dir_all(&directory);
     // Preserve models embedded by 2.4.14 and earlier on first use.
     let _ = Dlss5ModelStore::ensure_legacy(&paths);
-    let model = Dlss5ModelStore::status(&paths);
+    let models = Dlss5ModelStore::list(&paths);
+    let active = Dlss5ModelStore::active(&paths);
+    let active_id = active.as_ref().map(|model| model.id.clone());
+    let models: Vec<Value> = models
+        .iter()
+        .map(|model| model_json(model, active_id.as_deref() == Some(model.id.as_str())))
+        .collect();
     Ok(json!({
         "ok": true,
-        "present": model.is_some(),
-        "name": model.as_ref().map(|model| model.name.clone()),
-        "size": model.as_ref().map(|model| model.size),
-        "sha256": model.as_ref().map(|model| model.sha256.clone()),
-        "path": model.as_ref().map(|model| model.path.display().to_string()),
+        "present": active.is_some(),
+        "activeId": active_id,
+        "name": active.as_ref().map(|model| model.name.clone()),
+        "models": models,
         "directory": directory.display().to_string(),
+    }))
+}
+
+pub(crate) fn dlss5_select_model(request: &str) -> Result<Value, AppError> {
+    let request: Dlss5SelectModelRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let model = Dlss5ModelStore::select(&paths, &request.id)?;
+    Ok(json!({
+        "ok": true,
+        "id": model.as_ref().map(|model| model.id.clone()),
+        "name": model.as_ref().map(|model| model.name.clone()),
     }))
 }
 
@@ -304,6 +340,7 @@ pub(crate) fn dlss5_import_model(request: &str) -> Result<Value, AppError> {
     let model = Dlss5ModelStore::import(&paths, &source)?;
     Ok(json!({
         "ok": true,
+        "id": model.id,
         "name": model.name,
         "size": model.size,
         "sha256": model.sha256,
@@ -312,7 +349,16 @@ pub(crate) fn dlss5_import_model(request: &str) -> Result<Value, AppError> {
 }
 
 pub(crate) fn dlss5_delete_model(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5ModelRequest = parse(request)?;
+    let request: Dlss5SelectModelRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
-    Ok(json!({ "ok": true, "deleted": Dlss5ModelStore::delete(&paths) }))
+    let id = if request.id.is_empty() {
+        Dlss5ModelStore::active(&paths).map(|model| model.id)
+    } else {
+        Some(request.id)
+    };
+    let deleted = match id {
+        Some(id) => Dlss5ModelStore::delete(&paths, &id)?,
+        None => false,
+    };
+    Ok(json!({ "ok": true, "deleted": deleted }))
 }

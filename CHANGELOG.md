@@ -2,7 +2,7 @@
 
 ## 2.5.0 (unreleased)
 
-- DLSS5 不再内置 534 MB 渲染模型：安装包移除 `nvngx_dlssnr.dll`，改为在 DLSS5 页导入任意单个 DLL；模型库支持更换、删除、打开目录，缺少模型时红色提示并引导网盘下载。
+- DLSS5 不再内置 534 MB 渲染模型：安装包移除 `nvngx_dlssnr.dll`，改为在 DLSS5 页导入任意 DLL；模型库支持导入多个模型、下拉选择、删除、打开目录，缺少模型时红色提示并引导网盘下载。
 - 部署时把导入模型写入 `GITC-Uplift/nvngx_dlssnr.dll` 并纳入 manifest；还原/卸载按哈希删除或恢复模型。无 manifest 卸载也会移除该路径下的模型。
 - 旧版已内置模型的用户升级时，在资产更新清除前自动把游戏目录里的模型迁移到模型库；迁移只执行一次，用户删除后不会再次自动恢复。
 - 修复 C# 2.x DLSS5 卸载后 ReShade 代理/INI 残留：卸载时按 bundled ReShade 哈希校验并清理。
