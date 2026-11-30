@@ -11,9 +11,9 @@ use super::steam_locator::SteamLocator;
 /// Downloads and caches Steam library covers.
 pub struct CoverService;
 
-/// Serializes downloads/icon extraction; urlmon and GDI+ are happier when
-/// cover requests do not run concurrently on many isolate threads.
-static COVER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// GDI+ icon extraction is serialized; cached files and HTTP downloads can run
+/// concurrently so a large library starts painting instantly.
+static ICON_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const MISS_TTL_SECONDS: u64 = 60 * 60;
 
@@ -23,7 +23,6 @@ impl CoverService {
         game: &GameEntry,
         allow_network: bool,
     ) -> Result<Option<PathBuf>, AppError> {
-        let _guard = COVER_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let marker = miss_marker(paths, game);
         if is_recent_miss(&marker) {
             return Ok(None);
@@ -266,6 +265,7 @@ fn icon_cover(paths: &AppPaths, game: &GameEntry) -> Option<PathBuf> {
     {
         return Some(destination);
     }
+    let _guard = ICON_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     if let Err(error) = crate::platform::extract_exe_icon(executable, &destination) {
         log_cover(paths, &format!("icon extract failed: {error:?}"), game);
         return None;

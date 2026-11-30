@@ -1,7 +1,7 @@
 import { $$, call, state } from './core.js';
 
 const FAIL_TTL_MS = 10 * 60 * 1000;
-const MAX_ACTIVE = 1;
+const MAX_ACTIVE = 4;
 const failed = new Map();
 const inFlight = new Set();
 const queue = [];
@@ -71,7 +71,6 @@ async function pump() {
       if (cover.url) {
         state.covers[id] = cover.url;
         applyCover(id, cover.url);
-        await new Promise((resolve) => setTimeout(resolve, 60));
       } else {
         failed.set(id, Date.now());
       }

@@ -58,6 +58,13 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
   }
 }
 
+export function refreshGpuPanels() {
+  if (state.section !== 'framegen' || !$('[data-role="gpu"]')) return;
+  renderGpuPanel();
+  renderSpoofPanel();
+  requestAnimationFrame(() => fitText(document, '.chip.gpu-chip, .spoof-name .badge'));
+}
+
 function renderGpuPanel() {
   const gpu = state.gpu;
   const panel = $('[data-role="gpu"]');

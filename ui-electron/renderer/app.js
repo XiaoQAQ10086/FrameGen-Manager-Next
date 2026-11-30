@@ -6,7 +6,7 @@ import { renderAnr } from './anr.js';
 import { renderLogs } from './logs.js';
 import { renderAbout } from './about.js';
 import { renderDonate } from './donate.js';
-import { renderFramegen, refresh, scan as scanLibrary } from './framegen.js';
+import { renderFramegen, refresh, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog } from './deploy.js';
 import { autoCheckUpdate } from './update.js';
@@ -191,11 +191,11 @@ async function boot() {
     $('#app-version').textContent = `v${version}`;
   } catch {}
   try {
-    const [paths, gpu, games, spoof, settingsReply] = await Promise.all([
+    // Library and settings decide what the first screen shows. GPU and
+    // spoof inspection are hardware probes and must not delay game cards.
+    const [paths, games, settingsReply] = await Promise.all([
       call('paths'),
-      call('gpu'),
       call('library.list'),
-      call('gpuSpoof.inspect'),
       call('settings.get'),
     ]);
     state.settings = settingsReply.settings || {};
@@ -204,11 +204,21 @@ async function boot() {
     const language = state.settings.language || 'system';
     setLanguage(language);
     state.paths = paths;
-    state.gpu = gpu.gpu;
-    state.rtss = Boolean(gpu.rtss);
     state.games = games.games || [];
-    state.spoof = spoof;
     perfMark('data-ready', { games: state.games.length });
+    call('gpu')
+      .then((gpu) => {
+        state.gpu = gpu.gpu;
+        state.rtss = Boolean(gpu.rtss);
+        refreshGpuPanels();
+      })
+      .catch(() => {});
+    call('gpuSpoof.inspect')
+      .then((spoof) => {
+        state.spoof = spoof;
+        refreshGpuPanels();
+      })
+      .catch(() => {});
   } catch (error) {
     console.error('boot failed', error);
     toast(`加载失败：${error.message}`, 'error');
