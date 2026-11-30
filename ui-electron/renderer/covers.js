@@ -84,8 +84,10 @@ async function pump() {
   }
 }
 
-export function loadCovers() {
-  if (state.settings?.showCovers === false) return;
+let preloadedKey = '';
+let preloadingKey = '';
+
+function syncNodes() {
   for (const node of $$('[data-cover]')) {
     const id = node.dataset.cover;
     if (!id) continue;
@@ -95,4 +97,38 @@ export function loadCovers() {
     }
     observer.observe(node);
   }
+}
+
+async function preloadCovers(ids, key) {
+  try {
+    const reply = await call('covers', { gameIds: ids });
+    for (const cover of reply.covers || []) {
+      if (cover.id && cover.url) {
+        state.covers[cover.id] = cover.url;
+      } else if (cover.gameId && cover.url) {
+        state.covers[cover.gameId] = cover.url;
+      }
+    }
+  } catch {
+    // Fall back to per-card loading below.
+  }
+  if (preloadingKey === key) {
+    preloadedKey = key;
+    preloadingKey = '';
+  }
+  syncNodes();
+}
+
+export function loadCovers() {
+  if (state.settings?.showCovers === false) return;
+  const ids = state.games.map((game) => game.id);
+  const key = ids.join('|');
+  if (key && key !== preloadedKey) {
+    if (key !== preloadingKey) {
+      preloadingKey = key;
+      preloadCovers(ids, key);
+    }
+    return;
+  }
+  syncNodes();
 }

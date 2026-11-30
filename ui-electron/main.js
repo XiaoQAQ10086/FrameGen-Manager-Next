@@ -305,6 +305,11 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
     if (name === 'cover' && data.path) {
       data.url = pathToFileURL(data.path).href;
     }
+    if (name === 'covers' && Array.isArray(data.covers)) {
+      for (const cover of data.covers) {
+        if (cover.path) cover.url = pathToFileURL(cover.path).href;
+      }
+    }
     return { ok: true, data };
   } catch (error) {
     callOk = false;

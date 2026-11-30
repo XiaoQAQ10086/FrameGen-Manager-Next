@@ -139,6 +139,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "library.forget" => request(fgm_library_forget_json, payload(body)),
         "pickExecutable" => request(fgm_pick_executable_request_json, payload(body)),
         "cover" => request(crate::fgm_cover_json, payload(body)),
+        "covers" => request(crate::fgm_covers_json, payload(body)),
         "gameModes" => request(crate::fgm_game_modes_json, payload(body)),
         "launch" => request(crate::fgm_launch_game_json, payload(body)),
         "proxyStatus" => request(fgm_proxy_status_json, payload(body)),

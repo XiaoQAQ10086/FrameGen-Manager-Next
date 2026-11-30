@@ -150,6 +150,41 @@ pub(crate) fn cover(request: &str) -> Result<Value, AppError> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct CoversRequest {
+    #[serde(default)]
+    game_ids: Option<Vec<String>>,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+/// Local-only cover preload. One library/settings read and one pass over every
+/// game gives the renderer all cached Steam art and EXE icons before first paint.
+pub(crate) fn covers(request: &str) -> Result<Value, AppError> {
+    let request: CoversRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let wanted: Option<std::collections::HashSet<String>> =
+        request.game_ids.map(|ids| ids.into_iter().collect());
+    let mut games = LibraryService::list(&paths);
+    games.extend(LibraryService::removed(&paths));
+    let mut covers = Vec::new();
+    for game in games {
+        if let Some(wanted) = &wanted
+            && !wanted.contains(&game.id)
+        {
+            continue;
+        }
+        if let Ok(Some(path)) = CoverService::cover(&paths, &game, false) {
+            covers.push(json!({
+                "gameId": game.id,
+                "path": path.to_string_lossy(),
+            }));
+        }
+    }
+    Ok(json!({ "ok": true, "covers": covers }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ModesRequest {
     #[serde(default)]
     data_dir: Option<String>,

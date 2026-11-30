@@ -142,6 +142,9 @@ let modesCache = { at: 0, data: null };
 export function invalidateModes() {
   modesCache = { at: 0, data: null };
   state.modesDirty = true;
+  try {
+    localStorage.removeItem('fgm-modes-cache');
+  } catch {}
 }
 
 export async function syncRemovedCount(root) {

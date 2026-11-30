@@ -102,6 +102,12 @@ pub extern "C" fn fgm_cover_json(request: *const u8, length: usize) -> *mut c_ch
     execute_request(request, length, commands_library::cover)
 }
 
+/// Preloads cached/local covers for the whole library in one call.
+#[unsafe(no_mangle)]
+pub extern "C" fn fgm_covers_json(request: *const u8, length: usize) -> *mut c_char {
+    execute_request(request, length, commands_library::covers)
+}
+
 /// Returns GPU name, driver version and route.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_gpu_json() -> *mut c_char {

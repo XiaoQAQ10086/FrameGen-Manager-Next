@@ -170,13 +170,30 @@ function renderBootShell() {
   perfMark('shell-rendered');
 }
 
+const MODES_CACHE = 'fgm-modes-cache';
+const modesKey = () =>
+  state.games.map((game) => `${game.id}:${game.targetDirectory}`).join('|');
+
 async function boot() {
   renderBootShell();
   const modesPromise = call('gameModes', {})
     .then((modes) => {
-      state.modes = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
+      const next = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
+      const key = modesKey();
+      const same = JSON.stringify(next) === JSON.stringify(state.modes);
+      state.modes = next;
       state.modesReady = true;
+      if (key) {
+        try {
+          localStorage.setItem(MODES_CACHE, JSON.stringify({ key, modes: next }));
+        } catch {}
+      }
       perfMark('modes-ready', { games: Object.keys(state.modes).length });
+      if (!state.games.length) return;
+      if (same && state.section === 'framegen') {
+        loadCovers();
+        return;
+      }
       if (state.section === 'framegen') {
         renderFramegen({ preserveScroll: true, root: hostFor('framegen') });
       } else {
@@ -205,6 +222,13 @@ async function boot() {
     setLanguage(language);
     state.paths = paths;
     state.games = games.games || [];
+    try {
+      const cached = JSON.parse(localStorage.getItem(MODES_CACHE) || 'null');
+      if (cached && cached.key === modesKey()) {
+        state.modes = cached.modes || {};
+        state.modesReady = true;
+      }
+    } catch {}
     perfMark('data-ready', { games: state.games.length });
     call('gpu')
       .then((gpu) => {
