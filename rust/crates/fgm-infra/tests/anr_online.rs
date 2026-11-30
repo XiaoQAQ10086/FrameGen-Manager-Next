@@ -12,6 +12,7 @@ use flate2::Compression;
 use flate2::write::DeflateEncoder;
 
 #[test]
+#[ignore = "requires GitHub API access and downloads the upstream ANR package"]
 fn downloads_and_imports_the_latest_full_package() {
     let dir = TestDir::new("anr-online");
     let zip = dir.path().join("anr.zip");
