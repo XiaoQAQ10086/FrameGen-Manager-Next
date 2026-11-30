@@ -18,6 +18,13 @@ impl FilePicker {
             .pick_file()
     }
 
+    pub fn pick_dll(title: Option<&str>) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title.unwrap_or("Select a render model DLL"))
+            .add_filter("DLL", &["dll"])
+            .pick_file()
+    }
+
     pub fn save_zip(default_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new()
             .set_title("Save diagnostics bundle")

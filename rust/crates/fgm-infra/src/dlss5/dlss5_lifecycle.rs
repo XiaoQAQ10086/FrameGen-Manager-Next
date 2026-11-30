@@ -14,7 +14,7 @@ use crate::reframework::ReframeworkService;
 
 use super::dlss5_config::Dlss5Config;
 use super::dlss5_hotkey_queue::HotkeyQueue;
-use super::dlss5_legacy_cleanup::cleanup_csharp_reshade;
+use super::dlss5_legacy_cleanup::{cleanup_csharp_reshade, is_csharp_manifest};
 use super::dlss5_service::Dlss5Service;
 
 impl Dlss5Service {
@@ -75,6 +75,14 @@ impl Dlss5Service {
             &paths.backups(),
             &paths.state().join("locks"),
         )?;
+        // C# 2.x manifests only track pack files. Its ReShade proxy and INI are
+        // untracked, so a plain manifest restore leaves them behind; verify by
+        // hash and remove them like the asset-update path does.
+        if previous.as_ref().is_some_and(is_csharp_manifest)
+            && let Some(manifest) = previous.as_ref()
+        {
+            cleanup_csharp_reshade(target_directory, manifest, paths, &mut report);
+        }
         let owned_ini = previous.as_ref().is_some_and(|manifest| {
             manifest.files.iter().any(|file| {
                 file.relative_path.eq_ignore_ascii_case("ReShade.ini") && !file.existed_before
@@ -143,6 +151,28 @@ impl Dlss5Service {
                 }
             } else {
                 report.conflicts.push(file.target.clone());
+            }
+        }
+        // A no-manifest deployment may contain a user-supplied model that no
+        // longer matches the bundled pack hash. It lives at the fixed DLSS5
+        // path, so an explicit uninstall must remove it too.
+        let model = target_directory
+            .join("GITC-Uplift")
+            .join("nvngx_dlssnr.dll");
+        if model.is_file() {
+            report
+                .conflicts
+                .retain(|path| path != "GITC-Uplift/nvngx_dlssnr.dll");
+            match std::fs::remove_file(&model) {
+                Ok(()) => {
+                    report.removed_files += 1;
+                    if let Some(parent) = model.parent() {
+                        touched_directories.insert(parent.to_path_buf());
+                    }
+                }
+                Err(_) => report
+                    .conflicts
+                    .push("GITC-Uplift/nvngx_dlssnr.dll".to_string()),
             }
         }
         let mut directories: Vec<PathBuf> = touched_directories.into_iter().collect();

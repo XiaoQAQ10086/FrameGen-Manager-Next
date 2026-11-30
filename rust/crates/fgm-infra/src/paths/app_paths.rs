@@ -125,6 +125,11 @@ impl AppPaths {
         self.root.join("backups")
     }
 
+    /// User-imported render models (DLSS5 etc.), kept outside game folders.
+    pub fn models(&self) -> PathBuf {
+        self.root.join("models")
+    }
+
     pub fn cache(&self) -> PathBuf {
         self.root.join("cache")
     }

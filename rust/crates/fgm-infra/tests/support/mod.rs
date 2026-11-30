@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use fgm_domain::library::GraphicsApi;
 use fgm_infra::deployment::RestoreReport;
-use fgm_infra::dlss5::Dlss5Service;
+use fgm_infra::dlss5::{Dlss5ModelStore, Dlss5Service};
 use fgm_infra::hashing::FileHasher;
 use fgm_infra::paths::AppPaths;
 
@@ -52,13 +52,19 @@ impl Fixture {
     }
 
     pub fn install(&self) -> Result<fgm_infra::dlss5::Dlss5Report, fgm_domain::error::AppError> {
+        let paths = self.paths();
+        let model = self.root.join("model.dll");
+        if !model.is_file() {
+            fs::write(&model, vec![3_u8; 4096]).unwrap();
+        }
+        Dlss5ModelStore::import(&paths, &model).unwrap();
         Dlss5Service::install(
             &self.pack,
             &self.target.join("game.exe"),
             &self.target,
             GraphicsApi::Dx12,
             "2.3.4",
-            &self.paths(),
+            &paths,
             &std::sync::atomic::AtomicBool::new(false),
             None,
             None,

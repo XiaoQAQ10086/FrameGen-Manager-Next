@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::library::GraphicsApi;
 use fgm_domain::version::VERSION;
-use fgm_infra::dlss5::Dlss5Service;
+use fgm_infra::dlss5::{Dlss5ModelStore, Dlss5Service};
 use fgm_infra::pack_json::PackJson;
 use fgm_infra::packs::PackLocator;
 use serde::Deserialize;
@@ -111,6 +111,8 @@ pub(crate) fn dlss5_inspect(request: &str) -> Result<Value, AppError> {
         "packVersion": inspection.pack_version,
         "proxyModule": inspection.proxy_module,
         "reShadePresent": inspection.re_shade_present,
+        "modelPresent": inspection.model_present,
+        "modelName": inspection.model_name,
         "hotkeyVk": inspection.hotkey_vk,
         "legacyFiles": inspection.legacy_files,
         "details": inspection.details,
@@ -251,4 +253,66 @@ pub extern "C" fn fgm_dlss5_process_hotkey_queue_json() -> *mut c_char {
             Err(error) => error_json(&error),
         }
     })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dlss5ImportModelRequest {
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dlss5ModelRequest {
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn dlss5_model_status(request: &str) -> Result<Value, AppError> {
+    let request: Dlss5ModelRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let directory = Dlss5ModelStore::directory(&paths);
+    let _ = std::fs::create_dir_all(&directory);
+    // Preserve models embedded by 2.4.14 and earlier on first use.
+    let _ = Dlss5ModelStore::ensure_legacy(&paths);
+    let model = Dlss5ModelStore::status(&paths);
+    Ok(json!({
+        "ok": true,
+        "present": model.is_some(),
+        "name": model.as_ref().map(|model| model.name.clone()),
+        "size": model.as_ref().map(|model| model.size),
+        "sha256": model.as_ref().map(|model| model.sha256.clone()),
+        "path": model.as_ref().map(|model| model.path.display().to_string()),
+        "directory": directory.display().to_string(),
+    }))
+}
+
+pub(crate) fn dlss5_import_model(request: &str) -> Result<Value, AppError> {
+    let request: Dlss5ImportModelRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let source = match request.path {
+        Some(path) if !path.trim().is_empty() => absolute(Path::new(&path))?,
+        _ => match fgm_infra::platform::FilePicker::pick_dll(None) {
+            Some(path) => path,
+            None => return Ok(json!({ "ok": true, "cancelled": true })),
+        },
+    };
+    let model = Dlss5ModelStore::import(&paths, &source)?;
+    Ok(json!({
+        "ok": true,
+        "name": model.name,
+        "size": model.size,
+        "sha256": model.sha256,
+        "path": model.path.display().to_string(),
+    }))
+}
+
+pub(crate) fn dlss5_delete_model(request: &str) -> Result<Value, AppError> {
+    let request: Dlss5ModelRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    Ok(json!({ "ok": true, "deleted": Dlss5ModelStore::delete(&paths) }))
 }

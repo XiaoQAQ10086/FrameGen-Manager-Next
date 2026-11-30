@@ -4,6 +4,7 @@ import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
 
 let inspections = {};
+let modelStatus = null;
 let selected = null;
 let detail = null;
 let detailApi = 'auto';
@@ -15,8 +16,31 @@ let cachedAt = 0;
 const CACHE_MS = 60000;
 const INSPECT_WORKERS = 4;
 
+function modelPanelMarkup() {
+  const present = Boolean(modelStatus?.present);
+  const bytes = modelStatus?.size || 0;
+  const size = present
+    ? (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${Math.round(bytes / 1024 / 1024)} MB`)
+    : '';
+  return `
+    <section class="panel model-panel">
+      <div class="ctitle">${t('dlss5ModelTitle')}</div>
+      ${present
+        ? `<div class="model-file" title="${esc(modelStatus.name)}"><b class="badge ok">${esc(modelStatus.name)}</b><span class="muted small">${esc(size)}</span></div>`
+        : `<p class="model-warning">${t('dlss5ModelWarning')}</p>
+           <button class="btn small" data-action="download-model" type="button">${t('dlss5ModelDownload')}</button>`}
+      <div class="model-actions">
+        <button class="btn small" data-action="import-model" type="button">${present ? t('dlss5ModelReplace') : t('dlss5ModelImport')}</button>
+        <button class="btn small" data-action="open-model" type="button">${t('openFolder')}</button>
+        ${present ? `<button class="btn small danger" data-action="delete-model" type="button">${t('dlss5ModelDelete')}</button>` : ''}
+      </div>
+      <p class="hint">${t('dlss5ModelHint')}</p>
+    </section>`;
+}
+
 export async function renderDlss5(root) {
   const current = ++serial;
+  modelStatus = await call('dlss5.modelStatus').catch(() => null);
   root.innerHTML = `
     <section class="page">
       <header class="listhead">
@@ -37,6 +61,7 @@ export async function renderDlss5(root) {
             <div class="chips"><span class="chip gpu-chip">${t('modeGpusSmDlss5')}</span></div>
             <a class="source-link" data-action="github" href="#">${githubIcon}<span>${t('modeSourceLink')}</span></a>
           </section>
+          ${modelPanelMarkup()}
         </aside>
         <section class="content">
           <div class="wall" data-role="games">
@@ -155,6 +180,30 @@ function bind(root) {
       } else if (action === 'github') {
         event.preventDefault();
         window.fgm.openUrl('https://github.com/ghostinthecamera/GITC-Uplift');
+      } else if (action === 'import-model') {
+        const reply = await call('dlss5.importModel');
+        if (!reply?.cancelled) {
+          toast(t('dlss5ModelImported'));
+          cachedAt = 0;
+          await renderDlss5(root);
+        }
+      } else if (action === 'delete-model') {
+        const ok = await confirmAction({
+          title: t('dlss5ModelDelete'),
+          body: t('dlss5ModelDeleteConfirm'),
+          confirmLabel: t('dlss5ModelDelete'),
+          cancelLabel: t('cancel'),
+          danger: true,
+        });
+        if (!ok) return;
+        await call('dlss5.deleteModel');
+        toast(t('dlss5ModelDeleted'));
+        cachedAt = 0;
+        await renderDlss5(root);
+      } else if (action === 'open-model') {
+        await call('openPath', { path: modelStatus?.directory || '' });
+      } else if (action === 'download-model') {
+        window.fgm.openUrl('https://pan.quark.cn/s/adea7ed4f2b2');
       } else if (action === 'scan') {
         await call('library.scan');
         state.games = (await call('library.list')).games || [];
@@ -224,13 +273,14 @@ function openDetail(root, game) {
           </div>
         </div>
         <p class="hint">${t('dlss5DetailSubtitle')}</p>
+        ${reply.modelPresent === false ? `<p class="model-warning">${t('dlss5ModelWarning')}</p>` : ''}
       </div>
       <footer class="modal-foot">
         <span class="muted small">${t('deployCloseGameHint')}</span>
         <div class="foot-actions">
           <button class="btn" data-action="open-folder" type="button">${t('openFolder')}</button>
           <button class="btn danger" data-action="uninstall" type="button" ${deployed(reply) ? '' : 'disabled'}>${t('dlss5Uninstall')}</button>
-          <button class="btn success" data-action="install" type="button" ${locked ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : ''}>${update ? t('dlss5Update') : t('dlss5Install')}</button>
+          <button class="btn success" data-action="install" type="button" ${locked || reply.modelPresent === false ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : (reply.modelPresent === false ? `title="${esc(t('dlss5ModelWarning'))}"` : '')}>${update ? t('dlss5Update') : t('dlss5Install')}</button>
         </div>
       </footer>
     </section>`;

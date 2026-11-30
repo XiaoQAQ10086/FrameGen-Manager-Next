@@ -41,13 +41,23 @@
 - 2.0.7 之前自动模式会误写 `d3d12.dll`。升级后旧部署需要先“卸载”再重新部署，才能切到 `dxgi.dll`；只重新部署不会自动删除旧代理。
 - Unity 游戏按 Unity 的 Windows 默认值判定为 D3D11；只有目录里带 `D3D12Core.dll`（D3D12 构建）或 `vulkan-1.dll`（Vulkan 构建）时才判为对应 API。ReShade 自己的代理 DLL（版本信息 ProductName=ReShade）不参与判定，否则装过 ReShade 后重新扫描会把 API 判错。
 
+## 渲染模型（导入）
+
+- 从 2.5 开始安装包不再内置 534 MB 的 `nvngx_dlssnr.dll`，改为用户导入单个 DLL；不限制具体模型来源/版本。
+- 模型保存在 `%LOCALAPPDATA%\FrameGen-Manager-Next\models\dlss5\nvngx_dlssnr.dll`（便携版 `<app>\userdata\models\dlss5\`），`model.json` 记录原文件名、大小和 SHA-256。
+- DLSS5 页左侧“渲染模型”卡片显示当前模型名称/大小，支持导入/更换、删除和打开模型目录；缺少模型时用红色文案提示并从网盘下载后导入。
+- 部署时把导入的 DLL 作为 `role=model` 写入 `GITC-Uplift/nvngx_dlssnr.dll`，进入 manifest 与备份流程；还原/卸载按哈希删除或恢复，不会留下模型文件。
+- 缺少模型时安装返回 `FileNotFound`，界面禁用安装按钮并显示红色提示；删除模型不影响已经部署到游戏里的副本。
+- 旧版用户升级时，在资产更新清除旧部署前自动从游戏目录（或旧内置 pack）把已有的 `nvngx_dlssnr.dll` 迁移到模型库，因此 2.4.14 及更早的已部署用户不会丢失模型。
+- C# 2.x 的 DLSS5 manifest 不记录 ReShade 代理/INI；卸载时额外按 bundled ReShade 哈希校验并清理代理、`ReShade.ini`、日志和 Preset，修复“还原后仍有 ReShade 残留”。
+
 1. 校验目标目录、pack schema、安装器 SHA-256。
-2. 通过统一部署引擎部署 pack 中的 114 个文件（当前 pack `6.9.0`，GITC Uplift `2.1.0`）：
-   - `gitc-uplift.addon64`、`gitc-uplift.addon32`、`gitc-uplift-helper64.exe`（2.1.0 更新）
-   - `GITC-Uplift/nvngx_dlssnr.dll`（534 MB 模型，2.1.0 未更换，仍由用户自备/沿用）
-   - `reshade-shaders/Shaders/...`、`reshade-shaders/Textures/...`（2.1.0 未更换）
-   - `Uplift.fx`、`UpliftMask.fx`（2.1.0 未更换）
-   - GITC 2.0.0 起 NR 每次启动默认关闭，需在 ReShade 面板或热键开启；要恢复旧行为，在 `ReShade.ini` 的 `[Uplift]` 写 `StartEnabled=1`。pack 版本升到 6.9.0，已部署用户会检测到资产更新并收到清除/重新部署提示。
+2. 通过统一部署引擎部署 pack 中的文件（当前 pack `7.0.0`，GITC Uplift `2.1.0`）：
+   - `gitc-uplift.addon64`、`gitc-uplift.addon32`、`gitc-uplift-helper64.exe`（2.1.0）
+   - `GITC-Uplift/nvngx_dlssnr.dll`（用户导入的渲染模型，不再内置）
+   - `reshade-shaders/Shaders/...`、`reshade-shaders/Textures/...`
+   - `Uplift.fx`、`UpliftMask.fx`
+   - GITC 2.0.0 起 NR 每次启动默认关闭，需在 ReShade 面板或热键开启；要恢复旧行为，在 `ReShade.ini` 的 `[Uplift]` 写 `StartEnabled=1`。pack 版本升到 7.0.0，已部署用户会检测到资产更新并收到清除/重新部署提示。
 3. 非 Vulkan 优先离线安装 ReShade（不联网、不运行 setup）：
    - 从 `ReShade_Setup_6.8.0_Addon.exe` 的 512 字节步进内嵌 ZIP 取出 `ReShade64.dll`（32 位游戏取 `ReShade32.dll`）。该 DLL 与官方 setup 写出的文件哈希一致。
    - 按最终代理写成代理文件名：自动模式下 DX10/11/12 使用 `dxgi.dll`，DX9 使用 `d3d9.dll`，OpenGL 使用 `opengl32.dll`；UI 不出现独立“自动”项，默认项后标“（自动）”。用户可以手动覆盖为 `dxgi/d3d9/d3d10/d3d11/d3d12/opengl32.dll`，但必须与游戏 API 兼容，否则返回 `InvalidArgument`。目标位置已有非 ReShade 文件时拒绝覆盖并回滚（`Conflict`）。

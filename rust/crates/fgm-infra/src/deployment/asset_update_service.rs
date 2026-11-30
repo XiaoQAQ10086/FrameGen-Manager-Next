@@ -6,7 +6,7 @@ use fgm_domain::deployment::{DeploymentManifest, DeploymentManifestState};
 use fgm_domain::error::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
-use crate::dlss5::Dlss5Service;
+use crate::dlss5::{Dlss5ModelStore, Dlss5Service};
 use crate::fs::AtomicFile;
 use crate::pack_json::PackJson;
 use crate::packs::PackLocator;
@@ -67,6 +67,9 @@ pub struct AssetUpdateService;
 
 impl AssetUpdateService {
     pub fn reconcile(paths: &AppPaths, app_version: &str) -> AssetUpdateReport {
+        // 2.4.14 and older embedded the render model in the pack. Preserve it
+        // before an asset update clears those deployments.
+        let _ = Dlss5ModelStore::ensure_legacy(paths);
         let fingerprint = backup_fingerprint(paths);
         if load_fingerprint(paths).as_ref() == Some(&fingerprint) {
             return AssetUpdateReport::default();

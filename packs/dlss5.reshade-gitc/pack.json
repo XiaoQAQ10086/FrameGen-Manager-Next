@@ -1,7 +1,7 @@
 {
     "schemaVersion":  1,
     "id":  "dlss5.reshade-gitc",
-    "version":  "6.9.0",
+    "version":  "7.0.0",
     "displayName":  "DLSS5 ReShade 6.8.0 + GITC Uplift 2.1.0",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
@@ -54,15 +54,6 @@
                       "proxySlot":  false,
                       "sha256":  "98c3bfb871d67a6d1ec3a492305b21b45ef46a1667b87060de1823e36bc0c2d2",
                       "size":  1401
-                  },
-                  {
-                      "source":  "nvngx_dlssnr.dll",
-                      "target":  "GITC-Uplift/nvngx_dlssnr.dll",
-                      "role":  "model",
-                      "required":  true,
-                      "proxySlot":  false,
-                      "sha256":  "30b6b599dbc593e5f9a8a0ddb2edac6f2f15ad0eaa967cd6bb0ab6bb224825c3",
-                      "size":  534586880
                   },
                   {
                       "source":  "effects/Shaders/Blending.fxh",

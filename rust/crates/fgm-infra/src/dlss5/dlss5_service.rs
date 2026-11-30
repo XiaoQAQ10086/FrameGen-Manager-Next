@@ -22,6 +22,7 @@ use super::dlss5_hotkey_queue::HotkeyQueue;
 use super::dlss5_hotkey_store::Dlss5HotkeyStore;
 use super::dlss5_inspection::Dlss5Inspection;
 use super::dlss5_legacy_cleanup::{cleanup_csharp_reshade, is_csharp_manifest};
+use super::dlss5_model_store::Dlss5ModelStore;
 use super::dlss5_report::Dlss5Report;
 use super::reshade_installer::ReShadeInstaller;
 
@@ -77,6 +78,7 @@ impl Dlss5Service {
                 .with("reason", "legacy DLSS5/RenoDX files must be cleaned first")
                 .with("files", legacy.join(",")));
         }
+        let model = Dlss5ModelStore::require(paths)?;
         ReframeworkService::install_before_deploy(
             game_exe,
             target_directory,
@@ -123,6 +125,17 @@ impl Dlss5Service {
         )?;
 
         let mut files = plan.files;
+        // The render model is user-imported in 2.5+; drop any legacy pack
+        // entry and place the imported DLL at the fixed GITC location.
+        files.retain(|file| !file.role.eq_ignore_ascii_case("model"));
+        files.push(DeploymentFile {
+            relative_path: "GITC-Uplift/nvngx_dlssnr.dll".to_string(),
+            source: Some(model.path),
+            content: None,
+            sha256: model.sha256,
+            size: model.size as i64,
+            role: "model".to_string(),
+        });
         if let Some(proxy_module) = proxy_module {
             let module = module.as_deref().unwrap_or_default();
             let proxy_path = TargetPath::combine(target_directory, proxy_module)?;
@@ -285,12 +298,15 @@ impl Dlss5Service {
                 && (target_directory.join("ReShade.ini").is_file()
                     || super::dlss5_vulkan::vulkan_layer_present()));
 
+        let model = Dlss5ModelStore::status(paths);
         Ok(Dlss5Inspection {
             state,
             has_manifest: inspection.has_manifest,
             pack_version: inspection.pack_version,
             proxy_module,
             re_shade_present,
+            model_present: model.is_some(),
+            model_name: model.map(|model| model.name),
             hotkey_vk: Dlss5HotkeyStore::pending(target_directory, paths)
                 .or_else(|| HotkeyQueue::pending(paths, target_directory))
                 .or_else(|| read_hotkey(target_directory)),

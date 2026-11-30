@@ -54,6 +54,13 @@ fn refuses_a_foreign_proxy_and_rolls_back_pack_files() {
 fn uninstall_removes_the_pack_the_proxy_and_the_default_ini() {
     let fixture = Fixture::new("dlss5-uninstall");
     fixture.install().unwrap();
+    assert!(
+        fixture
+            .target
+            .join("GITC-Uplift")
+            .join("nvngx_dlssnr.dll")
+            .is_file()
+    );
 
     let report = fixture.uninstall().unwrap();
 
@@ -62,6 +69,27 @@ fn uninstall_removes_the_pack_the_proxy_and_the_default_ini() {
     assert!(!fixture.target.join("nested").exists());
     assert!(!fixture.target.join("dxgi.dll").exists());
     assert!(!fixture.target.join("ReShade.ini").exists());
+    assert!(!fixture.target.join("GITC-Uplift").exists());
+}
+
+#[test]
+fn install_requires_an_imported_model() {
+    let fixture = Fixture::new("dlss5-install-no-model");
+    let paths = fixture.paths();
+    let error = Dlss5Service::install(
+        &fixture.pack,
+        &fixture.target.join("game.exe"),
+        &fixture.target,
+        fgm_domain::library::GraphicsApi::Dx12,
+        "2.4.14",
+        &paths,
+        &std::sync::atomic::AtomicBool::new(false),
+        None,
+        None,
+    )
+    .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::FileNotFound);
 }
 
 #[test]
