@@ -29,7 +29,10 @@ function modelPanelMarkup() {
     <section class="panel model-panel">
       <div class="ctitle">${t('dlss5ModelTitle')}</div>
       ${present ? '' : `<p class="model-warning">${t('dlss5ModelWarning')}</p>`}
-      ${present ? '' : `<button class="btn wide" data-action="download-model" type="button">${t('dlss5ModelDownload')}</button>`}
+      ${present ? '' : `<div class="model-downloads">
+        <button class="btn wide" data-action="download-quark" type="button">${t('dlss5ModelQuark')}</button>
+        <button class="btn wide" data-action="download-baidu" type="button">${t('dlss5ModelBaidu')}</button>
+      </div>`}
       <div class="select-wrap"><select class="model-select" data-role="model-select" aria-label="${esc(t('dlss5ModelTitle'))}" ${models.length ? '' : 'disabled'}>
         ${models.length
           ? models.map((model) => `<option value="${esc(model.id)}" ${model.id === activeId ? 'selected' : ''}>${esc(model.name)}</option>`).join('')
@@ -216,8 +219,10 @@ function bind(root) {
         await renderDlss5(root);
       } else if (action === 'open-model') {
         await call('openPath', { path: modelStatus?.directory || '' });
-      } else if (action === 'download-model') {
-        window.fgm.openUrl('https://pan.quark.cn/s/adea7ed4f2b2');
+      } else if (action === 'download-quark') {
+        window.fgm.openUrl('https://pan.quark.cn/s/996eb5313530');
+      } else if (action === 'download-baidu') {
+        window.fgm.openUrl('https://pan.baidu.com/s/1oruBizj3uVHpq_luF9KJew?pwd=1234');
       } else if (action === 'scan') {
         await call('library.scan');
         state.games = (await call('library.list')).games || [];

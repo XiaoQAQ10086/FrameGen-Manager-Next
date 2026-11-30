@@ -1,6 +1,6 @@
 {
   "name": "framegen-manager-next-ui",
-  "version": "2.4.14",
+  "version": "2.4.15",
   "private": true,
   "description": "FrameGen Manager-Next desktop UI (Electron + Rust napi-rs)",
   "main": "main.js",
@@ -12,10 +12,9 @@
     "test": "node --test",
     "l10n": "node scripts/generate-l10n.js"
   },
-  "dependencies": {},
   "devDependencies": {
-    "@electron/asar": "^4.3.2",
-    "rcedit": "^5.0.2",
-    "electron": "45.4.1"
+    "@electron/asar": "4.3.4",
+    "electron": "45.5.0",
+    "rcedit": "^5.0.2"
   }
 }
