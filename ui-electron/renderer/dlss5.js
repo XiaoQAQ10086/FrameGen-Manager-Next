@@ -65,7 +65,7 @@ export async function renderDlss5(root) {
         <aside class="side">
           <section class="panel">
             <div class="ctitle">${t('modeSourceTitle')}</div>
-            <div class="chips"><span class="chip gpu-chip">${t('modeGpusSmDlss5')}</span></div>
+            <div class="chips"><span class="chip gpu-chip">${t('dlss5Gpus')}</span></div>
             <a class="source-link" data-action="github" href="#">${githubIcon}<span>${t('modeSourceLink')}</span></a>
           </section>
           ${modelPanelMarkup()}

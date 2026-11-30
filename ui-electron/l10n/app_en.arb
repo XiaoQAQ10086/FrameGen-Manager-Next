@@ -250,6 +250,7 @@
   "modeSourceLink": "GitHub asset source",
   "modeGpusFramegen": "NVIDIA RTX 20 / 30 / 40 / 50 series",
   "modeGpusSmDlss5": "NVIDIA RTX 20 / 30 series",
+  "dlss5Gpus": "NVIDIA RTX 20 / 30 / 40 / 50 series",
   "modeGpusAnr": "NVIDIA RTX 20–50 / GTX 16 · AMD RX 5000–9000 / Steam Deck · Intel Arc A/B",
   "modeGpusAmd": "AMD RX 5000–9000 series, Steam Deck",
   "modeGpusIntel": "Intel Arc A / B series",
