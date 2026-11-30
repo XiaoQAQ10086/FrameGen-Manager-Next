@@ -76,6 +76,20 @@ if (elevatedSpoofMode) {
   })();
 }
 
+// One window per user session. A second launch focuses the existing window
+// instead of creating another Chromium profile user and competing for locks.
+const primaryInstance = elevatedSpoofMode ? true : app.requestSingleInstanceLock();
+if (!primaryInstance) {
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+  });
+}
 
 const perfEnabled = process.env.FGM_PERF === '1';
 const perfPath = () => path.join(process.env.FGM_DATA_DIR, 'logs', 'perf.log');
@@ -502,7 +516,7 @@ ipcMain.handle('fgm:feedbackDelete', (_event, id) => {
 
 ipcMain.handle('fgm:openUrl', (_event, url) => shell.openExternal(String(url)));
 
-ipcMain.handle('fgm:quit', () => app.quit());
+ipcMain.handle('fgm:quit', () => app.exit(0));
 
 ipcMain.handle('fgm:window', (event, action) => {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -530,13 +544,13 @@ ipcMain.handle('fgm:window', (event, action) => {
   }
 });
 
-if (!elevatedSpoofMode) app.whenReady().then(() => {
+if (!elevatedSpoofMode && primaryInstance) app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
-if (!elevatedSpoofMode) app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+if (!elevatedSpoofMode && primaryInstance) app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.exit(0);
 });
