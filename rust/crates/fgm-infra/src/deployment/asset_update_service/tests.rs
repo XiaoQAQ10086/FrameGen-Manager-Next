@@ -444,3 +444,96 @@ fn failed_reframework_upgrade_is_reported_and_retried_next_start() {
     );
     let _ = std::fs::remove_dir_all(root);
 }
+
+fn write_library_game(paths: &AppPaths, id: &str, install: &Path, target: &Path) {
+    use crate::library::{LibraryCache, LibraryStore};
+    use fgm_domain::library::{GameEntry, GraphicsApi, LibrarySource};
+    let cache = LibraryCache {
+        games: vec![GameEntry {
+            id: id.to_string(),
+            name: id.to_string(),
+            source: LibrarySource::Manual,
+            install_directory: install.to_path_buf(),
+            render_exe: Some(install.join("game.exe")),
+            target_directory: target.to_path_buf(),
+            graphics_api: GraphicsApi::Unknown,
+            app_id: None,
+            is_manual: true,
+        }],
+        ..LibraryCache::default()
+    };
+    LibraryStore::new(paths.library().join("library.json"))
+        .save(&cache)
+        .unwrap();
+}
+
+#[test]
+fn prunes_manifests_for_games_that_are_no_longer_in_the_library() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let paths = paths();
+    paths.ensure_created().unwrap();
+    let live = paths.root().join("live-game");
+    std::fs::create_dir_all(&live).unwrap();
+    write_library_game(&paths, "live", &live, &live);
+
+    let missing = paths.root().join("uninstalled-game");
+    let manifest_directory = paths
+        .backups()
+        .join("framegen")
+        .join(crate::fs::DeploymentKey::for_path(&missing).unwrap());
+    write_csharp_manifest(
+        &paths,
+        "framegen",
+        &missing,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "familyId": "framegen",
+            "packId": "framegen.sm86",
+            "packVersion": "0.1.0",
+            "targetDirectory": missing.to_string_lossy(),
+            "state": "installed",
+            "files": [],
+            "options": {}
+        }),
+    );
+
+    let report = AssetUpdateService::reconcile(&paths, "2.4.14");
+    assert!(report.failed.is_empty());
+    assert!(!manifest_directory.exists());
+    assert!(load_fingerprint(&paths).is_some());
+    let _ = std::fs::remove_dir_all(paths.root());
+}
+
+#[test]
+fn keeps_backups_for_library_games_whose_directory_is_temporarily_missing() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let paths = paths();
+    paths.ensure_created().unwrap();
+    let missing = paths.root().join("offline-drive-game");
+    write_library_game(&paths, "offline", &missing, &missing);
+    let manifest_directory = paths
+        .backups()
+        .join("framegen")
+        .join(crate::fs::DeploymentKey::for_path(&missing).unwrap());
+    write_csharp_manifest(
+        &paths,
+        "framegen",
+        &missing,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "familyId": "framegen",
+            "packId": "framegen.sm86",
+            "packVersion": "0.1.0",
+            "targetDirectory": missing.to_string_lossy(),
+            "state": "installed",
+            "files": [],
+            "options": {}
+        }),
+    );
+
+    let report = AssetUpdateService::reconcile(&paths, "2.4.14");
+    assert!(report.failed.is_empty());
+    assert!(manifest_directory.exists());
+    assert!(load_fingerprint(&paths).is_none());
+    let _ = std::fs::remove_dir_all(paths.root());
+}

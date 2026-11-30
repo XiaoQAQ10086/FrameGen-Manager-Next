@@ -17,6 +17,8 @@ use crate::updates::update_checker::is_newer;
 
 use super::DeploymentEngine;
 
+mod stale;
+
 #[derive(Clone, Debug)]
 pub struct ClearedAsset {
     pub family: String,
@@ -71,7 +73,22 @@ impl AssetUpdateService {
         }
         let mut report = AssetUpdateReport::default();
         let mut seen = HashSet::new();
-        for (family, target, manifest) in manifests(paths) {
+        let mut deferred = false;
+        for (family, target, manifest_directory, manifest) in manifests(paths) {
+            if !target.is_dir() {
+                // Uninstalled games leave manifests pointing at directories
+                // that no longer exist. Treat them as stale instead of failing
+                // every asset update; keep records for offline drives that are
+                // still present in the library.
+                if stale::target_is_library_game(paths, &target) {
+                    // Do not persist the fingerprint: when the drive comes
+                    // back, the next start must still run reconciliation.
+                    deferred = true;
+                } else {
+                    stale::prune(paths, &family, &target, &manifest_directory);
+                }
+                continue;
+            }
             let effective = effective_family(&family);
             if !matches!(
                 manifest.state,
@@ -132,7 +149,7 @@ impl AssetUpdateService {
                 }),
             }
         }
-        if report.failed.is_empty() {
+        if report.failed.is_empty() && !deferred {
             save_fingerprint(paths, &backup_fingerprint(paths));
         }
         report
@@ -219,7 +236,7 @@ fn bundled_versions() -> String {
         .join(",")
 }
 
-fn manifests(paths: &AppPaths) -> Vec<(String, PathBuf, DeploymentManifest)> {
+fn manifests(paths: &AppPaths) -> Vec<(String, PathBuf, PathBuf, DeploymentManifest)> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(paths.backups()) else {
         return found;
@@ -243,7 +260,7 @@ fn manifests(paths: &AppPaths) -> Vec<(String, PathBuf, DeploymentManifest)> {
             let Ok(target) = std::path::absolute(Path::new(&manifest.target_directory)) else {
                 continue;
             };
-            found.push((family.clone(), target, manifest));
+            found.push((family.clone(), target, key_entry.path(), manifest));
         }
     }
     found

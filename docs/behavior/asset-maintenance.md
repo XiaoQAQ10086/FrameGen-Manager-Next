@@ -43,6 +43,7 @@
 - 成功清除：丢弃该部署的 pack 记录；Rust DLSS5 保留代理/INI 的 `Restored` manifest；C# DLSS5 清理后不保留代理/INI。REFramework 升级成功则保留 manifest 和原始备份。
 - 失败：保留 manifest 和备份，列出错误码和原因；用户关闭游戏/杀毒软件后，REFramework 下次启动自动重试，其他资产按清除流程重试。
 - 用户修改过的文件不会被强删；会作为失败/冲突列出。
+- 目标目录不存在且已不在游戏库中的记录视为失效残留：对账时删除对应 manifest、备份目录、锁文件和 SM profile，不再弹“未能清除”。目录暂时不可用但游戏仍在库中（如外接盘离线）时保留记录并跳过，不误删备份。
 - DLSS5 清除不再调用 REFramework 卸载，避免同一次对账里“先升级 REFramework、又被 DLSS5 清除删掉”的连锁删除。
 
 ## C# 2.x（FrameGen-Manager-Next）部署
