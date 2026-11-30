@@ -1,7 +1,7 @@
 import {
-  $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, folderIcon, githubIcon, hagsClass, hagsLabel,
-  hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state, stateLabel, syncRemovedCount,
-  toast, trashIcon,
+  $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, fitText, folderIcon, githubIcon,
+  hagsClass, hagsLabel, hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state,
+  stateLabel, syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
@@ -49,6 +49,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
   bindFramegenActions(view);
   syncRemovedCount(view);
   view.dataset.ready = '1';
+  requestAnimationFrame(() => fitText(view, '.chip.gpu-chip, .spoof-name .badge'));
   if (!preserveScroll) {
     requestAnimationFrame(() => {
       const side = $('.side');

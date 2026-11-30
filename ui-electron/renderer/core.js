@@ -28,6 +28,18 @@ export const esc = (value) =>
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[ch]));
 
+/** Shrinks text (never wraps) until it fits its pill, down to `min` px. */
+export function fitText(root, selector, min = 9) {
+  for (const element of $$(selector, root)) {
+    element.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(element).fontSize) || 13;
+    while (size > min && element.scrollWidth > element.clientWidth + 0.5) {
+      size -= 0.5;
+      element.style.fontSize = `${size}px`;
+    }
+  }
+}
+
 export const prettyPath = (value) => {
   const text = String(value ?? '');
   return text.length > 1 && text[1] === ':' ? text[0].toUpperCase() + text.slice(1) : text;

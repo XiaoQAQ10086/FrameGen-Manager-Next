@@ -103,7 +103,7 @@ button, select { font: inherit; }
 .side .kv2.spoof-name { align-items: center; }
 .side .kv2.spoof-name > span { flex: 0 0 auto; white-space: nowrap; }
 .side .kv2.spoof-name > b { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 52px); }
-.side .kv2.spoof-name .badge { max-width: 100%; white-space: nowrap; overflow: visible; text-overflow: clip; overflow-wrap: normal; font-size: var(--text-xs); padding: var(--space-1) var(--space-2); line-height: 1.35; text-align: right; }
+.side .kv2.spoof-name .badge { display: inline-block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: clip; overflow-wrap: normal; font-size: var(--text-xs); padding: 3px var(--space-2); line-height: 1.35; text-align: right; }
 .side .badge { max-width: none; white-space: nowrap; overflow: visible; text-overflow: clip; text-align: right; }
 .side .panel { margin-bottom: 0; }
 .content { min-height: 0; display: flex; flex-direction: column; }
