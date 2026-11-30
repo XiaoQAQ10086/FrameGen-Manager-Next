@@ -93,6 +93,7 @@ export function showUpdateDialog(info) {
   const baiduButton = $('[data-update-baidu]', overlay);
 
   let downloading = false;
+  let pendingInstaller = '';
   let closed = false;
   let cancelled = false;
   let timer = null;
@@ -176,8 +177,22 @@ export function showUpdateDialog(info) {
 
   startButton.addEventListener('click', async () => {
     if (downloading) return;
+    if (pendingInstaller) {
+      startButton.disabled = true;
+      startButton.textContent = t('updateInstalling');
+      try {
+        await call('update.install', { path: pendingInstaller });
+        window.fgm.quit();
+      } catch (error) {
+        startButton.disabled = false;
+        startButton.textContent = t('updateRunInstaller');
+        toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+      }
+      return;
+    }
     downloading = true;
     cancelled = false;
+    pendingInstaller = '';
     startButton.disabled = true;
     startButton.textContent = t('updateDownloading');
     cancelButton.textContent = t('updateCancelDownload');
@@ -206,14 +221,22 @@ export function showUpdateDialog(info) {
       speedNode.textContent = '';
       cancelButton.textContent = t('updateClose');
       cancelButton.classList.remove('danger');
+      pendingInstaller = reply.path;
       if (reply.portable) {
-        startButton.textContent = t('updateDone');
+        startButton.textContent = t('updateRunInstaller');
+        startButton.disabled = false;
         startButton.classList.remove('success');
         toast(t('updatePortableHint'));
       } else {
         startButton.textContent = t('updateInstalling');
-        await call('update.install', { path: reply.path });
-        window.fgm.quit();
+        try {
+          await call('update.install', { path: reply.path });
+          window.fgm.quit();
+        } catch (error) {
+          startButton.textContent = t('updateRunInstaller');
+          startButton.disabled = false;
+          toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+        }
       }
     } catch (error) {
       if (closed) return;

@@ -60,6 +60,10 @@ impl Downloader {
         Ok(size)
     }
 
+    pub fn probe(url: &str, max_bytes: u64, cancelled: &AtomicBool) -> Result<u64, AppError> {
+        winhttp::probe(url, max_bytes, cancelled)
+    }
+
     pub fn download_with_progress(
         url: &str,
         destination: &Path,

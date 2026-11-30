@@ -1,5 +1,7 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 use fgm_domain::error::{AppError, ErrorCode};
 
@@ -9,7 +11,10 @@ use crate::net::Downloader;
 use super::update_installer::UpdateInstaller;
 use super::update_source::UpdateSource;
 
-/// Downloads an installer, trying each mirror until size and hash match.
+const PROBE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Downloads an installer, picking the fastest mirror first and falling back
+/// only when the chosen mirror fails or returns the wrong file.
 pub struct UpdateDownloader;
 
 impl UpdateDownloader {
@@ -40,14 +45,19 @@ impl UpdateDownloader {
         let destination = directory.join(&name);
         let part = directory.join(format!("{name}.part"));
         let mut last_error = None;
+        let mut candidates = self::candidates(installer);
+        if candidates.len() > 1
+            && let Some(fastest) = rank(&candidates, cancelled)
+        {
+            candidates.retain(|url| url != &fastest);
+            candidates.insert(0, fastest);
+        }
 
-        for url in installer.urls.iter().flat_map(|url| {
-            let mut candidates = UpdateSource::mirrors(url);
-            if candidates.is_empty() {
-                candidates.push(url.clone());
+        for url in candidates {
+            if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&part);
+                return Err(AppError::new(ErrorCode::OperationCancelled));
             }
-            candidates
-        }) {
             let _ = std::fs::remove_file(&part);
             let downloaded =
                 Downloader::download_with_progress(&url, &part, cancelled, &mut progress);
@@ -90,4 +100,48 @@ impl UpdateDownloader {
             AppError::new(ErrorCode::NetworkError).with("reason", "no installer mirror")
         }))
     }
+}
+
+fn candidates(installer: &UpdateInstaller) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut urls = Vec::new();
+    for url in &installer.urls {
+        let mut expanded = UpdateSource::mirrors(url);
+        if expanded.is_empty() {
+            expanded.push(url.clone());
+        }
+        for candidate in expanded {
+            if seen.insert(candidate.clone()) {
+                urls.push(candidate);
+            }
+        }
+    }
+    urls
+}
+
+/// Probes mirrors in parallel and returns the one with the highest measured
+/// throughput. The caller stays on that mirror; only a failure switches away.
+fn rank(candidates: &[String], cancelled: &AtomicBool) -> Option<String> {
+    let results = std::thread::scope(|scope| {
+        let handles: Vec<_> = candidates
+            .iter()
+            .map(|url| {
+                let url = url.clone();
+                scope.spawn(move || {
+                    let start = Instant::now();
+                    let bytes = Downloader::probe(&url, PROBE_BYTES, cancelled).ok()?;
+                    let seconds = start.elapsed().as_secs_f64().max(0.001);
+                    Some((url, bytes as f64 / seconds))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok().flatten())
+            .collect::<Vec<_>>()
+    });
+    results
+        .into_iter()
+        .max_by(|left, right| left.1.total_cmp(&right.1))
+        .map(|(url, _)| url)
 }
