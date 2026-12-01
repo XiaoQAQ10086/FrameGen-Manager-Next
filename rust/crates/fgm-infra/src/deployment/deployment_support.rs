@@ -116,6 +116,7 @@ pub(super) fn io_error(path: &Path, error: std::io::Error) -> AppError {
 
 /// Removes the Windows read-only attribute so a deployed file can be replaced
 /// or deleted. Read-only files otherwise fail with `AccessDenied` (os error 5).
+#[allow(clippy::permissions_set_readonly_false)]
 pub(super) fn clear_readonly(path: &Path) -> Result<(), AppError> {
     let metadata = std::fs::metadata(path).map_err(|error| io_error(path, error))?;
     if !metadata.permissions().readonly() {
