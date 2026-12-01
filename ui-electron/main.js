@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -44,6 +44,25 @@ process.env.FGM_DATA_DIR ||= packaged
   ? (portable ? path.join(appRoot, 'userdata') : localData)
   : path.join(__dirname, 'data');
 process.env.FGM_PACKS_DIR ||= path.join(appRoot, 'packs');
+
+const LIGHT_WINDOW_BACKGROUND = '#F3F6FB';
+const DARK_WINDOW_BACKGROUND = '#0D141F';
+
+function settingsTheme() {
+  try {
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(process.env.FGM_DATA_DIR, 'config', 'app.json'), 'utf8'),
+    );
+    return settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+function themedWindowBackground(theme = settingsTheme()) {
+  const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
+  return dark ? DARK_WINDOW_BACKGROUND : LIGHT_WINDOW_BACKGROUND;
+}
 
 const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
 
@@ -164,7 +183,7 @@ function createWindow() {
     ...(bounds ? { x: bounds.x, y: bounds.y } : {}),
     minWidth: 1360,
     minHeight: 820,
-    backgroundColor: '#F3F6FB',
+    backgroundColor: themedWindowBackground(),
     frame: false,
     show: false,
     title: 'FrameGen Manager-Next',
@@ -522,6 +541,19 @@ ipcMain.handle('fgm:feedbackDelete', (_event, id) => {
 ipcMain.handle('fgm:openUrl', (_event, url) => shell.openExternal(String(url)));
 
 ipcMain.handle('fgm:quit', () => app.exit(0));
+
+ipcMain.handle('fgm:theme', (event, theme) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) return false;
+  window.setBackgroundColor(themedWindowBackground(theme === 'dark' ? 'dark' : 'light'));
+  if (process.platform === 'win32') {
+    // Re-apply the Win10 rounded region and repaint the edge pixels that the
+    // page's dark background does not cover.
+    applyWindowCorners(window);
+    if (typeof window.webContents.invalidate === 'function') window.webContents.invalidate();
+  }
+  return true;
+});
 
 ipcMain.handle('fgm:window', (event, action) => {
   const window = BrowserWindow.fromWebContents(event.sender);

@@ -19,6 +19,9 @@ export function applyTheme(value, { persist = true } = {}) {
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themePreference = preference;
   document.documentElement.style.colorScheme = resolved;
+  try {
+    window.fgm?.setWindowTheme?.(resolved);
+  } catch {}
   if (persist) {
     try {
       localStorage.setItem(KEY, preference);

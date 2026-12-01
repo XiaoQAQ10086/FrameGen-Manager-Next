@@ -24,6 +24,7 @@
 - 打包版关闭 DevTools；只加载本地 `renderer/index.html`，CSP 不允许远程脚本。
 - 用户数据目录：便携版 `<程序目录>\userdata`；安装版 `%LOCALAPPDATA%\FrameGen-Manager-Next`；可用 `FGM_DATA_DIR` 覆盖。
 - 原生插件 `native/fgm_node.node` 由 Electron 主进程加载，不启动独立核心进程。
+- 窗口 `backgroundColor` 跟随设置/系统主题（浅色 `#F3F6FB`、深色 `#0D141F`）；主题切换时更新背景、重新应用 Win10 圆角 region 并触发整窗重绘，避免深色主题边缘露出浅色底。
 
 ## 日志清理
 

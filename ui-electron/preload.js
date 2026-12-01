@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('fgm', {
   openUrl: (url) => ipcRenderer.invoke('fgm:openUrl', url),
   quit: () => ipcRenderer.invoke('fgm:quit'),
   windowControl: (action) => ipcRenderer.invoke('fgm:window', action),
+  setWindowTheme: (theme) => ipcRenderer.invoke('fgm:theme', theme),
   perf: (entry) => ipcRenderer.send('fgm:perf', entry),
   feedbackSubmit: (payload) => ipcRenderer.invoke('fgm:feedbackSubmit', payload),
   feedbackHistory: () => ipcRenderer.invoke('fgm:feedbackHistory'),
