@@ -90,7 +90,9 @@ function renderSpoofPanel() {
   const adapter = (spoof.adapters || [])[0] || {};
   const applied = spoof.applied || null;
   const current = applied?.appliedName || spoof.liveName || adapter.displayName || '—';
-  const driver = adapter.driverName || '—';
+  // Applying a spoof rewrites the display-class DriverDesc. The manifest keeps
+  // the real driver record, so show that instead of the spoofed registry value.
+  const driver = applied?.driverName || applied?.originalDeviceDesc || adapter.driverName || '—';
   const presets = spoof.presets || [];
   panel.innerHTML = `
     <div class="ctitle">${t('gpuSpoofTitle')}</div>

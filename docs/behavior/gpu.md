@@ -73,7 +73,7 @@ HAGS: unknown
 - 结果有 60 秒内存缓存和 24 小时磁盘缓存（`cache/gpu.json`），磁盘缓存与注册表驱动版本绑定；GPU 伪装后会主动失效。`gpu` IPC 同时返回 `rtss` 进程检测结果，供 UI 显示代理冲突警告。
 - `GpuDetector::classify` 纯函数按名称映射 `GpuRoute`，覆盖 RTX 50/40、AMD/Intel、Quadro RTX、RTX A、RTX 30、GTX 16、RTX 2050、RTX 20、Titan RTX、Pascal 级别；驱动 `major.minor >= 616.64` 才算支持。
 - `fgm-infra/src/gpu/hags.rs`：`HagsProbe::read` 走 D3DKMT 实时 caps，失败时用 `HwSchMode` 注册表分类；`GpuDetector` 把结果并入 `GpuInfo.hags`。
-- 伪装检查（`fgm_gpu_spoof_inspect_json`）额外返回 `liveName`（nvidia-smi 读到的运行时名称）；注册表枚举跳过 `CSConfigFlags=1` 的幻影适配器，避免旧驱动残留的显卡型号出现在“当前”一栏。“驱动记录”仍展示 `DriverDesc`，用于还原。
+- 伪装检查（`fgm_gpu_spoof_inspect_json`）额外返回 `liveName`（nvidia-smi 读到的运行时名称）；注册表枚举跳过 `CSConfigFlags=1` 的幻影适配器，避免旧驱动残留的显卡型号出现在“当前”一栏。应用伪装后 display-class `DriverDesc` 会被写成伪装名称，因此“驱动记录”优先使用 manifest 里保存的原始 `driverName`，没有伪装记录时才读当前 `DriverDesc`，避免把 50 系伪装名误显示成驱动记录。
 - FFI：`fgm_gpu_json` 返回 `hags`（`enabled`/`disabled`/`pendingReboot`/`unknown`）、`hagsDetail`、`driverName`；`fgm_open_hags_json` 打开 `ms-settings:display-advancedgraphics`。
 - Electron：帧生成页左侧显卡面板显示驱动、路由与 HAGS 状态，右侧提供“打开显卡设置”；状态为 `pendingReboot` 时提示重启。
 - 该机器 2026-10-29 记录中的 `HAGS: unknown` 已由实时探针补齐（实测“已开启”）。
