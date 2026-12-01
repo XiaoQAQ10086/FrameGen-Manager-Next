@@ -454,3 +454,24 @@ fn unique_dir(name: &str) -> PathBuf {
     fs::create_dir_all(&path).unwrap();
     path
 }
+
+#[test]
+fn restore_clears_read_only_deployed_files() {
+    let fixture = Fixture::new("engine-restore-readonly");
+    fixture.apply(&fixture.files()).unwrap();
+    for name in ["version.dll", "runtime.dll"] {
+        let path = fixture.target.join(name);
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).unwrap();
+    }
+
+    let report = fixture.restore().unwrap();
+
+    assert!(report.conflicts.is_empty());
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
+        "original"
+    );
+    assert!(!fixture.target.join("runtime.dll").exists());
+}

@@ -6,7 +6,8 @@ use fgm_domain::error::{AppError, ErrorCode};
 
 use super::backup_store::BackupStore;
 use super::deployment_support::{
-    acquire_target_lock, hash_file, io_error, prune_empty_directories, validate_target_directory,
+    acquire_target_lock, clear_readonly, clear_readonly_tree, hash_file, io_error,
+    prune_empty_directories, validate_target_directory,
 };
 use super::restore_report::RestoreReport;
 
@@ -88,6 +89,10 @@ impl super::deployment_engine::DeploymentEngine {
                     continue;
                 }
 
+                // Deployed files can inherit the read-only attribute from
+                // pack payloads or be marked read-only by the user. Clear it
+                // before replace/delete, otherwise Windows returns error 5.
+                clear_readonly(&target)?;
                 if let Some(relative) = backup {
                     store.restore_file(&backup_directory, relative, &target)?;
                     report.restored_files += 1;
@@ -124,6 +129,7 @@ impl super::deployment_engine::DeploymentEngine {
             for relative in &manifest.owned_directories {
                 match crate::paths::TargetPath::combine(target_directory, relative) {
                     Ok(path) if path.is_dir() => {
+                        let _ = clear_readonly_tree(&path);
                         if let Err(error) = std::fs::remove_dir_all(&path) {
                             report.warnings.push(format!(
                                 "{relative}: could not remove owned directory ({error})"

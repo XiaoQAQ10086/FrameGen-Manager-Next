@@ -12,8 +12,8 @@ use super::deployment_file::DeploymentFile;
 use super::deployment_progress::DeploymentProgress;
 use super::deployment_report::DeploymentReport;
 use super::deployment_support::{
-    acquire_target_lock, backup_relative_path, ensure_sources_match, hash_file, io_error,
-    now_unix_ms, transient_backup_relative, validate_target_directory,
+    acquire_target_lock, backup_relative_path, clear_readonly, ensure_sources_match, hash_file,
+    io_error, now_unix_ms, transient_backup_relative, validate_target_directory,
 };
 
 /// Copies planned files into a target directory with backups, manifest state
@@ -362,6 +362,9 @@ fn write_files(
             continue;
         }
 
+        if target.is_file() {
+            clear_readonly(target)?;
+        }
         if let Some(source) = &file.source {
             AtomicFile::copy(source, target)?;
         } else if let Some(content) = &file.content {
@@ -422,10 +425,12 @@ fn remove_stale(
         {
             return Ok(StaleOutcome::Conflict);
         }
+        clear_readonly(&target)?;
         store.restore_file(backup_directory, relative, &target)?;
         return Ok(StaleOutcome::Restored);
     }
 
+    clear_readonly(&target)?;
     std::fs::remove_file(&target).map_err(|error| io_error(&target, error))?;
     Ok(StaleOutcome::Removed)
 }

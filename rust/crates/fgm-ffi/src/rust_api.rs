@@ -67,20 +67,20 @@ pub fn invoke(name: &str, body: Option<&str>) -> Result<String, String> {
     let result = dispatch(name, body);
     match &result {
         Ok(text) => log_failed_envelope(name, text),
-        Err(reason) => log_invoke_failure(name, "FfiError", reason),
+        Err(reason) => log_invoke_failure(name, "FfiError", reason, ""),
     }
     result
 }
 
 /// Keeps failures visible in diagnostics without leaking user text to the UI.
 fn log_failed_envelope(name: &str, text: &str) {
-    let Some((code, reason)) = failed_envelope(text) else {
+    let Some((code, reason, path)) = failed_envelope(text) else {
         return;
     };
-    log_invoke_failure(name, &code, &reason);
+    log_invoke_failure(name, &code, &reason, &path);
 }
 
-fn failed_envelope(text: &str) -> Option<(String, String)> {
+fn failed_envelope(text: &str) -> Option<(String, String, String)> {
     if !text.contains("\"ok\":false") {
         return None;
     }
@@ -93,31 +93,39 @@ fn failed_envelope(text: &str) -> Option<(String, String)> {
         .and_then(|value| value.as_str())
         .unwrap_or("Unknown")
         .to_string();
-    let reason = value
-        .get("context")
-        .and_then(|value| value.as_array())
-        .and_then(|entries| {
-            entries.iter().find_map(|entry| {
-                let pair = entry.as_array()?;
-                if pair.first()?.as_str()? != "reason" {
-                    return None;
-                }
-                Some(pair.get(1).and_then(|value| value.as_str()).unwrap_or(""))
+    let context_value = |key: &str| {
+        value
+            .get("context")
+            .and_then(|value| value.as_array())
+            .and_then(|entries| {
+                entries.iter().find_map(|entry| {
+                    let pair = entry.as_array()?;
+                    if pair.first()?.as_str()? != key {
+                        return None;
+                    }
+                    Some(pair.get(1).and_then(|value| value.as_str()).unwrap_or(""))
+                })
             })
-        })
-        .unwrap_or("")
-        .to_string();
-    Some((code, reason))
+            .unwrap_or("")
+            .to_string()
+    };
+    Some((code, context_value("reason"), context_value("path")))
 }
 
-fn log_invoke_failure(name: &str, code: &str, reason: &str) {
+fn log_invoke_failure(name: &str, code: &str, reason: &str, path: &str) {
     let reason: String = reason.chars().take(300).collect();
+    let path: String = path.chars().take(300).collect();
     if let Ok(paths) = fgm_infra::paths::AppPaths::create_default(None) {
         crate::commands::log_event(
             &paths,
             "warn",
             "command failed",
-            &[("command", name), ("code", code), ("reason", &reason)],
+            &[
+                ("command", name),
+                ("code", code),
+                ("reason", &reason),
+                ("path", &path),
+            ],
         );
     }
 }
@@ -203,7 +211,11 @@ mod tests {
         let text = r#"{"ok":false,"code":"AccessDenied","context":[["path","D:\\game"],["reason","the file is locked"]]}"#;
         assert_eq!(
             failed_envelope(text),
-            Some(("AccessDenied".to_string(), "the file is locked".to_string()))
+            Some((
+                "AccessDenied".to_string(),
+                "the file is locked".to_string(),
+                "D:\\game".to_string()
+            ))
         );
     }
 

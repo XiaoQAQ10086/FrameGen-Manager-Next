@@ -114,6 +114,33 @@ pub(super) fn io_error(path: &Path, error: std::io::Error) -> AppError {
         .with("reason", error.to_string())
 }
 
+/// Removes the Windows read-only attribute so a deployed file can be replaced
+/// or deleted. Read-only files otherwise fail with `AccessDenied` (os error 5).
+pub(super) fn clear_readonly(path: &Path) -> Result<(), AppError> {
+    let metadata = std::fs::metadata(path).map_err(|error| io_error(path, error))?;
+    if !metadata.permissions().readonly() {
+        return Ok(());
+    }
+    let mut permissions = metadata.permissions();
+    permissions.set_readonly(false);
+    std::fs::set_permissions(path, permissions).map_err(|error| io_error(path, error))
+}
+
+pub(super) fn clear_readonly_tree(path: &Path) -> Result<(), AppError> {
+    if path.is_dir() {
+        let entries = std::fs::read_dir(path).map_err(|error| io_error(path, error))?;
+        for entry in entries.flatten() {
+            let child = entry.path();
+            if child.is_dir() {
+                clear_readonly_tree(&child)?;
+            } else {
+                clear_readonly(&child)?;
+            }
+        }
+    }
+    clear_readonly(path)
+}
+
 pub(crate) fn prune_empty_directories(target_root: &Path, directories: &BTreeSet<PathBuf>) {
     let mut ordered: Vec<&PathBuf> = directories.iter().collect();
     ordered.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
