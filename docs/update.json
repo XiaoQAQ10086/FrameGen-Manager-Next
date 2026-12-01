@@ -1,16 +1,16 @@
 {
-  "version": "2.4.15",
-  "notes": "【更新】\r\n1.DLSS5部署现已支持RTX 20-50系显卡！从这一版本起不再内置DLSS5的模型渲染文件，因此用户需要手动准备模型渲染文件DLL在软件内导入或在软件提供的网盘中下载对应的模型渲染文件并导入。\r\n\r\n【修复】\r\n1.修复旧版本用户升级上最新版本后可能出现还原失败的问题\r\n2.修复旧版本用户升级后显示资产无法清除的问题\r\n",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.15",
+  "version": "2.4.16",
+  "notes": "【改进与优化】\r\n1.优化软件冷启动速度\r\n2.优化游戏封面图加载速度\r\n3.修复部分情况下启动速度慢的问题",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.16",
   "installer": {
-    "name": "FrameGenManagerNext-2.4.15-win-Setup.exe",
-    "size": 183706984,
-    "sha256": "8BC5AFB4DD7DFA3D52E086D4561B6C82ED344764A9CC38BEEE659F34598A8617",
+    "name": "FrameGenManagerNext-2.4.16-win-Setup.exe",
+    "size": 183662842,
+    "sha256": "E42430164EEE4B81ED1F1F7433BC92F75D7823251C599F4717E6B1F005009C69",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.15/FrameGenManagerNext-2.4.15-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.15/FrameGenManagerNext-2.4.15-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.15/FrameGenManagerNext-2.4.15-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.15/FrameGenManagerNext-2.4.15-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe"
     ]
   }
 }
