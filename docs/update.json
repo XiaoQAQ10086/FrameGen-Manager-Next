@@ -1,16 +1,16 @@
 {
-  "version": "2.4.16",
-  "notes": "【改进与优化】\r\n1.优化软件冷启动速度\r\n2.优化游戏封面图加载速度\r\n3.修复部分情况下启动速度慢的问题",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.16",
+  "version": "2.4.17",
+  "notes": "【修复】\r\n1.Win10系统下窗口白边修复\r\n2.还原时提示AccessDenied/只读修复",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.17",
   "installer": {
-    "name": "FrameGenManagerNext-2.4.16-win-Setup.exe",
-    "size": 183662842,
-    "sha256": "E42430164EEE4B81ED1F1F7433BC92F75D7823251C599F4717E6B1F005009C69",
+    "name": "FrameGenManagerNext-2.4.17-win-Setup.exe",
+    "size": 183655260,
+    "sha256": "34FB8274154651B36CA8E7FE75B4A3C81B63EE34CAFB4E6C78C05B752D49527D",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.16/FrameGenManagerNext-2.4.16-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe"
     ]
   }
 }
