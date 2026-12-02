@@ -1,5 +1,5 @@
 #define AppName "FrameGen Manager-Next"
-#define AppVersion "2.4.17"
+#define AppVersion "2.4.18"
 #define AppPublisher "FrameGen"
 #define AppExeName "FrameGen-Manager-Next.exe"
 

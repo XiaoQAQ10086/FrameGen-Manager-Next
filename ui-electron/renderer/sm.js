@@ -137,7 +137,7 @@ function cardMarkup(game, index) {
   const outdated = component === 'outdated';
   const conflict = framegenOn || anrOn;
   const blocked = !missing && conflict && !enabled;
-  const blockedTitle = framegenOn ? t('smConflict') : t('anrConflict');
+  const blockedTitle = framegenOn ? t('smFrameGenConflict') : t('anrConflict');
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
   return `
@@ -151,7 +151,7 @@ function cardMarkup(game, index) {
           <div class="badges">
             <span class="badge ${component === 'installed' ? 'ok' : (component === 'notDeployed' ? 'dim' : 'warn')}">${esc(componentLabel(component))}</span>
             ${missing ? '' : (enabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`)}
-            ${framegenOn ? `<span class="badge danger">${t('smConflict')}</span>` : ''}
+            ${framegenOn ? `<span class="badge danger">${t('smFrameGenConflict')}</span>` : ''}
             ${anrOn ? `<span class="badge danger">${t('anrConflict')}</span>` : ''}
           </div>
         </div>

@@ -129,6 +129,7 @@ writePerf('main', 'process-start', 0);
 const windowStatePath = () => path.join(process.env.FGM_DATA_DIR, 'config', 'window.json');
 const normalBounds = new WeakMap();
 const windowRounding = new WeakMap();
+const windowRegionCleared = new WeakSet();
 
 function savedBounds() {
   try {
@@ -161,18 +162,34 @@ function saveBounds(window) {
   } catch {}
 }
 
+function windowHandle(window) {
+  return Number(window.getNativeWindowHandle().readBigUInt64LE(0));
+}
+
 function applyWindowCorners(window) {
   if (process.platform !== 'win32' || typeof native.setRoundedCorners !== 'function') return;
-  const handle = window.getNativeWindowHandle();
-  const hwnd = Number(handle.readBigUInt64LE(0));
+  const hwnd = windowHandle(window);
   let mode = windowRounding.get(window);
   if (!mode) {
     mode = native.setRoundedCorners(hwnd) ? 'dwm' : 'region';
     windowRounding.set(window, mode);
   }
   if (mode === 'dwm') return;
-  if (normalBounds.has(window)) native.clearRoundedRegion(hwnd);
-  else native.setRoundedRegion(hwnd, 12);
+  if (normalBounds.has(window)) {
+    if (native.clearRoundedRegion(hwnd)) windowRegionCleared.add(window);
+  } else if (native.setRoundedRegion(hwnd, 12)) {
+    windowRegionCleared.delete(window);
+  }
+}
+
+// Win10 has no DWM rounded corners, so the window is clipped with SetWindowRgn.
+// A window region cannot be composited cleanly while the frame is being dragged
+// and leaves ghost trails, so drop it for the duration of a manual move and put
+// it back once Windows reports the move finished.
+function clearRoundedRegion(window) {
+  if (process.platform !== 'win32' || windowRounding.get(window) !== 'region') return;
+  if (windowRegionCleared.has(window) || typeof native.clearRoundedRegion !== 'function') return;
+  if (native.clearRoundedRegion(windowHandle(window))) windowRegionCleared.add(window);
 }
 
 function createWindow() {
@@ -228,7 +245,12 @@ function createWindow() {
     scheduleSave();
     applyWindowCorners(window);
   });
+  window.on('will-move', () => clearRoundedRegion(window));
   window.on('move', scheduleSave);
+  window.on('moved', () => {
+    scheduleSave();
+    applyWindowCorners(window);
+  });
   window.on('close', () => saveBounds(window));
 }
 

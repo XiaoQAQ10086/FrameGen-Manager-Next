@@ -1,16 +1,16 @@
 {
-  "version": "2.4.17",
-  "notes": "【修复】\r\n1.Win10系统下窗口白边修复\r\n2.还原时提示AccessDenied/只读修复",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.17",
+  "version": "2.4.18",
+  "notes": "【修复】\r\n1.修复检测到帧生成已部署时，Smooth Motion会提示SM已开启的BUG\r\n2.修复Win10系统下拖动软件产生的残影问题",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.18",
   "installer": {
-    "name": "FrameGenManagerNext-2.4.17-win-Setup.exe",
-    "size": 183655260,
-    "sha256": "34FB8274154651B36CA8E7FE75B4A3C81B63EE34CAFB4E6C78C05B752D49527D",
+    "name": "FrameGenManagerNext-2.4.18-win-Setup.exe",
+    "size": 183666513,
+    "sha256": "EA7751507ED7C0E555D028F56F0C6A16B25EF323A12412255C5A69D42B8BA4A0",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.17/FrameGenManagerNext-2.4.17-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.18/FrameGenManagerNext-2.4.18-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.18/FrameGenManagerNext-2.4.18-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.18/FrameGenManagerNext-2.4.18-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.18/FrameGenManagerNext-2.4.18-win-Setup.exe"
     ]
   }
 }
