@@ -10,7 +10,7 @@
 - 下载基于 `fgm-infra/src/net` 的 WinHTTP，支持重定向、取消和进度回调。
 - `fgm-ffi/src/commands_update.rs`：`fgm_update_check_json`、`fgm_update_download_json`（返回路径与 `portable`）、`fgm_update_install_json`、`fgm_update_open_json`。
 - Electron：关于页“更新”卡片手动检查（`force: true`）后打开更新弹窗，显示当前/最新版本、更新说明（超长时在弹窗内滚动，滚动条常显，不截断）、夸克网盘与百度网盘按钮；下载在弹窗内显示进度条、百分比与实时速度（500ms 轮询 `operation.progress`，防重入、窗口隐藏暂停），取消按钮立即请求 `operation.cancel` 并关闭弹窗，下载器随即删除 `.part` 临时文件。安装版下载完成后启动安装包，便携版只提示手动替换。
-- 自动检查结果在 `state/update-check.json` 缓存 24 小时；24 小时内启动不再联网，关于页手动检查始终强制刷新。缓存保存完整 manifest，下载时可直接复用，避免重复检查。
+- 自动检查结果在 `state/update-check.json` 缓存 24 小时；24 小时内启动不再联网，关于页手动检查始终强制刷新。缓存保存完整 manifest，下载时可直接复用，避免重复检查。缓存写入的 `current_version` 与当前运行版本不一致时直接失效：用户升级后不会继续复用旧版本留下的“有更新”结果。
 - 卸载时 Inno `[UninstallDelete]` 清理 `%TEMP%\FrameGen-Manager-Next`；`%LOCALAPPDATA%\FrameGen-Manager-Next` 由卸载结束时的确认框决定是否删除（静默卸载保留）。
 - 启动后延迟静默检查一次；结果按 24 小时缓存。`update.json` 由发布脚本生成。
 - 测试：`rust/crates/fgm-infra/tests/updates.rs`（本地 HTTP 清单 + 安装包下载）、`downloader.rs`、`update_source.rs`。

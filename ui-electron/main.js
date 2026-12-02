@@ -129,7 +129,6 @@ writePerf('main', 'process-start', 0);
 const windowStatePath = () => path.join(process.env.FGM_DATA_DIR, 'config', 'window.json');
 const normalBounds = new WeakMap();
 const windowRounding = new WeakMap();
-const windowRegionCleared = new WeakSet();
 
 function savedBounds() {
   try {
@@ -168,28 +167,11 @@ function windowHandle(window) {
 
 function applyWindowCorners(window) {
   if (process.platform !== 'win32' || typeof native.setRoundedCorners !== 'function') return;
+  if (windowRounding.has(window)) return;
+  // Windows 11 can round the frame through DWM. Windows 10 cannot do this
+  // reliably: SetWindowRgn leaves drag trails, so keep square corners there.
   const hwnd = windowHandle(window);
-  let mode = windowRounding.get(window);
-  if (!mode) {
-    mode = native.setRoundedCorners(hwnd) ? 'dwm' : 'region';
-    windowRounding.set(window, mode);
-  }
-  if (mode === 'dwm') return;
-  if (normalBounds.has(window)) {
-    if (native.clearRoundedRegion(hwnd)) windowRegionCleared.add(window);
-  } else if (native.setRoundedRegion(hwnd, 12)) {
-    windowRegionCleared.delete(window);
-  }
-}
-
-// Win10 has no DWM rounded corners, so the window is clipped with SetWindowRgn.
-// A window region cannot be composited cleanly while the frame is being dragged
-// and leaves ghost trails, so drop it for the duration of a manual move and put
-// it back once Windows reports the move finished.
-function clearRoundedRegion(window) {
-  if (process.platform !== 'win32' || windowRounding.get(window) !== 'region') return;
-  if (windowRegionCleared.has(window) || typeof native.clearRoundedRegion !== 'function') return;
-  if (native.clearRoundedRegion(windowHandle(window))) windowRegionCleared.add(window);
+  windowRounding.set(window, native.setRoundedCorners(hwnd) ? 'dwm' : 'square');
 }
 
 function createWindow() {
@@ -245,12 +227,7 @@ function createWindow() {
     scheduleSave();
     applyWindowCorners(window);
   });
-  window.on('will-move', () => clearRoundedRegion(window));
   window.on('move', scheduleSave);
-  window.on('moved', () => {
-    scheduleSave();
-    applyWindowCorners(window);
-  });
   window.on('close', () => saveBounds(window));
 }
 
@@ -569,8 +546,7 @@ ipcMain.handle('fgm:theme', (event, theme) => {
   if (!window) return false;
   window.setBackgroundColor(themedWindowBackground(theme === 'dark' ? 'dark' : 'light'));
   if (process.platform === 'win32') {
-    // Re-apply the Win10 rounded region and repaint the edge pixels that the
-    // page's dark background does not cover.
+    // Repaint the edge pixels that the page's dark background does not cover.
     applyWindowCorners(window);
     if (typeof window.webContents.invalidate === 'function') window.webContents.invalidate();
   }

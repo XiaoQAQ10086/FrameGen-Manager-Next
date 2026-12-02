@@ -24,8 +24,8 @@
 - 打包版关闭 DevTools；只加载本地 `renderer/index.html`，CSP 不允许远程脚本。
 - 用户数据目录：便携版 `<程序目录>\userdata`；安装版 `%LOCALAPPDATA%\FrameGen-Manager-Next`；可用 `FGM_DATA_DIR` 覆盖。
 - 原生插件 `native/fgm_node.node` 由 Electron 主进程加载，不启动独立核心进程。
-- 窗口 `backgroundColor` 跟随设置/系统主题（浅色 `#F3F6FB`、深色 `#0D141F`）；主题切换时更新背景、重新应用 Win10 圆角 region 并触发整窗重绘，避免深色主题边缘露出浅色底。
-- Win10 没有 DWM 圆角，窗口静止时用 `SetWindowRgn` 圆角裁剪；手动拖动期间临时移除 region（`will-move`），拖动结束（`moved`）后恢复，避免非矩形窗口在 DWM 合成时留下拖动残影。
+- 窗口 `backgroundColor` 跟随设置/系统主题（浅色 `#F3F6FB`、深色 `#0D141F`）；主题切换时更新背景并触发整窗重绘，避免深色主题边缘露出浅色底。
+- 窗口圆角只用 DWM：Win11 通过 `DWMWA_WINDOW_CORNER_PREFERENCE` 四角圆角；Win10 保持方角，不再使用 `SetWindowRgn`（非矩形窗口在 Win10 拖动时会留下残影/拖影）。
 
 ## 日志清理
 

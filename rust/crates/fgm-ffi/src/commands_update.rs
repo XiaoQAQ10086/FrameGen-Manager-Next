@@ -38,12 +38,21 @@ fn cache_path(paths: &AppPaths) -> PathBuf {
     paths.state().join("update-check.json")
 }
 
+fn cache_is_current(cached: &CachedUpdate, current: &str) -> bool {
+    cached.current_version == current
+}
+
 fn load_cached(paths: &AppPaths, force: bool) -> Option<UpdateInfo> {
     if force {
         return None;
     }
     let bytes = std::fs::read(cache_path(paths)).ok()?;
     let cached: CachedUpdate = serde_json::from_slice(&bytes).ok()?;
+    // A cache written before the app was updated still says the old build had
+    // an update available. Re-check whenever the running version changed.
+    if !cache_is_current(&cached, VERSION) {
+        return None;
+    }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     if now.saturating_sub(cached.checked_at) >= CHECK_TTL_SECONDS {
         return None;
@@ -159,4 +168,33 @@ fn check_reply(info: &fgm_infra::updates::UpdateInfo) -> Value {
             "size": installer.size,
         })),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cached(version: &str, available: bool) -> CachedUpdate {
+        CachedUpdate {
+            checked_at: 0,
+            available,
+            current_version: version.to_string(),
+            manifest: UpdateManifest {
+                version: "2.4.18".to_string(),
+                notes: String::new(),
+                page_url: None,
+                installer: None,
+            },
+        }
+    }
+
+    #[test]
+    fn ignores_cache_written_by_an_older_build() {
+        assert!(!cache_is_current(&cached("2.4.17", true), VERSION));
+    }
+
+    #[test]
+    fn accepts_cache_written_by_the_running_build() {
+        assert!(cache_is_current(&cached(VERSION, true), VERSION));
+    }
 }

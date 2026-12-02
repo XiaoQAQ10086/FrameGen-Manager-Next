@@ -237,11 +237,29 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
     let report = report?;
 
     let files = report.files_written.to_string();
+    let engine = request
+        .ini
+        .iter()
+        .find(|setting| {
+            setting.section == "FrameGeneration" && setting.key.eq_ignore_ascii_case("Engine")
+        })
+        .map_or("DLSS", |setting| setting.value.as_str());
+    let preset = request
+        .ini
+        .iter()
+        .find(|setting| setting.section == "DLSSG" && setting.key.eq_ignore_ascii_case("Preset"))
+        .map_or("", |setting| setting.value.as_str());
     log_event(
         &paths,
         "info",
         "deploy",
-        &[("family", &family), ("packId", &pack.id), ("files", &files)],
+        &[
+            ("family", &family),
+            ("packId", &pack.id),
+            ("files", &files),
+            ("engine", engine),
+            ("preset", preset),
+        ],
     );
     Ok(json!({
         "ok": true,
