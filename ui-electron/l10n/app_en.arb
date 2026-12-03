@@ -77,6 +77,7 @@
   "addGameFailed": "Could not add the game.",
   "launchGame": "Launch game",
   "launchFailed": "Could not launch the game.",
+  "launchNeedsAdmin": "This game requires administrator rights. Allow the UAC prompt or run the game as administrator.",
   "scanningGames": "Scanning...",
   "scanPhase_steam": "Scanning Steam library",
   "scanPhase_epic": "Scanning Epic library",

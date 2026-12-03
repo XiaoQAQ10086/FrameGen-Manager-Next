@@ -43,10 +43,13 @@ impl ProcessLauncher {
             use std::os::windows::process::CommandExt;
             command.creation_flags(CREATE_NEW_PROCESS_GROUP);
         }
-        command
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| spawn_error(executable, error))
+        command.spawn().map(|_| ()).or_else(|error| {
+            if error.raw_os_error() == Some(740) {
+                crate::platform::launch_elevated(executable, working_directory, args)
+            } else {
+                Err(spawn_error(executable, error))
+            }
+        })
     }
 
     /// Opens a folder in Explorer.

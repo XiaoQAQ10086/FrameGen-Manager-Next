@@ -236,7 +236,11 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         await refresh();
       }
     } catch (error) {
-      toast(error.message, 'error');
+      if (action === 'launch' && error.code === 'AccessDenied') {
+        toast(t('launchNeedsAdmin'), 'error');
+      } else {
+        toast(error.message, 'error');
+      }
     }
   };
 }

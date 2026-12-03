@@ -70,6 +70,7 @@
   "addGameFailed": "添加游戏失败。",
   "launchGame": "启动游戏",
   "launchFailed": "无法启动游戏。",
+  "launchNeedsAdmin": "游戏需要管理员权限，请在 UAC 提示中允许，或右键以管理员身份运行游戏。",
   "scanningGames": "扫描中...",
   "scanPhase_steam": "正在扫描 Steam 游戏库",
   "scanPhase_epic": "正在扫描 Epic 游戏库",
