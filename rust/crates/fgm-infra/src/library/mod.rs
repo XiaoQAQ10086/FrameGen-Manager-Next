@@ -14,6 +14,7 @@ pub mod steam_game_scanner;
 pub mod steam_locator;
 pub mod xbox_game_scanner;
 
+mod cover_local;
 mod valve_key_values;
 
 pub use cover_service::CoverService;

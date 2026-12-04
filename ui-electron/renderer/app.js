@@ -1,11 +1,5 @@
 import { $, $$, applyChrome, call, errorDetail, state, toast } from './core.js';
 import { setLanguage, t } from './l10n.js';
-import { renderSm } from './sm.js';
-import { renderDlss5 } from './dlss5.js';
-import { renderAnr } from './anr.js';
-import { renderLogs } from './logs.js';
-import { renderAbout } from './about.js';
-import { renderDonate } from './donate.js';
 import { renderFramegen, refresh, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog } from './deploy.js';
@@ -46,27 +40,32 @@ function hostFor(section) {
   return host;
 }
 
-function renderSection(section, host) {
-  let result;
-  if (section === 'framegen') {
-    result = renderFramegen({ root: host });
-  } else if (section === 'smooth-motion') {
-    result = renderSm(host);
-  } else if (section === 'dlss5') {
-    result = renderDlss5(host);
-  } else if (section === 'anr') {
-    result = renderAnr(host);
-  } else if (section === 'logs') {
-    result = renderLogs(host);
-  } else if (section === 'about') {
-    result = renderAbout(host);
-  } else if (section === 'donate') {
-    result = renderDonate(host);
-  }
-  if (result?.then) {
-    result.then(() => perfMark('page-ready', { section })).catch(() => {});
-  } else {
+async function renderSection(section, host) {
+  try {
+    if (section === 'framegen') {
+      await renderFramegen({ root: host });
+    } else if (section === 'smooth-motion') {
+      const { renderSm } = await import('./sm.js');
+      await renderSm(host);
+    } else if (section === 'dlss5') {
+      const { renderDlss5 } = await import('./dlss5.js');
+      await renderDlss5(host);
+    } else if (section === 'anr') {
+      const { renderAnr } = await import('./anr.js');
+      await renderAnr(host);
+    } else if (section === 'logs') {
+      const { renderLogs } = await import('./logs.js');
+      await renderLogs(host);
+    } else if (section === 'about') {
+      const { renderAbout } = await import('./about.js');
+      await renderAbout(host);
+    } else if (section === 'donate') {
+      const { renderDonate } = await import('./donate.js');
+      await renderDonate(host);
+    }
     perfMark('page-ready', { section });
+  } catch (error) {
+    perfMark('page-error', { section, message: String(error?.message || error || '') });
   }
 }
 
@@ -323,12 +322,15 @@ document.addEventListener('click', async (event) => {
 
 setTimeout(() => refreshFeedbackBadge(), 5000);
 async function processHotkeyQueue() {
+  if (document.hidden) return;
   try {
     await call('dlss5.processHotkeyQueue');
   } catch {}
 }
 setTimeout(processHotkeyQueue, 4500);
-setInterval(processHotkeyQueue, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.section === 'dlss5') processHotkeyQueue();
+});
 setTimeout(async () => {
   await checkAssetUpdates();
   setTimeout(async () => {

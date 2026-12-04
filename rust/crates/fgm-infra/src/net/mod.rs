@@ -1,6 +1,8 @@
 pub mod downloader;
 
 mod winhttp;
+mod winhttp_probe;
+mod winhttp_url;
 
 pub use downloader::Downloader;
 

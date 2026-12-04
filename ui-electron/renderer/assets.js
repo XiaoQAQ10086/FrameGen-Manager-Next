@@ -1,5 +1,6 @@
 import { $, call, esc, state } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 const FAMILY_KEYS = {
   'framegen.sm86': 'assetFamilyFramegen',
@@ -99,9 +100,8 @@ export function showAssetReport(report) {
   const upgraded = report.upgraded || [];
   const failed = report.failed || [];
   if (!cleared.length && !upgraded.length && !failed.length) return false;
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal confirm-modal asset-update-modal" role="dialog" aria-modal="true">
       <header class="modal-head"><h2>${t('assetUpdateTitle')}</h2></header>
       ${upgraded.length ? `<p class="hint">${t('assetUpdateUpgradedHint')}</p>
@@ -114,13 +114,9 @@ export function showAssetReport(report) {
         <span></span>
         <div class="foot-actions"><button class="btn success" data-asset-close type="button">${t('assetUpdateClose')}</button></div>
       </footer>
-    </section>`;
-  const close = () => overlay.remove();
-  overlay.querySelector('[data-asset-close]').onclick = close;
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
+    </section>`,
   });
-  $('#modal-root').appendChild(overlay);
+  overlay.querySelector('[data-asset-close]').onclick = close;
   return true;
 }
 

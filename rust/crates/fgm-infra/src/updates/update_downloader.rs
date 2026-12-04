@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::safety::SafePath;
@@ -12,7 +14,9 @@ use crate::net::Downloader;
 use super::update_installer::UpdateInstaller;
 use super::update_source::UpdateSource;
 
-const PROBE_BYTES: u64 = 2 * 1024 * 1024;
+const PROBE_BYTES: u64 = 512 * 1024;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const MIN_MIRROR_BYTES_PER_SEC: u64 = 32 * 1024;
 
 /// Downloads an installer, picking the fastest mirror first and falling back
 /// only when the chosen mirror fails or returns the wrong file.
@@ -56,6 +60,10 @@ impl UpdateDownloader {
         })?;
 
         let destination = directory.join(&safe_name);
+        if installer_matches(&destination, installer.size, &installer.sha256) {
+            progress(installer.size);
+            return Ok(destination);
+        }
         let part = directory.join(format!("{safe_name}.part"));
         let mut last_error = None;
         let mut candidates = self::candidates(installer);
@@ -66,14 +74,21 @@ impl UpdateDownloader {
             candidates.insert(0, fastest);
         }
 
-        for url in candidates {
-            if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+        let total_candidates = candidates.len();
+        for (index, url) in candidates.into_iter().enumerate() {
+            if cancelled.load(Ordering::Relaxed) {
                 let _ = std::fs::remove_file(&part);
                 return Err(AppError::new(ErrorCode::OperationCancelled));
             }
             let _ = std::fs::remove_file(&part);
-            let downloaded =
-                Downloader::download_with_progress(&url, &part, cancelled, &mut progress);
+            let min_speed = (index + 1 < total_candidates).then_some(MIN_MIRROR_BYTES_PER_SEC);
+            let downloaded = Downloader::download_with_min_speed(
+                &url,
+                &part,
+                cancelled,
+                min_speed,
+                &mut progress,
+            );
             if let Err(error) = downloaded {
                 // A cancel is the user's decision, not a broken mirror; walking
                 // the remaining mirrors would keep the dialog on "cancelling"
@@ -86,13 +101,7 @@ impl UpdateDownloader {
                 continue;
             }
 
-            let size_ok = std::fs::metadata(&part)
-                .map(|metadata| metadata.len() == installer.size)
-                .unwrap_or(false);
-            let hash_ok = FileHasher::sha256_file(&part)
-                .map(|hash| hash.eq_ignore_ascii_case(&installer.sha256))
-                .unwrap_or(false);
-            if !size_ok || !hash_ok {
+            if !installer_matches(&part, installer.size, &installer.sha256) {
                 last_error = Some(
                     AppError::new(ErrorCode::PackHashMismatch)
                         .with("path", part.display().to_string()),
@@ -132,29 +141,90 @@ fn candidates(installer: &UpdateInstaller) -> Vec<String> {
     urls
 }
 
-/// Probes mirrors in parallel and returns the one with the highest measured
-/// throughput. The caller stays on that mirror; only a failure switches away.
+fn installer_matches(path: &Path, expected_size: u64, expected_sha256: &str) -> bool {
+    let size_ok = std::fs::metadata(path)
+        .map(|metadata| metadata.len() == expected_size)
+        .unwrap_or(false);
+    if !size_ok {
+        return false;
+    }
+    FileHasher::sha256_file(path)
+        .map(|hash| hash.eq_ignore_ascii_case(expected_sha256))
+        .unwrap_or(false)
+}
+
+/// Races mirrors in parallel and returns the first one to complete the probe
+/// within `PROBE_TIMEOUT`, aborting slower probes immediately.
 fn rank(candidates: &[String], cancelled: &AtomicBool) -> Option<String> {
-    let results = std::thread::scope(|scope| {
-        let handles: Vec<_> = candidates
-            .iter()
-            .map(|url| {
-                let url = url.clone();
-                scope.spawn(move || {
-                    let start = Instant::now();
-                    let bytes = Downloader::probe(&url, PROBE_BYTES, cancelled).ok()?;
-                    let seconds = start.elapsed().as_secs_f64().max(0.001);
-                    Some((url, bytes as f64 / seconds))
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(|handle| handle.join().ok().flatten())
-            .collect::<Vec<_>>()
-    });
-    results
-        .into_iter()
-        .max_by(|left, right| left.1.total_cmp(&right.1))
-        .map(|(url, _)| url)
+    let (tx, rx) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(cancelled.load(Ordering::Relaxed)));
+    for url in candidates {
+        let url = url.clone();
+        let tx = tx.clone();
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            if let Ok(bytes) = Downloader::probe(&url, PROBE_BYTES, &stop)
+                && bytes > 0
+            {
+                let _ = tx.send(url);
+            }
+        });
+    }
+    drop(tx);
+
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
+            stop.store(true, Ordering::Relaxed);
+            return None;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            stop.store(true, Ordering::Relaxed);
+            return None;
+        }
+        match rx.recv_timeout(remaining.min(Duration::from_millis(100))) {
+            Ok(winner) => {
+                stop.store(true, Ordering::Relaxed);
+                return Some(winner);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reuses_verified_cached_installer_without_network() {
+        let version = format!("0.0.0-test-{}", std::process::id());
+        let dir = std::env::temp_dir()
+            .join("FrameGen-Manager-Next")
+            .join("updates")
+            .join(&version);
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("cached-setup.exe");
+        let payload = b"framegen-verified-installer";
+        std::fs::write(&file, payload).expect("write cached installer");
+        let sha256 = FileHasher::sha256_file(&file).expect("hash cached installer");
+
+        let installer = UpdateInstaller {
+            name: "cached-setup.exe".to_string(),
+            size: payload.len() as u64,
+            sha256,
+            urls: vec!["https://127.0.0.1:1/unreachable.exe".to_string()],
+        };
+        let mut reported = 0_u64;
+        let result =
+            UpdateDownloader::download(&installer, &version, &AtomicBool::new(false), |n| {
+                reported = n;
+            });
+
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(result.expect("reuse cached installer"), file);
+        assert_eq!(reported, payload.len() as u64);
+    }
 }

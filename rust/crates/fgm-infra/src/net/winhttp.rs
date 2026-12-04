@@ -1,35 +1,38 @@
 use std::ffi::c_void;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-const WINHTTP_ACCESS_TYPE_DEFAULT_PROXY: u32 = 0;
-const WINHTTP_ACCESS_TYPE_NO_PROXY: u32 = 1;
+use super::winhttp_url::{io_error, last_network_error, network, parse_url, temp_path, wide};
+
+pub(super) const WINHTTP_ACCESS_TYPE_DEFAULT_PROXY: u32 = 0;
+pub(super) const WINHTTP_ACCESS_TYPE_NO_PROXY: u32 = 1;
 const WINHTTP_ACCESS_TYPE_NAMED_PROXY: u32 = 3;
-const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
+pub(super) const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
 const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
 const WINHTTP_QUERY_LOCATION: u32 = 33;
 const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
-const MAX_REDIRECTS: usize = 5;
+pub(super) const MAX_REDIRECTS: usize = 5;
 
 #[link(name = "winhttp")]
 unsafe extern "system" {
-    fn WinHttpOpen(
+    pub(super) fn WinHttpOpen(
         agent: *const u16,
         access: u32,
         proxy: *const u16,
         bypass: *const u16,
         flags: u32,
     ) -> *mut c_void;
-    fn WinHttpConnect(
+    pub(super) fn WinHttpConnect(
         session: *mut c_void,
         host: *const u16,
         port: u16,
         reserved: u32,
     ) -> *mut c_void;
-    fn WinHttpOpenRequest(
+    pub(super) fn WinHttpOpenRequest(
         connect: *mut c_void,
         verb: *const u16,
         path: *const u16,
@@ -38,7 +41,7 @@ unsafe extern "system" {
         accept: *const *const u16,
         flags: u32,
     ) -> *mut c_void;
-    fn WinHttpSendRequest(
+    pub(super) fn WinHttpSendRequest(
         request: *mut c_void,
         headers: *const u16,
         headers_length: u32,
@@ -47,7 +50,7 @@ unsafe extern "system" {
         total_length: u32,
         context: usize,
     ) -> i32;
-    fn WinHttpReceiveResponse(request: *mut c_void, reserved: *mut c_void) -> i32;
+    pub(super) fn WinHttpReceiveResponse(request: *mut c_void, reserved: *mut c_void) -> i32;
     fn WinHttpQueryHeaders(
         request: *mut c_void,
         info: u32,
@@ -56,14 +59,14 @@ unsafe extern "system" {
         length: *mut u32,
         index: *mut u32,
     ) -> i32;
-    fn WinHttpReadData(
+    pub(super) fn WinHttpReadData(
         request: *mut c_void,
         buffer: *mut c_void,
         to_read: u32,
         read: *mut u32,
     ) -> i32;
     fn WinHttpCloseHandle(handle: *mut c_void) -> i32;
-    fn WinHttpSetTimeouts(
+    pub(super) fn WinHttpSetTimeouts(
         session: *mut c_void,
         resolve: i32,
         connect: i32,
@@ -72,9 +75,37 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetLastError() -> u32;
+#[derive(Clone, Copy)]
+pub(crate) struct Timeouts {
+    pub resolve_ms: i32,
+    pub connect_ms: i32,
+    pub send_ms: i32,
+    pub receive_ms: i32,
+}
+
+impl Timeouts {
+    const DEFAULT: Self = Self {
+        resolve_ms: 2_000,
+        connect_ms: 3_000,
+        send_ms: 5_000,
+        receive_ms: 10_000,
+    };
+
+    const FAST: Self = Self {
+        resolve_ms: 1_500,
+        connect_ms: 2_000,
+        send_ms: 3_000,
+        receive_ms: 4_000,
+    };
+}
+
+/// Downloads `url` to `destination` using short timeouts suited for cover art.
+pub(crate) fn download_to_fast(
+    url: &str,
+    destination: &Path,
+    cancelled: &AtomicBool,
+) -> Result<u64, AppError> {
+    download_to_inner(url, destination, cancelled, None, Timeouts::FAST, |_| {})
 }
 
 /// Downloads `url` to `destination`, following redirects and reporting bytes.
@@ -82,6 +113,36 @@ pub(crate) fn download_to(
     url: &str,
     destination: &Path,
     cancelled: &AtomicBool,
+    progress: impl FnMut(u64),
+) -> Result<u64, AppError> {
+    download_to_with_min_speed(url, destination, cancelled, None, progress)
+}
+
+/// Downloads `url` to `destination`, optionally aborting if sustained speed
+/// drops below `min_bytes_per_sec` after warmup so callers can switch mirrors.
+pub(crate) fn download_to_with_min_speed(
+    url: &str,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    min_bytes_per_sec: Option<u64>,
+    progress: impl FnMut(u64),
+) -> Result<u64, AppError> {
+    download_to_inner(
+        url,
+        destination,
+        cancelled,
+        min_bytes_per_sec,
+        Timeouts::DEFAULT,
+        progress,
+    )
+}
+
+fn download_to_inner(
+    url: &str,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    min_bytes_per_sec: Option<u64>,
+    timeouts: Timeouts,
     mut progress: impl FnMut(u64),
 ) -> Result<u64, AppError> {
     if cancelled.load(Ordering::Relaxed) {
@@ -101,6 +162,8 @@ pub(crate) fn download_to(
             cancelled,
             access,
             proxy.as_deref(),
+            min_bytes_per_sec,
+            timeouts,
             &mut progress,
         ) {
             Ok(bytes) => return Ok(bytes),
@@ -117,12 +180,15 @@ pub(crate) fn download_to(
     Err(last_error.unwrap_or_else(|| network("download failed")))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn download_with_access(
     url: &str,
     destination: &Path,
     cancelled: &AtomicBool,
     access: u32,
     proxy: Option<&str>,
+    min_bytes_per_sec: Option<u64>,
+    timeouts: Timeouts,
     progress: &mut impl FnMut(u64),
 ) -> Result<u64, AppError> {
     let agent = wide("FrameGen-Manager-Next");
@@ -139,8 +205,13 @@ fn download_with_access(
         )
     })?;
     unsafe {
-        // Keep a dead endpoint from blocking cover/update work for a minute.
-        let _ = WinHttpSetTimeouts(session.0, 2_000, 3_000, 5_000, 10_000);
+        let _ = WinHttpSetTimeouts(
+            session.0,
+            timeouts.resolve_ms,
+            timeouts.connect_ms,
+            timeouts.send_ms,
+            timeouts.receive_ms,
+        );
     }
 
     let mut current = url.to_string();
@@ -192,134 +263,62 @@ fn download_with_access(
             return Err(super::status_error(status));
         }
 
-        return write_body(request.0, destination, cancelled, progress);
+        return write_body(
+            request.0,
+            destination,
+            cancelled,
+            min_bytes_per_sec,
+            progress,
+        );
     }
 
     Err(network("too many redirects"))
 }
 
-/// Reads up to `max_bytes` from a ranged GET to estimate mirror throughput.
-pub(crate) fn probe(url: &str, max_bytes: u64, cancelled: &AtomicBool) -> Result<u64, AppError> {
-    if cancelled.load(Ordering::Relaxed) {
-        return Err(AppError::new(ErrorCode::OperationCancelled));
-    }
-    let mut last_error = None;
-    for access in [
-        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-        WINHTTP_ACCESS_TYPE_NO_PROXY,
-    ] {
-        match probe_with_access(url, max_bytes, cancelled, access) {
-            Ok(bytes) => return Ok(bytes),
-            Err(error) => {
-                if error.code == ErrorCode::OperationCancelled {
-                    return Err(error);
-                }
-                last_error = Some(error);
-            }
-        }
-    }
-    Err(last_error.unwrap_or_else(|| network("probe failed")))
+struct SpeedGuard {
+    min_bytes_per_sec: u64,
+    started_at: Instant,
+    window_start: Instant,
+    window_bytes: u64,
 }
 
-fn probe_with_access(
-    url: &str,
-    max_bytes: u64,
-    cancelled: &AtomicBool,
-    access: u32,
-) -> Result<u64, AppError> {
-    let session = Handle::new(unsafe {
-        WinHttpOpen(
-            wide("FrameGen-Manager-Next").as_ptr(),
-            access,
-            std::ptr::null(),
-            std::ptr::null(),
-            0,
-        )
-    })?;
-    unsafe {
-        let _ = WinHttpSetTimeouts(session.0, 2_000, 3_000, 5_000, 8_000);
+impl SpeedGuard {
+    fn new(min_bytes_per_sec: u64) -> Self {
+        let now = Instant::now();
+        Self {
+            min_bytes_per_sec,
+            started_at: now,
+            window_start: now,
+            window_bytes: 0,
+        }
     }
-    let mut current = url.to_string();
-    for _ in 0..=MAX_REDIRECTS {
-        let parsed = parse_url(&current)?;
-        let connect = Handle::new(unsafe {
-            WinHttpConnect(session.0, wide(&parsed.host).as_ptr(), parsed.port, 0)
-        })?;
-        let request = Handle::new(unsafe {
-            WinHttpOpenRequest(
-                connect.0,
-                wide("GET").as_ptr(),
-                wide(&parsed.path).as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null(),
-                if parsed.secure {
-                    WINHTTP_FLAG_SECURE
-                } else {
-                    0
-                },
-            )
-        })?;
-        let headers = wide(&format!(
-            "Range: bytes=0-{}\r\n",
-            max_bytes.saturating_sub(1)
-        ));
-        let sent = unsafe {
-            WinHttpSendRequest(
-                request.0,
-                headers.as_ptr(),
-                headers.len() as u32 - 1,
-                std::ptr::null_mut(),
-                0,
-                0,
-                0,
-            )
-        } != 0
-            && unsafe { WinHttpReceiveResponse(request.0, std::ptr::null_mut()) } != 0;
-        if !sent {
-            return Err(last_network_error());
+
+    fn record(&mut self, bytes: u64) -> Result<(), AppError> {
+        let now = Instant::now();
+        if now.duration_since(self.started_at) < Duration::from_secs(5) {
+            self.window_start = now;
+            self.window_bytes = 0;
+            return Ok(());
         }
-        let status = query_status(request.0)?;
-        if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            current = query_location(request.0)?
-                .ok_or_else(|| network("redirect without a Location header"))?;
-            continue;
-        }
-        if status != 200 && status != 206 {
-            return Err(super::status_error(status));
-        }
-        let mut buffer = vec![0_u8; 64 * 1024];
-        let mut total = 0_u64;
-        while total < max_bytes {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(AppError::new(ErrorCode::OperationCancelled));
+        self.window_bytes = self.window_bytes.saturating_add(bytes);
+        let elapsed = now.duration_since(self.window_start);
+        if elapsed >= Duration::from_secs(8) {
+            let rate = (self.window_bytes as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
+            if rate < self.min_bytes_per_sec {
+                return Err(network("download speed below minimum threshold"));
             }
-            let mut read = 0_u32;
-            if unsafe {
-                WinHttpReadData(
-                    request.0,
-                    buffer.as_mut_ptr().cast(),
-                    buffer.len() as u32,
-                    &mut read,
-                )
-            } == 0
-            {
-                return Err(last_network_error());
-            }
-            if read == 0 {
-                break;
-            }
-            total += read as u64;
+            self.window_start = now;
+            self.window_bytes = 0;
         }
-        return Ok(total.min(max_bytes));
+        Ok(())
     }
-    Err(network("too many redirects"))
 }
 
 fn write_body(
     request: *mut c_void,
     destination: &Path,
     cancelled: &AtomicBool,
+    min_bytes_per_sec: Option<u64>,
     progress: &mut impl FnMut(u64),
 ) -> Result<u64, AppError> {
     let parent = destination.parent().ok_or_else(|| {
@@ -329,8 +328,9 @@ fn write_body(
 
     let temp = temp_path(destination);
     let mut file = std::fs::File::create(&temp).map_err(|error| io_error(&temp, error))?;
-    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 256 * 1024];
     let mut total = 0_u64;
+    let mut guard = min_bytes_per_sec.map(SpeedGuard::new);
 
     loop {
         if cancelled.load(Ordering::Relaxed) {
@@ -360,6 +360,13 @@ fn write_body(
             .map_err(|error| io_error(&temp, error))?;
         total += read as u64;
         progress(total);
+        if let Some(guard) = guard.as_mut()
+            && let Err(error) = guard.record(read as u64)
+        {
+            drop(file);
+            let _ = std::fs::remove_file(&temp);
+            return Err(error);
+        }
     }
 
     file.sync_all().map_err(|error| io_error(&temp, error))?;
@@ -368,48 +375,7 @@ fn write_body(
     Ok(total)
 }
 
-struct ParsedUrl {
-    host: String,
-    port: u16,
-    path: String,
-    secure: bool,
-}
-
-fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
-    let (scheme, rest) = url
-        .split_once("://")
-        .ok_or_else(|| network("URL has no scheme"))?;
-    let secure = match scheme.to_lowercase().as_str() {
-        "https" => true,
-        "http" => false,
-        _ => return Err(network("unsupported URL scheme")),
-    };
-    let (authority, path) = match rest.split_once('/') {
-        Some((authority, path)) => (authority, format!("/{path}")),
-        None => (rest, "/".to_string()),
-    };
-    if authority.contains('@') {
-        return Err(network("URL userinfo is not supported"));
-    }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => (
-            host.to_string(),
-            port.parse::<u16>().map_err(|_| network("invalid port"))?,
-        ),
-        _ => (authority.to_string(), if secure { 443 } else { 80 }),
-    };
-    if host.is_empty() {
-        return Err(network("URL host is empty"));
-    }
-    Ok(ParsedUrl {
-        host,
-        port,
-        path,
-        secure,
-    })
-}
-
-fn query_status(request: *mut c_void) -> Result<u32, AppError> {
+pub(super) fn query_status(request: *mut c_void) -> Result<u32, AppError> {
     let mut status = 0_u32;
     let mut length = std::mem::size_of::<u32>() as u32;
     let ok = unsafe {
@@ -428,7 +394,7 @@ fn query_status(request: *mut c_void) -> Result<u32, AppError> {
     Ok(status)
 }
 
-fn query_location(request: *mut c_void) -> Result<Option<String>, AppError> {
+pub(super) fn query_location(request: *mut c_void) -> Result<Option<String>, AppError> {
     let mut length = 0_u32;
     unsafe {
         WinHttpQueryHeaders(
@@ -465,10 +431,10 @@ fn query_location(request: *mut c_void) -> Result<Option<String>, AppError> {
     Ok(Some(String::from_utf16_lossy(&buffer[..end])))
 }
 
-struct Handle(*mut c_void);
+pub(super) struct Handle(pub(super) *mut c_void);
 
 impl Handle {
-    fn new(handle: *mut c_void) -> Result<Self, AppError> {
+    pub(super) fn new(handle: *mut c_void) -> Result<Self, AppError> {
         if handle.is_null() {
             Err(last_network_error())
         } else {
@@ -483,30 +449,4 @@ impl Drop for Handle {
             let _ = WinHttpCloseHandle(self.0);
         }
     }
-}
-
-fn temp_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    path.with_file_name(format!("{name}.fgm-download"))
-}
-
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-fn network(reason: &str) -> AppError {
-    AppError::new(ErrorCode::NetworkError).with("reason", reason)
-}
-
-fn last_network_error() -> AppError {
-    let code = unsafe { GetLastError() };
-    network(&format!("WinHTTP error {code}"))
-}
-
-fn io_error(path: &Path, error: std::io::Error) -> AppError {
-    AppError::new(ErrorCode::Internal)
-        .with("path", path.display().to_string())
-        .with("reason", error.to_string())
 }

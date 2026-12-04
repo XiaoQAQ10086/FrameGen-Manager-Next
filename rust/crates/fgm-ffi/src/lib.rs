@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 mod commands;
 mod commands_anr;
+mod commands_deploy;
 mod commands_diagnostics;
 mod commands_dlss5;
 mod commands_feedback;
@@ -135,19 +136,19 @@ pub extern "C" fn fgm_settings_set_json(request: *const u8, length: usize) -> *m
 /// Deploys a pack. `request` is a UTF-8 JSON object; returns a JSON envelope.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_deploy_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, commands::deploy)
+    execute_request(request, length, commands_deploy::deploy)
 }
 
 /// Restores a deployment. `request` is a UTF-8 JSON object; returns a JSON envelope.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_restore_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, commands::restore)
+    execute_request(request, length, commands_deploy::restore)
 }
 
 /// Inspects a deployment. `request` is a UTF-8 JSON object; returns a JSON envelope.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_inspect_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, commands::inspect)
+    execute_request(request, length, commands_deploy::inspect)
 }
 
 /// Inspects Smooth Motion for an executable.

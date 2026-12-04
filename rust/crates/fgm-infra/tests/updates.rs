@@ -12,6 +12,11 @@ const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e7304
 
 #[test]
 fn checks_and_downloads_an_update() {
+    let cached_dir = std::env::temp_dir()
+        .join("FrameGen-Manager-Next")
+        .join("updates")
+        .join("2.3.4");
+    let _ = fs::remove_dir_all(&cached_dir);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || {

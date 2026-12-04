@@ -5,6 +5,9 @@ const { pathToFileURL } = require('node:url');
 const { performance } = require('node:perf_hooks');
 
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=8');
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-features', 'Autofill,Translate,MediaRouter');
 
 const packaged = app.isPackaged;
 if (!packaged) app.commandLine.appendSwitch('force-renderer-accessibility');
@@ -218,6 +221,13 @@ function createWindow() {
     applyWindowCorners(window);
   });
   window.on('move', scheduleSave);
+  let lastCacheTrim = 0;
+  window.on('minimize', () => {
+    const now = Date.now();
+    if (now - lastCacheTrim < 60_000) return;
+    lastCacheTrim = now;
+    window.webContents.session.clearCache().catch(() => {});
+  });
   window.on('close', () => saveBounds(window));
 }
 

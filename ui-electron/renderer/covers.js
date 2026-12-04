@@ -1,11 +1,16 @@
 import { $$, call, state } from './core.js';
 
 const FAIL_TTL_MS = 10 * 60 * 1000;
-const MAX_ACTIVE = 4;
+const MAX_ACTIVE = 6;
 const failed = new Map();
 const inFlight = new Set();
+const upgraded = new Set();
 const queue = [];
 let active = 0;
+
+function isIconFallback(url) {
+  return typeof url === 'string' && /\/cache\/icons\/[^/]+\.png$/i.test(url);
+}
 
 const observer = new IntersectionObserver((entries) => {
   for (const entry of entries) {
@@ -53,7 +58,10 @@ function applyCover(id, url) {
 }
 
 function enqueue(id) {
-  if (!id || state.covers[id] || inFlight.has(id)) return;
+  if (!id || inFlight.has(id)) return;
+  const current = state.covers[id];
+  const needsUpgrade = isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id);
+  if (current && !needsUpgrade) return;
   const at = failed.get(id);
   if (at && Date.now() - at < FAIL_TTL_MS) return;
   if (!queue.includes(id)) queue.push(id);
@@ -63,19 +71,23 @@ function enqueue(id) {
 async function pump() {
   while (active < MAX_ACTIVE && queue.length) {
     const id = queue.shift();
-    if (state.covers[id] || inFlight.has(id)) continue;
+    const current = state.covers[id];
+    const needsUpgrade = isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id);
+    if ((current && !needsUpgrade) || inFlight.has(id)) continue;
     active += 1;
     inFlight.add(id);
     try {
       const cover = await call('cover', { gameId: id });
-      if (cover.url) {
+      upgraded.add(id);
+      if (cover.url && cover.url !== current) {
         state.covers[id] = cover.url;
         applyCover(id, cover.url);
-      } else {
+      } else if (!current) {
         failed.set(id, Date.now());
       }
     } catch {
-      failed.set(id, Date.now());
+      upgraded.add(id);
+      if (!current) failed.set(id, Date.now());
     } finally {
       inFlight.delete(id);
       active -= 1;
@@ -91,8 +103,12 @@ function syncNodes() {
   for (const node of $$('[data-cover]')) {
     const id = node.dataset.cover;
     if (!id) continue;
-    if (state.covers[id]) {
-      if (node.tagName !== 'IMG' || node.src !== state.covers[id]) applyCover(id, state.covers[id]);
+    const current = state.covers[id];
+    if (current) {
+      if (node.tagName !== 'IMG' || node.src !== current) applyCover(id, current);
+      if (isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id)) {
+        observer.observe(node);
+      }
       continue;
     }
     observer.observe(node);

@@ -372,6 +372,8 @@
   },
   "updateDownload": "Download update",
   "updateDownloading": "Downloading...",
+  "updateProbing": "Selecting fastest mirror…",
+  "updateLowSpeedHint": "Slow speed; try Pan download below",
   "updateDownloaded": "Update downloaded.",
   "updateInstall": "Install and restart",
   "updatePortableHint": "Portable build: downloaded. Click Run installer to replace this folder.",

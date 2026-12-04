@@ -1,5 +1,6 @@
 import { $, call, esc, toast } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 const QUARK_URL = 'https://pan.quark.cn/s/adea7ed4f2b2';
 const BAIDU_URL = 'https://pan.baidu.com/s/1hL4B4WJEV0ui6hVqxiPvRg?pwd=1234';
@@ -46,9 +47,23 @@ export function showUpdateDialog(info) {
   if (open) return;
   open = true;
 
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  let downloading = false;
+  let pendingInstaller = '';
+  let closed = false;
+  let cancelled = false;
+  let timer = null;
+  let polling = false;
+  let lastBytes = 0;
+  let lastTime = 0;
+  let lowSpeedSince = 0;
+
+  const stopPolling = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal update-modal" role="dialog" aria-modal="true">
       <header class="modal-head">
         <div>
@@ -80,8 +95,19 @@ export function showUpdateDialog(info) {
           <button class="btn success" data-update-start type="button">${t('updateDownload')}</button>
         </div>
       </footer>
-    </section>`;
-  $('#modal-root').appendChild(overlay);
+    </section>`,
+    canClose: () => !downloading,
+    onClose: () => {
+      if (closed) return;
+      if (downloading && !cancelled) {
+        cancelled = true;
+        call('operation.cancel').catch(() => {});
+      }
+      stopPolling();
+      closed = true;
+      open = false;
+    },
+  });
 
   const progress = $('[data-role="update-progress"]', overlay);
   const bar = $('[data-role="update-bar"]', overlay);
@@ -92,34 +118,16 @@ export function showUpdateDialog(info) {
   const quarkButton = $('[data-update-quark]', overlay);
   const baiduButton = $('[data-update-baidu]', overlay);
 
-  let downloading = false;
-  let pendingInstaller = '';
-  let closed = false;
-  let cancelled = false;
-  let timer = null;
-  let polling = false;
-  let lastBytes = 0;
-  let lastTime = 0;
-
-  const stopPolling = () => {
-    if (timer) clearInterval(timer);
-    timer = null;
-  };
-
-  const close = () => {
-    if (closed) return;
-    if (downloading && !cancelled) {
-      cancelled = true;
-      call('operation.cancel').catch(() => {});
-    }
-    stopPolling();
-    overlay.remove();
-    closed = true;
-    open = false;
+  const closeButtons = overlay.querySelectorAll('[data-update-close]');
+  const setCloseDisabled = (disabled) => {
+    closeButtons.forEach((button) => {
+      button.disabled = disabled;
+    });
   };
 
   const resetIdle = () => {
     downloading = false;
+    setCloseDisabled(false);
     startButton.disabled = false;
     startButton.textContent = t('updateDownload');
     cancelButton.textContent = t('updateModalLater');
@@ -132,6 +140,7 @@ export function showUpdateDialog(info) {
   const poll = () => {
     lastBytes = 0;
     lastTime = performance.now();
+    lowSpeedSince = 0;
     timer = setInterval(async () => {
       if (polling || document.hidden) return;
       polling = true;
@@ -147,7 +156,19 @@ export function showUpdateDialog(info) {
         const fraction = total > 0 ? Math.min(1, done / total) : 0;
         bar.style.width = `${Math.max(1, fraction * 100)}%`;
         percent.textContent = total > 0 ? `${Math.round(fraction * 100)}%` : '…';
-        speedNode.textContent = speed > 0 ? formatSpeed(speed) : '';
+        if (done <= 0) {
+          speedNode.textContent = t('updateProbing');
+          lowSpeedSince = 0;
+        } else if (speed > 0 && speed < 50 * 1024) {
+          if (!lowSpeedSince) lowSpeedSince = now;
+          const speedText = formatSpeed(speed);
+          speedNode.textContent = now - lowSpeedSince >= 6000
+            ? `${speedText} · ${t('updateLowSpeedHint')}`
+            : speedText;
+        } else {
+          lowSpeedSince = 0;
+          speedNode.textContent = speed > 0 ? formatSpeed(speed) : '';
+        }
       } catch {
         // Keep the last rendered progress; the download reports real failures.
       } finally {
@@ -156,11 +177,9 @@ export function showUpdateDialog(info) {
     }, 500);
   };
 
-  const closeButtons = overlay.querySelectorAll('[data-update-close]');
-  closeButtons.forEach((button) => button.addEventListener('click', close));
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
-  });
+  closeButtons.forEach((button) => button.addEventListener('click', () => {
+    if (!downloading) close();
+  }));
   quarkButton.addEventListener('click', () => window.fgm.openUrl(QUARK_URL));
   baiduButton.addEventListener('click', () => window.fgm.openUrl(BAIDU_URL));
 
@@ -193,16 +212,15 @@ export function showUpdateDialog(info) {
     downloading = true;
     cancelled = false;
     pendingInstaller = '';
+    setCloseDisabled(true);
     startButton.disabled = true;
     startButton.textContent = t('updateDownloading');
     cancelButton.textContent = t('updateCancelDownload');
     cancelButton.classList.add('danger');
-    quarkButton.disabled = true;
-    baiduButton.disabled = true;
     progress.classList.remove('hidden');
     bar.style.width = '1%';
     percent.textContent = '0%';
-    speedNode.textContent = '';
+    speedNode.textContent = t('updateProbing');
     poll();
 
     try {
@@ -216,6 +234,7 @@ export function showUpdateDialog(info) {
       }
       stopPolling();
       downloading = false;
+      setCloseDisabled(false);
       bar.style.width = '100%';
       percent.textContent = '100%';
       speedNode.textContent = '';
@@ -240,7 +259,7 @@ export function showUpdateDialog(info) {
       }
     } catch (error) {
       if (closed) return;
-      if (cancelled || error.code === 'OperationCancelled') {
+      if (cancelled) {
         close();
         toast(t('updateCancelled'));
         return;

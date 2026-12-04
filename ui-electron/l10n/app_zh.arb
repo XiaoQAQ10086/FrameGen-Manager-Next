@@ -302,6 +302,8 @@
   "updateFailed": "检查更新失败（{code}）。",
   "updateDownload": "下载更新",
   "updateDownloading": "下载中...",
+  "updateProbing": "正在测速选线…",
+  "updateLowSpeedHint": "速度较慢，可改用左下角网盘下载",
   "updateDownloaded": "更新已下载。",
   "updateInstall": "安装并重启",
   "updatePortableHint": "便携版：安装包已下载，点击“运行安装程序”替换当前目录。",

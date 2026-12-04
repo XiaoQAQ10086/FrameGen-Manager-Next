@@ -1,4 +1,5 @@
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 export const state = {
   games: [],
@@ -104,10 +105,14 @@ export const proxyOwnerLabel = (owner) => ({
 
 export function confirmAction({ title, body, confirmLabel, cancelLabel, danger = false }) {
   return new Promise((resolve) => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overlay = document.createElement('div');
-    overlay.className = 'overlay';
-    overlay.innerHTML = `
+    let resolved = false;
+    const finish = (value) => {
+      if (resolved) return;
+      resolved = true;
+      resolve(value);
+    };
+    const { overlay, close } = openModal({
+      html: `
       <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
         <header class="modal-head"><h2 id="confirm-modal-title">${esc(title)}</h2></header>
         <p class="${danger ? 'confirm-warning' : 'hint'}">${esc(body)}</p>
@@ -118,23 +123,17 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
             <button class="btn ${danger ? 'danger' : 'success'}" data-confirm-ok type="button">${esc(confirmLabel)}</button>
           </div>
         </footer>
-      </section>`;
-    const onKey = (event) => {
-      if (event.key === 'Escape') close(false);
-    };
-    const close = (value) => {
-      document.removeEventListener('keydown', onKey);
-      overlay.remove();
-      previousFocus?.focus?.();
-      resolve(value);
-    };
-    overlay.querySelector('[data-confirm-cancel]').onclick = () => close(false);
-    overlay.querySelector('[data-confirm-ok]').onclick = () => close(true);
-    overlay.addEventListener('click', (event) => {
-      if (event.target === overlay) close(false);
+      </section>`,
+      onClose: () => finish(false),
     });
-    document.addEventListener('keydown', onKey);
-    $('#modal-root').appendChild(overlay);
+    overlay.querySelector('[data-confirm-cancel]').onclick = () => {
+      finish(false);
+      close();
+    };
+    overlay.querySelector('[data-confirm-ok]').onclick = () => {
+      finish(true);
+      close();
+    };
     overlay.querySelector(danger ? '[data-confirm-cancel]' : '[data-confirm-ok]')?.focus?.();
   });
 }

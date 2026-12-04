@@ -1,16 +1,16 @@
 {
-    "version":  "2.5.0",
-    "notes":  "【更新】\r\n1.跟进上游帧生成0.4.3更新！！！！！！！",
-    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.5.0",
+    "version":  "2.5.1",
+    "notes":  "【改进与优化】\r\n1.清理屎山代码\r\n2.优化软件资源占用与性能开销\r\n3.优化游戏库封面图加载速度",
+    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.5.1",
     "installer":  {
-                      "name":  "FrameGenManagerNext-2.5.0-win-Setup.exe",
-                      "size":  232253866,
-                      "sha256":  "7EB937D011BE3A2F776D5E9CF64476CF17531347009A1D1F9B83EC5AB7EB3C3C",
+                      "name":  "FrameGenManagerNext-2.5.1-win-Setup.exe",
+                      "size":  232245290,
+                      "sha256":  "07AE9610FD92468E42D32984E1FA8BFCAE753C49B6F2F2BC49A126C3F54E581D",
                       "urls":  [
-                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
-                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
-                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
-                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe"
+                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.1/FrameGenManagerNext-2.5.1-win-Setup.exe",
+                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.1/FrameGenManagerNext-2.5.1-win-Setup.exe",
+                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.1/FrameGenManagerNext-2.5.1-win-Setup.exe",
+                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.1/FrameGenManagerNext-2.5.1-win-Setup.exe"
                                ]
                   }
 }
