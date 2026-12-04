@@ -81,6 +81,36 @@ pub fn launch_elevated(
         .with("reason", "administrator elevation is unavailable"))
 }
 
+/// Opens a validated URI or URL directly via `ShellExecuteW` without spawning `cmd.exe`.
+#[cfg(windows)]
+pub fn open_uri(uri: &str) -> Result<(), AppError> {
+    let operation = wide(OsStr::new("open"));
+    let file = wide(OsStr::new(uri));
+    let result = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            operation.as_ptr(),
+            file.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    } as isize;
+    if result > 32 {
+        return Ok(());
+    }
+    Err(AppError::new(ErrorCode::Internal)
+        .with("url", uri.to_string())
+        .with("reason", format!("ShellExecuteW failed with code {result}")))
+}
+
+#[cfg(not(windows))]
+pub fn open_uri(uri: &str) -> Result<(), AppError> {
+    Err(AppError::new(ErrorCode::Internal)
+        .with("url", uri.to_string())
+        .with("reason", "shell URI launch is only supported on Windows"))
+}
+
 #[cfg(windows)]
 fn wide(value: &OsStr) -> Vec<u16> {
     value.encode_wide().chain(std::iter::once(0)).collect()

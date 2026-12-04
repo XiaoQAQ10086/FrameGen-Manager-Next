@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::net::{self, Downloader};
 use crate::updates::{UpdateDownloader, UpdateInstaller};
 use fgm_domain::error::{AppError, ErrorCode};
+use fgm_domain::safety::SafePath;
 use serde_json::Value;
 
 use super::anr_package_info::AnrPackageInfo;
@@ -40,7 +41,10 @@ impl AnrOnlineService {
             // once that runs out every download fails with 403 even though
             // GitHub itself is reachable. The release pages carry the same
             // information and have no such quota.
-            Err(error) if !cancelled.load(Ordering::Relaxed) => {
+            Err(error)
+                if !cancelled.load(Ordering::Relaxed)
+                    && error.code != ErrorCode::PackHashMismatch =>
+            {
                 Self::download_from_pages(data_root, cancelled, &mut progress)
                     .map_err(|fallback| fallback.with("apiReason", first_reason(&error)))
             }
@@ -99,17 +103,25 @@ impl AnrOnlineService {
     ) -> Result<AnrPackageInfo, AppError> {
         let tag = latest_tag(cancelled)?;
         let url = package_url(&tag, cancelled)?;
-        let name = url.rsplit('/').next().unwrap_or("anr-package.zip");
+        let raw_name = url.rsplit('/').next().unwrap_or("anr-package.zip");
+        let safe_tag = SafePath::normalize_relative(&tag)?;
+        let safe_name = SafePath::normalize_relative(raw_name)?;
+        if safe_tag.contains('/') || safe_name.contains('/') {
+            return Err(AppError::new(ErrorCode::UnsafePath).with(
+                "reason",
+                "release tag or asset name contains path separators",
+            ));
+        }
         let directory = std::env::temp_dir()
             .join("FrameGen-Manager-Next")
             .join("updates")
-            .join(&tag);
+            .join(&safe_tag);
         std::fs::create_dir_all(&directory).map_err(|error| {
             AppError::new(ErrorCode::Internal)
                 .with("path", directory.display().to_string())
                 .with("reason", error.to_string())
         })?;
-        let zip = directory.join(name);
+        let zip = directory.join(&safe_name);
         Downloader::download_with_progress(&url, &zip, cancelled, progress)?;
         let info = AnrPackageService::import(&zip, data_root)?;
         let _ = std::fs::remove_file(&zip);

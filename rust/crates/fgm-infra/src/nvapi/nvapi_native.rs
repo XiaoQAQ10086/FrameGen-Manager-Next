@@ -100,6 +100,9 @@ pub(crate) unsafe fn free_library(library: *mut c_void) {
 }
 
 pub(crate) unsafe fn query_fn<T: Copy>(query: QueryInterface, id: u32) -> Option<T> {
+    const {
+        assert!(std::mem::size_of::<T>() == std::mem::size_of::<*mut c_void>());
+    }
     let pointer = unsafe { query(id) };
     if pointer.is_null() {
         return None;

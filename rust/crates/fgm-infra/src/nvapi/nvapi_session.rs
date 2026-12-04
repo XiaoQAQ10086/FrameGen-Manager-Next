@@ -1,6 +1,7 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::{Mutex, MutexGuard};
 
 use fgm_domain::error::{AppError, ErrorCode};
 
@@ -15,6 +16,8 @@ use super::nvapi_native::{
 };
 use super::nvapi_profile::NvApiProfile;
 
+static NVAPI_LOCK: Mutex<()> = Mutex::new(());
+
 /// Open NVIDIA driver session used by Smooth Motion.
 ///
 /// Closing destroys the DRS session and unloads NVAPI; `NvAPI_Uninitialize` is
@@ -23,14 +26,16 @@ pub struct NvApiSession {
     library: *mut c_void,
     pub(super) session: *mut c_void,
     pub(super) functions: NvApiFunctions,
+    _guard: MutexGuard<'static, ()>,
 }
 
 impl NvApiSession {
     pub fn open() -> Result<Self, AppError> {
-        unsafe { Self::open_inner() }
+        let guard = NVAPI_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        unsafe { Self::open_inner(guard) }
     }
 
-    unsafe fn open_inner() -> Result<Self, AppError> {
+    unsafe fn open_inner(guard: MutexGuard<'static, ()>) -> Result<Self, AppError> {
         let Some((library, query)) = (unsafe { load_nvapi() }) else {
             return Err(unavailable("nvapi64.dll could not be loaded"));
         };
@@ -156,6 +161,7 @@ impl NvApiSession {
                 enum_profiles,
                 enum_applications,
             },
+            _guard: guard,
         })
     }
 

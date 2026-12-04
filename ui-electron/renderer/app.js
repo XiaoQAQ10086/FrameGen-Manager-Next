@@ -298,17 +298,25 @@ $('.topbar')?.addEventListener('dblclick', (event) => {
 $('#lang-select').addEventListener('change', (event) => {
   const value = event.target.value;
   setLanguage(value);
+  document.documentElement.lang = value === 'en' ? 'en' : 'zh-CN';
   state.settings = { ...state.settings, language: value };
   call('settings.set', state.settings).catch(() => {});
+  for (const host of $$('.page-host')) {
+    delete host.dataset.renderedAt;
+  }
   applyChrome();
+  initAnnouncementBar();
   selectSection(state.section);
 });
 document.addEventListener('click', async (event) => {
-  if (!event.target.closest('[data-action="cancel-op"]')) return;
+  const cancelBtn = event.target.closest('[data-action="cancel-op"]');
+  if (!cancelBtn) return;
   try {
+    cancelBtn.disabled = true;
     await call('operation.cancel');
-    event.target.textContent = '取消中…';
+    cancelBtn.textContent = t('cancelling');
   } catch (error) {
+    cancelBtn.disabled = false;
     toast(error.message, 'error');
   }
 });

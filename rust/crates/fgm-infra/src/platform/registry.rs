@@ -190,7 +190,7 @@ pub(crate) fn dword_last_write_unix_ms(root: usize, subkey: &str, value: &str) -
     if filetime == 0 {
         return None;
     }
-    Some(filetime / 10_000 - 11_644_473_600_000)
+    (filetime / 10_000).checked_sub(11_644_473_600_000)
 }
 
 fn wide(value: &str) -> Vec<u16> {

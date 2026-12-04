@@ -1,4 +1,4 @@
-import { $, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
+import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
@@ -10,6 +10,7 @@ let detail = null;
 let detailApi = 'auto';
 let detailProxy = 'auto';
 let recording = false;
+let activeHotkeyCleanup = null;
 let serial = 0;
 let cachedKey = '';
 let cachedAt = 0;
@@ -74,9 +75,11 @@ export async function renderDlss5(root) {
           ${modelPanelMarkup()}
         </aside>
         <section class="content">
-          <div class="wall" data-role="games">
-            <div class="tile skeleton-tile"></div>
-            <div class="tile skeleton-tile"></div>
+          <div class="dlss-wall-scroll">
+            <div class="wall" data-role="games">
+              <div class="tile skeleton-tile"></div>
+              <div class="tile skeleton-tile"></div>
+            </div>
           </div>
         </section>
       </main>
@@ -147,7 +150,7 @@ function renderWall(root) {
           <button class="tile-remove" data-action="remove" data-id="${esc(game.id)}" type="button" title="${esc(t('removeGame'))}" aria-label="${esc(t('removeGame'))}">${trashIcon}</button>
           <span class="meta">
             <span class="name" title="${esc(game.name)}">${esc(game.name)}</span>
-            <span class="tag">${esc(t('dlss5ApiLabel', { api: String(game.graphicsApi || 'unknown').toUpperCase() }))}</span>
+            <span class="tag">${esc(t('dlss5ApiLabel', { api: apiLabel(game.graphicsApi) }))}</span>
             <span class="tag ${deployed(reply) ? 'ok' : ''}">${esc(deployed(reply) ? t('dlss5Deployed') : t('dlss5NotDeployed'))}</span>
           </span>
         </div>`;
@@ -157,6 +160,15 @@ function renderWall(root) {
 }
 
 function bind(root) {
+  root.onkeydown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target.closest('.tile-remove')) return;
+    const tile = event.target.closest('.tile[data-action="open"]');
+    if (!tile) return;
+    event.preventDefault();
+    const game = state.games.find((item) => item.id === tile.dataset.id);
+    if (game) openDetail(root, game);
+  };
   root.onchange = async (event) => {
     const select = event.target.closest('[data-role="model-select"]');
     if (!select) return;
@@ -237,17 +249,6 @@ function bind(root) {
           cachedAt = Date.now();
           renderWall(root);
         }
-      } else if (action === 'record-hotkey' && selected) {
-        await recordHotkey(selected);
-      } else if (action === 'install' && selected) {
-        await install(root, selected);
-      } else if (action === 'uninstall' && selected) {
-        await uninstall(root, selected);
-      } else if (action === 'close-detail') {
-        detail?.remove();
-        detail = null;
-      } else if (action === 'open-folder' && selected) {
-        await call('openPath', { path: selected.targetDirectory });
       }
     } catch (error) {
       toast(error.message, 'error');
@@ -305,6 +306,7 @@ function openDetail(root, game) {
     </section>`;
   $('#modal-root').appendChild(detail);
   const close = () => {
+    activeHotkeyCleanup?.();
     detail?.remove();
     detail = null;
   };
@@ -319,8 +321,7 @@ function openDetail(root, game) {
   };
   detail.onclick = (event) => {
     if (event.target === detail) {
-      detail.remove();
-      detail = null;
+      close();
     }
   };
 }
@@ -410,6 +411,7 @@ async function recordHotkey(game) {
   }
   const finish = () => {
     recording = false;
+    activeHotkeyCleanup = null;
     if (button) {
       button.textContent = buttonText;
       button.disabled = false;
@@ -448,6 +450,10 @@ async function recordHotkey(game) {
       finish();
     }
   };
+  activeHotkeyCleanup = () => {
+    window.removeEventListener('keydown', handler, true);
+    finish();
+  };
   window.addEventListener('keydown', handler, true);
 }
 
@@ -470,5 +476,21 @@ function keyToVirtualKey(event) {
   if (/^[a-zA-Z]$/.test(key)) return key.toUpperCase().charCodeAt(0);
   if (/^[0-9]$/.test(key)) return key.charCodeAt(0);
   if (/^F([1-9]|1[0-2])$/.test(key)) return 0x70 + Number(key.slice(1)) - 1;
-  return { Escape: 0x1b, ' ': 0x20, Tab: 0x09, Enter: 0x0d }[key] || null;
+  return {
+    Backspace: 0x08,
+    Tab: 0x09,
+    Enter: 0x0d,
+    Escape: 0x1b,
+    ' ': 0x20,
+    PageUp: 0x21,
+    PageDown: 0x22,
+    End: 0x23,
+    Home: 0x24,
+    ArrowLeft: 0x25,
+    ArrowUp: 0x26,
+    ArrowRight: 0x27,
+    ArrowDown: 0x28,
+    Insert: 0x2d,
+    Delete: 0x2e,
+  }[key] || null;
 }

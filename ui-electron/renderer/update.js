@@ -53,7 +53,7 @@ export function showUpdateDialog(info) {
       <header class="modal-head">
         <div>
           <h2>${t('updateTitle')}</h2>
-          <p class="muted">${t('updateAvailable', { version: info.version })}</p>
+          <p class="muted">${esc(t('updateAvailable', { version: info.version }))}</p>
         </div>
         <button class="icon-btn" data-update-close type="button">✕</button>
       </header>

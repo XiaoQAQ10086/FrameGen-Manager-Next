@@ -6,6 +6,8 @@ const EOCD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
 const CENTRAL: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
 const LOCAL: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
 const MAX_EOCD_SEARCH: usize = 65_557;
+const MAX_ENTRY_SIZE: usize = 128 * 1024 * 1024;
+const MAX_INITIAL_CAPACITY: usize = 64 * 1024;
 
 /// Extracts one entry from a ZIP appended to an executable.
 pub(crate) fn extract_entry(data: &[u8], entry_name: &str) -> Option<Vec<u8>> {
@@ -17,7 +19,7 @@ pub(crate) fn extract_entry(data: &[u8], entry_name: &str) -> Option<Vec<u8>> {
         return None;
     }
 
-    let computed_start = eocd.checked_sub(central_size + central_offset)?;
+    let computed_start = eocd.checked_sub(central_size.checked_add(central_offset)?)?;
     for zip_start in [computed_start, 0] {
         if let Some(bytes) = extract_with_start(data, zip_start, entry_name, count, central_offset)
         {
@@ -36,7 +38,7 @@ fn extract_with_start(
 ) -> Option<Vec<u8>> {
     let mut position = zip_start.checked_add(central_offset)?;
     for _ in 0..count {
-        if data.get(position..position + 4)? != CENTRAL {
+        if data.get(position..position.checked_add(4)?)? != CENTRAL {
             return None;
         }
         let method = read_u16(data, position + 10)?;
@@ -46,7 +48,9 @@ fn extract_with_start(
         let extra_length = read_u16(data, position + 30)? as usize;
         let comment_length = read_u16(data, position + 32)? as usize;
         let local_offset = read_u32(data, position + 42)? as usize;
-        let name = data.get(position + 46..position + 46 + name_length)?;
+        let name_start = position.checked_add(46)?;
+        let name_end = name_start.checked_add(name_length)?;
+        let name = data.get(name_start..name_end)?;
         let matches = std::str::from_utf8(name)
             .ok()
             .is_some_and(|name| basename(name).eq_ignore_ascii_case(entry_name));
@@ -61,7 +65,9 @@ fn extract_with_start(
             );
         }
 
-        position = position.checked_add(46 + name_length + extra_length + comment_length)?;
+        position = name_end
+            .checked_add(extra_length)?
+            .checked_add(comment_length)?;
     }
     None
 }
@@ -73,19 +79,28 @@ fn read_entry(
     compressed_size: usize,
     uncompressed_size: usize,
 ) -> Option<Vec<u8>> {
-    if data.get(local..local + 4)? != LOCAL {
+    if uncompressed_size > MAX_ENTRY_SIZE {
+        return None;
+    }
+    if data.get(local..local.checked_add(4)?)? != LOCAL {
         return None;
     }
     let name_length = read_u16(data, local + 26)? as usize;
     let extra_length = read_u16(data, local + 28)? as usize;
-    let start = local.checked_add(30 + name_length + extra_length)?;
-    let compressed = data.get(start..start + compressed_size)?;
+    let start = local
+        .checked_add(30)?
+        .checked_add(name_length)?
+        .checked_add(extra_length)?;
+    let end = start.checked_add(compressed_size)?;
+    let compressed = data.get(start..end)?;
 
     let bytes = match method {
         0 => compressed.to_vec(),
         8 => {
-            let mut output = Vec::with_capacity(uncompressed_size);
+            let mut output = Vec::with_capacity(uncompressed_size.min(MAX_INITIAL_CAPACITY));
+            let limit = (uncompressed_size as u64).checked_add(1)?;
             DeflateDecoder::new(compressed)
+                .take(limit)
                 .read_to_end(&mut output)
                 .ok()?;
             output

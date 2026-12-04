@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.0
+
+- 跟进上游 `dlssg_for_sm86` **0.4.3** 帧生成资产包：内置 `dlssg_sm86/rr/` 光线重建内核与优化后的超分/插帧内核，从 0.4.2 升级启动时自动对账清理旧部署并引导重新部署。
+- 部署弹窗与后端校验新增 0.4.3 选项：生成帧倍率新增 `5X`（XeSS 自动钳制为 `4X`）、新增 DLSS/XeSS 加速模式（`Quality` / `Performance`）、超分辨率新增 `Auto-PERF` / `Auto-INT8` / `M-PERF` / `L-PERF`，以及 `[RayReconstruction] Mode`（`Off` / `Performance` / `Mixed`）。
+- 安全加固与 Bug 修复：修复 PE 版本信息字符串长度截半、GDI+ 结构体对齐、协议启动注入、ZIP 解压边界与 NVAPI 并发锁；加固 Electron `openExternal` / 导航拦截 / 提权参数校验 / 反馈日志路径校验；修复反馈已读同步、DLSS5 热键监听泄漏、Smooth Motion 状态索引与语言切换刷新。
+- 前端体验与门禁收口：修复浅色模式滚动条隐形、`.gp-cancel` 样式冲突、DLSS5 游戏墙独立滚动、日志页级别筛选/搜索/复制与自动滚底，并落地 Electron 真实文件行数门禁。
+
+## 2.4.22
+
+- 修复还原存在冲突时仍提示成功、游戏目录文件未清理的问题：还原后读取 `conflicts`/`warnings`，弹出“还原未完成”窗口列出具体文件，并提供打开游戏目录入口。
+- 还原日志记录目标目录、还原/删除数量、冲突/警告数量及前三个冲突路径，便于定位被其他 Mod 修改的文件。
+
 ## 2.4.21
 
 - 修复启动需要管理员权限的游戏（如《鸣潮》）时只弹出红色 `Internal`：CreateProcess 返回 740 时自动通过 ShellExecute `runas` 触发 UAC；用户取消授权时显示需要管理员权限的本地化提示。

@@ -78,10 +78,23 @@ fn normalise_framegen_options(ini: &mut [IniSetting]) -> Result<(), AppError> {
     for setting in ini.iter() {
         let allowed: &[&str] = match (setting.section.as_str(), setting.key.as_str()) {
             ("FrameGeneration", "Engine") => &["DLSS", "XeSS"],
-            ("FrameGeneration", "MaxGeneratedFrames") => &["1", "2", "3", "5"],
+            ("FrameGeneration", "MaxGeneratedFrames") => &["1", "2", "3", "4", "5"],
             ("DLSSG", "Optimized") => &["0", "1", "2", "3"],
+            ("DLSSG", "Mode") => &["Quality", "Performance"],
             ("DLSSG", "Preset") => &["A", "B", "C"],
-            ("SuperResolution", "Mode") => &["Off", "M-INT8", "L-INT8", "M-FP16", "L-FP16"],
+            ("SuperResolution", "Mode") => &[
+                "Off",
+                "Auto-PERF",
+                "Auto-INT8",
+                "M-PERF",
+                "L-PERF",
+                "M-INT8",
+                "L-INT8",
+                "M-FP16",
+                "L-FP16",
+            ],
+            ("RayReconstruction", "Mode") => &["Off", "Performance", "Mixed"],
+            ("XeSSFG", "Mode") => &["Quality", "Performance"],
             ("XeSSFG", "FlowResolution") => &["Coarse", "Middle", "Fine", "CoarseAt4K"],
             ("XeSSFG", "UseHudless") => &["Auto", "0", "1"],
             _ => continue,
@@ -90,10 +103,13 @@ fn normalise_framegen_options(ini: &mut [IniSetting]) -> Result<(), AppError> {
             if matches!(
                 (setting.section.as_str(), setting.key.as_str()),
                 ("FrameGeneration", "Engine")
+                    | ("DLSSG", "Mode")
                     | ("DLSSG", "Preset")
+                    | ("XeSSFG", "Mode")
                     | ("XeSSFG", "FlowResolution")
                     | ("XeSSFG", "UseHudless")
                     | ("SuperResolution", "Mode")
+                    | ("RayReconstruction", "Mode")
             ) {
                 setting.value.eq_ignore_ascii_case(candidate)
             } else {
@@ -114,7 +130,7 @@ fn normalise_framegen_options(ini: &mut [IniSetting]) -> Result<(), AppError> {
         .iter_mut()
         .find(|setting| setting.section == "FrameGeneration" && setting.key == "MaxGeneratedFrames")
         && engine == "xess"
-        && frames.value == "5"
+        && matches!(frames.value.as_str(), "4" | "5")
     {
         frames.value = "3".to_string();
     }
@@ -289,7 +305,27 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
         let _ = std::fs::remove_dir_all(runtime.join("logs"));
         let _ = std::fs::remove_dir(&runtime);
     }
-    log_event(&paths, "info", "restore", &[("family", &request.family)]);
+    let conflict_sample = report
+        .conflicts
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    log_event(
+        &paths,
+        "info",
+        "restore",
+        &[
+            ("family", &request.family),
+            ("target", &target_directory.display().to_string()),
+            ("restored", &report.restored_files.to_string()),
+            ("removed", &report.removed_files.to_string()),
+            ("conflicts", &report.conflicts.len().to_string()),
+            ("warnings", &report.warnings.len().to_string()),
+            ("conflict", &conflict_sample),
+        ],
+    );
     Ok(json!({
         "ok": true,
         "restoredFiles": report.restored_files,
@@ -593,6 +629,9 @@ mod tests {
             ("SuperResolution", "Mode", "On"),
             ("XeSSFG", "FlowResolution", "Ultra"),
             ("XeSSFG", "UseHudless", "2"),
+            ("DLSSG", "Mode", "Fast"),
+            ("XeSSFG", "Mode", "Ultra"),
+            ("RayReconstruction", "Mode", "INT8"),
             ("FrameGeneration", "Engine", "FSR"),
         ] {
             let mut ini = vec![IniSetting {
@@ -610,10 +649,41 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_unsupported_5x_value() {
-        let mut ini = frames_option("DLSS", "4");
-        let error = normalise_framegen_options(&mut ini).unwrap_err();
-        assert_eq!(error.code, ErrorCode::InvalidArgument);
+    fn accepts_5x_for_dlss_and_clamps_to_4x_for_xess() {
+        let mut dlss_ini = frames_option("DLSS", "4");
+        normalise_framegen_options(&mut dlss_ini).unwrap();
+        assert_eq!(dlss_ini[1].value, "4");
+
+        let mut xess_ini = frames_option("XeSS", "4");
+        normalise_framegen_options(&mut xess_ini).unwrap();
+        assert_eq!(xess_ini[1].value, "3");
+    }
+
+    #[test]
+    fn accepts_043_tier_and_ray_reconstruction_options() {
+        let mut ini = vec![
+            IniSetting {
+                section: "DLSSG".to_string(),
+                key: "Mode".to_string(),
+                value: "Performance".to_string(),
+            },
+            IniSetting {
+                section: "XeSSFG".to_string(),
+                key: "Mode".to_string(),
+                value: "Performance".to_string(),
+            },
+            IniSetting {
+                section: "SuperResolution".to_string(),
+                key: "Mode".to_string(),
+                value: "Auto-PERF".to_string(),
+            },
+            IniSetting {
+                section: "RayReconstruction".to_string(),
+                key: "Mode".to_string(),
+                value: "Mixed".to_string(),
+            },
+        ];
+        normalise_framegen_options(&mut ini).unwrap();
     }
 
     fn unique_dir(name: &str) -> PathBuf {

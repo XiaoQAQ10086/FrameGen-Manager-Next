@@ -29,7 +29,7 @@ pub(crate) fn apply(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let adapter = GpuSpoofService::apply(&paths, request.adapter_index, &request.preset)?;
-    Ok(json!({ "ok": true, "adapter": adapter_json(0, &adapter) }))
+    Ok(json!({ "ok": true, "adapter": adapter_json(request.adapter_index, &adapter) }))
 }
 
 #[derive(Deserialize)]
@@ -55,7 +55,7 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let adapter = GpuSpoofService::restore(&paths, request.adapter_index, mode)?;
-    Ok(json!({ "ok": true, "adapter": adapter_json(0, &adapter) }))
+    Ok(json!({ "ok": true, "adapter": adapter_json(request.adapter_index, &adapter) }))
 }
 
 fn inspection_reply(inspection: &GpuSpoofInspection) -> Value {

@@ -120,7 +120,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
 4. 删除 pack 的 `ownedDirectories`（`pack.json` 声明，例如 `dlssg_sm86`）：先递归清除只读属性，再整目录删除；插件运行时会往里写日志和缓存，这些文件不在 manifest 里，旧实现会把它们算成遗留文件、让每次还原都变成 `Partial`。目录下没有任何“被用户修改的部署文件”时才整目录删除；否则保留并警告。
 5. 收集剩余遗留文件，最多 20 条。
 6. 全部干净（无冲突、无警告、无遗留）才标记 `Restored`；否则 `Partial`，用户可以修复后再次还原。
-7. 还原返回 `RestoreReport`；存在冲突/残留/警告时前端必须显示未完成原因（冲突文件保留在游戏目录），不能提示“还原成功”。
+7. 还原返回 `RestoreReport`；存在冲突/残留/警告时前端必须显示未完成原因（冲突文件保留在游戏目录），不能提示“还原成功”。Electron 版会弹出“还原未完成”弹窗，逐项列出冲突/警告路径，并提供“打开游戏目录”入口。
 
 ## 无记录的部署（清理）
 
@@ -196,11 +196,11 @@ fgm-next inspect <target-dir> --family <id> [--pack-dir <dir>] [--data-dir <dir>
 - `inspect` 只读输出 `NotDeployed/Installed/Outdated/Partial/Conflict/InstalledWithoutManifest` 和明细。
 - `--data-dir` 不传时使用 `AppPaths::create_default`（`FGM_DATA_DIR` / `portable.flag` / `%LOCALAPPDATA%`）。
 
-UI：点击“部署”打开选项面板（代理入口、帧生成引擎、生成帧倍率、一致性档位、DLSS-G 预设、超分；`XeSS` 时额外显示光流分辨率与无 HUD 输入，倍率收敛为 2X/3X/4X）。生成帧倍率提供 2X/3X/4X/6X；选 XeSS 时 6X 置灰，若已选会回落 4X，后端同时校验 `{1,2,3,5}` 并在 XeSS 下把 5 夹到 3。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。Electron 版暂未提供“选择启动 EXE”控件。
+UI：点击“部署”打开选项面板（代理入口、帧生成引擎、生成帧倍率、一致性档位、加速模式、DLSS-G 预设、超分、DLSS 光线重建；`XeSS` 时额外显示光流分辨率与无 HUD 输入，倍率收敛为 2X/3X/4X）。生成帧倍率提供 2X/3X/4X/5X/6X；选 XeSS 时 5X/6X 置灰，若已选会回落 4X，后端同时校验 `{1,2,3,4,5}` 并在 XeSS 下把 4/5 夹到 3。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。
 
 部署弹窗：绿色“部署”按钮；不提供“取消”按钮（右上角关闭或点遮罩退出）；“还原”只有在当前游戏的部署状态可还原、且所选目标目录与部署目录一致时才启用，否则显示灰色锁定。游戏卡片的主动作在部署成功后从“部署”变为“还原”；已部署徽章显示 `已部署 资产版本：<packVersion>`。
 
-显卡检测：帧生成页仍显示当前显卡和驱动，但**不再用 GPU 路由拦截部署**。自资产 0.4.2 起上游支持 RTX 20–50 系（40/50 走 PTX 内核），`NotNeeded` 不再是阻断原因；GTX 16/AMD/Intel 不属于上游支持范围，界面不拦截但运行时不保证生效。Smooth Motion 仍保留自己的显卡门控。资产 0.4.2 的部署文件表与 0.4.1 相同（`version.dll`、`dlssg_sm86.ini`、`dlssg_sm86\`）；5 个备用代理留在 pack 的 `alternatives\` 里，按上游说明只在游戏不加载 `version.dll` 时才换，本程序通过重新部署换槽。旧部署更新时沿用原备份。游戏卡片同时显示 Smooth Motion/ANR 的部署徽章；部署/还原后广播库变更，其他模式页面与重新显示的页面会刷新徽章。
+显卡检测：帧生成页仍显示当前显卡和驱动，但**不再用 GPU 路由拦截部署**。自资产 0.4.2 起上游支持 RTX 20–50 系（40/50 走 PTX 内核），`NotNeeded` 不再是阻断原因；GTX 16/AMD/Intel 不属于上游支持范围，界面不拦截但运行时不保证生效。Smooth Motion 仍保留自己的显卡门控。资产 0.4.3 的部署文件表为 `version.dll`、`dlssg_sm86.ini` 与 `dlssg_sm86\`（含新增的光线重建 `dlssg_sm86\rr\nvngx_dlssd.dll` 与 `rr_kernels.dll`）；5 个备用代理留在 pack 的 `alternatives\` 里，按上游说明只在游戏不加载 `version.dll` 时才换，本程序通过重新部署换槽。旧部署更新时沿用原备份。游戏卡片同时显示 Smooth Motion/ANR 的部署徽章；部署/还原后广播库变更，其他模式页面与重新显示的页面会刷新徽章。
 
 ## 库状态徽章（Rust）
 

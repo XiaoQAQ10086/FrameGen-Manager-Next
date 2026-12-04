@@ -1,16 +1,16 @@
 {
-  "version": "2.4.21",
-  "notes": "【修复】\r\n1.修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修修BUG",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.4.21",
-  "installer": {
-    "name": "FrameGenManagerNext-2.4.21-win-Setup.exe",
-    "size": 183680564,
-    "sha256": "4B6148DB1F0713099E98A2A3CD627AB8DEF43C255A120C8D74E2A9F6C4C39638",
-    "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.21/FrameGenManagerNext-2.4.21-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.21/FrameGenManagerNext-2.4.21-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.21/FrameGenManagerNext-2.4.21-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.4.21/FrameGenManagerNext-2.4.21-win-Setup.exe"
-    ]
-  }
+    "version":  "2.5.0",
+    "notes":  "【更新】\r\n1.跟进上游帧生成0.4.3更新！！！！！！！",
+    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.5.0",
+    "installer":  {
+                      "name":  "FrameGenManagerNext-2.5.0-win-Setup.exe",
+                      "size":  232253866,
+                      "sha256":  "7EB937D011BE3A2F776D5E9CF64476CF17531347009A1D1F9B83EC5AB7EB3C3C",
+                      "urls":  [
+                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
+                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
+                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe",
+                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.0/FrameGenManagerNext-2.5.0-win-Setup.exe"
+                               ]
+                  }
 }

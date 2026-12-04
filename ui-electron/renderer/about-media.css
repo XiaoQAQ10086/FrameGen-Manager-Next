@@ -36,6 +36,11 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 .media-icon img { width: 30px; height: 30px; display: block; }
+html[data-theme="dark"] .media-icon {
+  background: #1a2636;
+  border-color: var(--line);
+  box-shadow: none;
+}
 .media-copy { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .media-copy b { font-size: var(--text-md); font-weight: 700; }
 .media-copy small { color: var(--muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -15,10 +15,10 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
 }
 
-# dlssg_for_sm86 0.4.2 (dlssg-release-0.4.2-x64.zip,
-# sha256 492bbd0c8429af27cf74dabcd51f733c56993d0e2ccf176c503c19ef090b2133),
+# dlssg_for_sm86 0.4.3 (dlssg-release-0.4.3-x64.zip,
+# sha256 abc7ea3813d95558d6d46f5618145d35e413d897f61409e507e5ea951c009560),
 # extracted here with the default version.dll and alternatives\ layout.
-$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.2\extracted'
+$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3\extracted'
 $smRoot = Join-Path $OldRoot 'bundled-sm'
 $dlss5Root = Join-Path $OldRoot 'apps\electron\bundled-dlss5'
 $gitcRoot = Join-Path $RepoRoot 'build\vendor\gitc-2.0.0\extracted'
@@ -241,20 +241,23 @@ $frameGenStock = @(
     [pscustomobject]@{ Section = 'FrameGeneration'; Key = 'Engine'; Value = 'DLSS' },
     [pscustomobject]@{ Section = 'FrameGeneration'; Key = 'MaxGeneratedFrames'; Value = '3' },
     [pscustomobject]@{ Section = 'DLSSG'; Key = 'Optimized'; Value = '1' },
+    [pscustomobject]@{ Section = 'DLSSG'; Key = 'Mode'; Value = 'Quality' },
     [pscustomobject]@{ Section = 'DLSSG'; Key = 'Preset'; Value = 'A' },
+    [pscustomobject]@{ Section = 'XeSSFG'; Key = 'Mode'; Value = 'Quality' },
     [pscustomobject]@{ Section = 'XeSSFG'; Key = 'FlowResolution'; Value = 'Middle' },
     [pscustomobject]@{ Section = 'XeSSFG'; Key = 'UseHudless'; Value = 'Auto' },
     [pscustomobject]@{ Section = 'Logging'; Key = 'Level'; Value = '1' },
     [pscustomobject]@{ Section = 'Logging'; Key = 'Directory'; Value = 'dlssg_sm86\logs' },
     [pscustomobject]@{ Section = 'Runtime'; Key = 'Mode'; Value = 'Bundled' },
-    [pscustomobject]@{ Section = 'SuperResolution'; Key = 'Mode'; Value = 'Off' }
+    [pscustomobject]@{ Section = 'SuperResolution'; Key = 'Mode'; Value = 'Off' },
+    [pscustomobject]@{ Section = 'RayReconstruction'; Key = 'Mode'; Value = 'Off' }
 )
 
 Write-Host 'Generating FrameGen pack...' -ForegroundColor Cyan
 $workspace = New-PackWorkspace -Id 'framegen.sm86'
 $files = [System.Collections.Generic.List[object]]::new()
 
-# 0.4.2 keeps the default proxy at the package root and moves the five
+# 0.4.3 keeps the default proxy at the package root and moves the five
 # alternatives under alternatives\; the deployed layout is unchanged.
 $proxySources = [ordered]@{
     'version.dll' = 'version.dll'
@@ -293,8 +296,8 @@ $ini = New-IniBlock `
 
 Write-PackManifest `
     -Id 'framegen.sm86' `
-    -Version '0.4.2' `
-    -DisplayName 'FrameGen SM86 (assets 0.4.2, runtime 310.9.16)' `
+    -Version '0.4.3' `
+    -DisplayName 'FrameGen SM86 (assets 0.4.3, runtime 310.9.16)' `
     -GpuRoutes @('Sm86', 'Sm75', 'NotNeeded') `
     -OwnedDirectories @('dlssg_sm86') `
     -Files $files `

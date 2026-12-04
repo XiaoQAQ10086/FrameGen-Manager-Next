@@ -78,19 +78,7 @@ impl ProcessLauncher {
         {
             return Err(AppError::new(ErrorCode::InvalidArgument).with("url", uri.to_string()));
         }
-        Command::new("cmd.exe")
-            .args(["/C", "start", ""])
-            .arg(uri)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| {
-                AppError::new(ErrorCode::Internal)
-                    .with("url", uri.to_string())
-                    .with("reason", error.to_string())
-            })
+        crate::platform::open_uri(uri)
     }
 
     /// Requests a restart with a short delay so the UI can show a toast first.
@@ -119,19 +107,7 @@ impl ProcessLauncher {
             return Err(AppError::new(ErrorCode::InvalidArgument).with("url", trimmed.to_string()));
         }
 
-        Command::new("cmd.exe")
-            .args(["/C", "start", ""])
-            .arg(trimmed)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| {
-                AppError::new(ErrorCode::Internal)
-                    .with("url", trimmed.to_string())
-                    .with("reason", error.to_string())
-            })
+        crate::platform::open_uri(trimmed)
     }
 
     pub fn open_url(url: &str) -> Result<(), AppError> {
@@ -144,19 +120,6 @@ impl ProcessLauncher {
             return Err(AppError::new(ErrorCode::InvalidArgument).with("url", trimmed.to_string()));
         }
 
-        let mut command = Command::new("rundll32.exe");
-        command
-            .arg("url.dll,FileProtocolHandler")
-            .arg(trimmed)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| {
-                AppError::new(ErrorCode::Internal)
-                    .with("url", trimmed.to_string())
-                    .with("reason", error.to_string())
-            })
+        crate::platform::open_uri(trimmed)
     }
 }

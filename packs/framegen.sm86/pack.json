@@ -1,198 +1,231 @@
 {
-  "schemaVersion": 1,
-  "id": "framegen.sm86",
-  "version": "0.4.2",
-  "displayName": "FrameGen SM86 (assets 0.4.2, runtime 310.9.16)",
-  "minAppVersion": "2.0.0",
-  "gpuRoutes": [
-    "Sm86",
-    "Sm75",
-    "NotNeeded"
-  ],
-  "files": [
-    {
-      "source": "version.dll",
-      "target": "version.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "8363e97250f1f4345cbf3e75344a5508262c9bbafea5ad7a7f0e2ed97742369a",
-      "size": 815240
-    },
-    {
-      "source": "alternatives/winmm.dll",
-      "target": "winmm.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "77f2867307d7917ad29f09d2ef8ebbc64f250ac66723c527422855151a52e0c4",
-      "size": 825992
-    },
-    {
-      "source": "alternatives/dbghelp.dll",
-      "target": "dbghelp.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "6e6fdb5e97f9b09fbe897e219026fcc7c7755d3cb995b1cdfaf6bf2b5cf19e09",
-      "size": 832648
-    },
-    {
-      "source": "alternatives/dinput8.dll",
-      "target": "dinput8.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "83424ebe94e8b8fcd3f6a8ba4922a089ad93b89db9eeeb356beebf6af6d5525a",
-      "size": 814216
-    },
-    {
-      "source": "alternatives/dxgi.dll",
-      "target": "dxgi.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "d66d24c98cdc45789d0ec537e113a39859a1178b22faecbcd22414ce5099f77b",
-      "size": 815752
-    },
-    {
-      "source": "alternatives/d3d12.dll",
-      "target": "d3d12.dll",
-      "role": "proxy",
-      "required": true,
-      "proxySlot": true,
-      "sha256": "29a6c6fa80f0efac4271d786e1f84da62bc85ae0acab7ff437ca2349cc621977",
-      "size": 815752
-    },
-    {
-      "source": "dlssg_sm86/backend/sm86_backend.dll",
-      "target": "dlssg_sm86/backend/sm86_backend.dll",
-      "role": "runtime",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "93a1b4ac1ae0dd0853c45b59b16c3698035cc8e3a749e34c232eb579e602b8e2",
-      "size": 2328200
-    },
-    {
-      "source": "dlssg_sm86/kernels/fg_kernels.dll",
-      "target": "dlssg_sm86/kernels/fg_kernels.dll",
-      "role": "runtime",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "9882a01f30dd65f36ea1fc6223827e6f86679b99eb09e108eacc51556eea4e18",
-      "size": 11875464
-    },
-    {
-      "source": "dlssg_sm86/runtime/nvngx_dlssg.dll",
-      "target": "dlssg_sm86/runtime/nvngx_dlssg.dll",
-      "role": "runtime",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72",
-      "size": 7506544
-    },
-    {
-      "source": "dlssg_sm86/sr/nvngx_dlss.dll",
-      "target": "dlssg_sm86/sr/nvngx_dlss.dll",
-      "role": "sr",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2",
-      "size": 74187376
-    },
-    {
-      "source": "dlssg_sm86/sr/sr_kernels.dll",
-      "target": "dlssg_sm86/sr/sr_kernels.dll",
-      "role": "sr",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "ea06f9e605b06f9e2644139100d38f86b976c8884c7ad05c76652f16021bb6ee",
-      "size": 106570376
-    },
-    {
-      "source": "dlssg_sm86/xefg/xefg_kernels.dll",
-      "target": "dlssg_sm86/xefg/xefg_kernels.dll",
-      "role": "runtime",
-      "required": true,
-      "proxySlot": false,
-      "sha256": "1d9719d347e423b59400f5912fea87e6c801932810b79e74921b1a30ba7b5318",
-      "size": 17287816
-    }
-  ],
-  "steps": [
-    {
-      "type": "copyFiles"
-    },
-    {
-      "type": "writeIni"
-    }
-  ],
-  "trust": "bundled",
-  "ownedDirectories": [
-    "dlssg_sm86"
-  ],
-  "ini": {
-    "target": "dlssg_sm86.ini",
-    "template": "dlssg_sm86.ini",
-    "mode": "merge",
-    "templateSha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191",
-    "templateSize": 10480,
-    "stockValues": [
-      {
-        "section": "General",
-        "key": "Enabled",
-        "value": "1"
-      },
-      {
-        "section": "FrameGeneration",
-        "key": "Engine",
-        "value": "DLSS"
-      },
-      {
-        "section": "FrameGeneration",
-        "key": "MaxGeneratedFrames",
-        "value": "3"
-      },
-      {
-        "section": "DLSSG",
-        "key": "Optimized",
-        "value": "1"
-      },
-      {
-        "section": "DLSSG",
-        "key": "Preset",
-        "value": "A"
-      },
-      {
-        "section": "XeSSFG",
-        "key": "FlowResolution",
-        "value": "Middle"
-      },
-      {
-        "section": "XeSSFG",
-        "key": "UseHudless",
-        "value": "Auto"
-      },
-      {
-        "section": "Logging",
-        "key": "Level",
-        "value": "1"
-      },
-      {
-        "section": "Logging",
-        "key": "Directory",
-        "value": "dlssg_sm86\\logs"
-      },
-      {
-        "section": "Runtime",
-        "key": "Mode",
-        "value": "Bundled"
-      },
-      {
-        "section": "SuperResolution",
-        "key": "Mode",
-        "value": "Off"
-      }
-    ]
-  }
+    "schemaVersion":  1,
+    "id":  "framegen.sm86",
+    "version":  "0.4.3",
+    "displayName":  "FrameGen SM86 (assets 0.4.3, runtime 310.9.16)",
+    "minAppVersion":  "2.0.0",
+    "gpuRoutes":  [
+                      "Sm86",
+                      "Sm75",
+                      "NotNeeded"
+                  ],
+    "files":  [
+                  {
+                      "source":  "version.dll",
+                      "target":  "version.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "db33d7c17abbe52c0f67a6efccb22831221535368b93d7da174512d53c91d5b6",
+                      "size":  877296
+                  },
+                  {
+                      "source":  "alternatives/winmm.dll",
+                      "target":  "winmm.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "4280a3feef70d8bdfbbb4cccaaba4b9b9f281acfd406618842b633c84ed95734",
+                      "size":  888560
+                  },
+                  {
+                      "source":  "alternatives/dbghelp.dll",
+                      "target":  "dbghelp.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "3d5cdfa3ac304d11e3dd660fec7d79ea748ee5728de8a4be46378a2a4b966b88",
+                      "size":  895216
+                  },
+                  {
+                      "source":  "alternatives/dinput8.dll",
+                      "target":  "dinput8.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "2665009c2c35e8dc54f90da2c593a47d0ecfe53ec5321d8c54ae6dd4a8f9a156",
+                      "size":  876784
+                  },
+                  {
+                      "source":  "alternatives/dxgi.dll",
+                      "target":  "dxgi.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "48e80b6d12b1c0ab9f999e5cdf3c114dfe9307375c88cb12da89deacaa93c75b",
+                      "size":  877808
+                  },
+                  {
+                      "source":  "alternatives/d3d12.dll",
+                      "target":  "d3d12.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "606c2a0ac30a5ae84c880b591148efea58d0215b23adeea84685b74a0b86e8c4",
+                      "size":  877808
+                  },
+                  {
+                      "source":  "dlssg_sm86/backend/sm86_backend.dll",
+                      "target":  "dlssg_sm86/backend/sm86_backend.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "bc2cb4a266c8248cf77c02eddb2da6f32a04b3f52f7c5d339403dad84a3da10f",
+                      "size":  2777328
+                  },
+                  {
+                      "source":  "dlssg_sm86/kernels/fg_kernels.dll",
+                      "target":  "dlssg_sm86/kernels/fg_kernels.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "d57cbe0edb456da92fe61220a881b176e2d88190c1e4723f846842205dfa3bbf",
+                      "size":  19995888
+                  },
+                  {
+                      "source":  "dlssg_sm86/rr/nvngx_dlssd.dll",
+                      "target":  "dlssg_sm86/rr/nvngx_dlssd.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf",
+                      "size":  79669360
+                  },
+                  {
+                      "source":  "dlssg_sm86/rr/rr_kernels.dll",
+                      "target":  "dlssg_sm86/rr/rr_kernels.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "8e4695b6c80ebd3bf647c0fe8e5ecbef09fe660ca20e0e45a5d49b3a99088364",
+                      "size":  7882480
+                  },
+                  {
+                      "source":  "dlssg_sm86/runtime/nvngx_dlssg.dll",
+                      "target":  "dlssg_sm86/runtime/nvngx_dlssg.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72",
+                      "size":  7506544
+                  },
+                  {
+                      "source":  "dlssg_sm86/sr/nvngx_dlss.dll",
+                      "target":  "dlssg_sm86/sr/nvngx_dlss.dll",
+                      "role":  "sr",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2",
+                      "size":  74187376
+                  },
+                  {
+                      "source":  "dlssg_sm86/sr/sr_kernels.dll",
+                      "target":  "dlssg_sm86/sr/sr_kernels.dll",
+                      "role":  "sr",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "eff57889e9f1a0a8a689c9d42f9d38c1ae6e978952eed04169d0c4da23ea6816",
+                      "size":  24449776
+                  },
+                  {
+                      "source":  "dlssg_sm86/xefg/xefg_kernels.dll",
+                      "target":  "dlssg_sm86/xefg/xefg_kernels.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "ffe687a1d9fb68ccecc6a57fe98ab48be317a81a01dd3d51af085c12b77a6b6d",
+                      "size":  24363248
+                  }
+              ],
+    "steps":  [
+                  {
+                      "type":  "copyFiles"
+                  },
+                  {
+                      "type":  "writeIni"
+                  }
+              ],
+    "trust":  "bundled",
+    "ownedDirectories":  [
+                             "dlssg_sm86"
+                         ],
+    "ini":  {
+                "target":  "dlssg_sm86.ini",
+                "template":  "dlssg_sm86.ini",
+                "mode":  "merge",
+                "templateSha256":  "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830",
+                "templateSize":  2497,
+                "stockValues":  [
+                                    {
+                                        "section":  "General",
+                                        "key":  "Enabled",
+                                        "value":  "1"
+                                    },
+                                    {
+                                        "section":  "FrameGeneration",
+                                        "key":  "Engine",
+                                        "value":  "DLSS"
+                                    },
+                                    {
+                                        "section":  "FrameGeneration",
+                                        "key":  "MaxGeneratedFrames",
+                                        "value":  "3"
+                                    },
+                                    {
+                                        "section":  "DLSSG",
+                                        "key":  "Optimized",
+                                        "value":  "1"
+                                    },
+                                    {
+                                        "section":  "DLSSG",
+                                        "key":  "Mode",
+                                        "value":  "Quality"
+                                    },
+                                    {
+                                        "section":  "DLSSG",
+                                        "key":  "Preset",
+                                        "value":  "A"
+                                    },
+                                    {
+                                        "section":  "XeSSFG",
+                                        "key":  "Mode",
+                                        "value":  "Quality"
+                                    },
+                                    {
+                                        "section":  "XeSSFG",
+                                        "key":  "FlowResolution",
+                                        "value":  "Middle"
+                                    },
+                                    {
+                                        "section":  "XeSSFG",
+                                        "key":  "UseHudless",
+                                        "value":  "Auto"
+                                    },
+                                    {
+                                        "section":  "Logging",
+                                        "key":  "Level",
+                                        "value":  "1"
+                                    },
+                                    {
+                                        "section":  "Logging",
+                                        "key":  "Directory",
+                                        "value":  "dlssg_sm86\\logs"
+                                    },
+                                    {
+                                        "section":  "Runtime",
+                                        "key":  "Mode",
+                                        "value":  "Bundled"
+                                    },
+                                    {
+                                        "section":  "SuperResolution",
+                                        "key":  "Mode",
+                                        "value":  "Off"
+                                    },
+                                    {
+                                        "section":  "RayReconstruction",
+                                        "key":  "Mode",
+                                        "value":  "Off"
+                                    }
+                                ]
+            }
 }

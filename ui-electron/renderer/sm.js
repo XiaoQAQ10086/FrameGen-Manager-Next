@@ -6,7 +6,7 @@ import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
 
-let statuses = null;
+let statuses = new Map();
 let modes = {};
 let serial = 0;
 let cachedKey = '';
@@ -50,7 +50,7 @@ export async function renderSm(root) {
 
   renderCompat($('[data-role="compat"]', root));
   const key = state.games.map((game) => game.renderExe || game.id).join('|');
-  const cacheHit = statuses && cachedKey === key && current === serial && state.section === 'smooth-motion';
+  const cacheHit = statuses.size > 0 && cachedKey === key && current === serial && state.section === 'smooth-motion';
   if (cacheHit) {
     renderGames(root);
     bind(root);
@@ -80,7 +80,7 @@ function renderCompat(panel) {
     <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
     <div class="kv2"><span>${t('smMinimum')}</span><b class="badge">616.64</b></div>
-    <p class="hint">${gpu ? (gpu.driverSupported ? t('smDriverOk') : t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' })) : t('gpuMissing')}</p>
+    <p class="hint">${gpu ? (gpu.driverSupported ? t('smDriverOk') : esc(t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' }))) : t('gpuMissing')}</p>
     ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
 }
 
@@ -88,17 +88,18 @@ async function load() {
   try {
     const modeReply = await call('gameModes', {});
     modes = Object.fromEntries((modeReply.modes || []).map((mode) => [mode.gameId, mode]));
-    statuses = state.games
-      .filter((game) => typeof game.renderExe === 'string' && game.renderExe.length > 0)
-      .map((game) => {
-        const mode = modes[game.id] || {};
-        return {
-          enabled: mode.smoothMotion === 'on' ? true : (mode.smoothMotion === 'off' ? false : null),
-          profiles: mode.smoothMotionProfiles || [],
-          ours: Boolean(mode.smoothMotionOurs),
-          detail: mode.smoothMotionDetail || null,
-        };
+    const next = new Map();
+    for (const game of state.games) {
+      if (typeof game.renderExe !== 'string' || game.renderExe.length === 0) continue;
+      const mode = modes[game.id] || {};
+      next.set(game.id, {
+        enabled: mode.smoothMotion === 'on' ? true : (mode.smoothMotion === 'off' ? false : null),
+        profiles: mode.smoothMotionProfiles || [],
+        ours: Boolean(mode.smoothMotionOurs),
+        detail: mode.smoothMotionDetail || null,
       });
+    }
+    statuses = next;
     cachedAt = Date.now();
   } catch (error) {
     toast(`${t('smOperationFailed')}: ${error.message}`, 'error');
@@ -106,10 +107,7 @@ async function load() {
 }
 
 function statusFor(game) {
-  const index = state.games
-    .filter((item) => typeof item.renderExe === 'string' && item.renderExe.length > 0)
-    .findIndex((item) => item.id === game.id);
-  return statuses[index] || {};
+  return statuses.get(game.id) || {};
 }
 
 function renderGames(root) {

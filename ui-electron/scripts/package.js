@@ -35,7 +35,7 @@ async function main() {
   pruneLocales(path.join(stage, 'locales'));
 
   fs.mkdirSync(appStage, { recursive: true });
-  for (const name of ['main.js', 'preload.js', 'renderer', 'native']) {
+  for (const name of ['main.js', 'main', 'preload.js', 'renderer', 'native']) {
     fs.cpSync(path.join(root, name), path.join(appStage, name), { recursive: true });
   }
   const feedbackKey = path.join(root, 'feedback.local.json');

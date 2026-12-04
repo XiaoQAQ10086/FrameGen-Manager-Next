@@ -53,9 +53,8 @@ fn read_string(path: &Path, key: &str) -> Option<String> {
             )
         };
         if ok != 0 && !pointer.is_null() && length > 0 {
-            let units =
-                unsafe { std::slice::from_raw_parts(pointer.cast::<u16>(), length as usize / 2) };
-            let text = utf16z(units);
+            let units = unsafe { read_unaligned_u16s(pointer.cast::<u16>(), length as usize) };
+            let text = utf16z(&units);
             if !text.is_empty() {
                 return Some(text);
             }
@@ -80,12 +79,18 @@ fn translations(block: &[u8]) -> Vec<String> {
         return Vec::new();
     }
 
-    let units = unsafe { std::slice::from_raw_parts(pointer.cast::<u16>(), length as usize / 2) };
+    let units = unsafe { read_unaligned_u16s(pointer.cast::<u16>(), length as usize / 2) };
     units
         .as_chunks::<2>()
         .0
         .iter()
         .map(|pair| format!("{:04X}{:04X}", pair[0], pair[1]))
+        .collect()
+}
+
+unsafe fn read_unaligned_u16s(pointer: *const u16, count: usize) -> Vec<u16> {
+    (0..count)
+        .map(|index| unsafe { std::ptr::read_unaligned(pointer.add(index)) })
         .collect()
 }
 
@@ -99,4 +104,26 @@ fn utf16z(units: &[u16]) -> String {
         .position(|unit| *unit == 0)
         .unwrap_or(units.len());
     String::from_utf16_lossy(&units[..end]).trim().to_string()
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn reads_full_company_and_product_names_from_system_dll() {
+        let root = std::env::var_os("SystemRoot").expect("SystemRoot should be set on Windows");
+        let kernel32 = PathBuf::from(root).join("System32").join("kernel32.dll");
+        let company = company_name(&kernel32).expect("kernel32.dll should have CompanyName");
+        assert!(
+            company.contains("Microsoft"),
+            "expected full CompanyName without truncation, got {company:?}"
+        );
+        let product = product_name(&kernel32).expect("kernel32.dll should have ProductName");
+        assert!(
+            product.contains("Windows"),
+            "expected full ProductName without truncation, got {product:?}"
+        );
+    }
 }

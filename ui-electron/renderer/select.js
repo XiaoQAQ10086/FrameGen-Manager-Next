@@ -1,13 +1,15 @@
 let openWrap = null;
 let openMenu = null;
 
-function closeOpen() {
+function closeOpen({ restoreFocus = false } = {}) {
+  const trigger = openWrap?.querySelector('.select-trigger');
   openWrap?.classList.remove('open');
-  openWrap?.querySelector('.select-trigger')?.setAttribute('aria-expanded', 'false');
+  trigger?.setAttribute('aria-expanded', 'false');
   openMenu?.classList.remove('open');
   openMenu?.remove();
   openWrap = null;
   openMenu = null;
+  if (restoreFocus && trigger?.isConnected) trigger.focus();
 }
 
 function positionMenu(trigger, menu) {
@@ -55,22 +57,64 @@ export function enhanceSelect(select) {
   select.dataset.customSelect = '1';
   select.tabIndex = -1;
   select.setAttribute('aria-hidden', 'true');
-  const wrap = document.createElement('div');
-  wrap.className = 'select-wrap';
+  const existingWrap = select.parentElement?.classList.contains('select-wrap') ? select.parentElement : null;
+  const wrap = existingWrap || document.createElement('div');
+  if (!existingWrap) {
+    wrap.className = 'select-wrap';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+  }
   if (select.classList.contains('lang-select')) wrap.classList.add('select-wrap-lang');
-  select.parentNode.insertBefore(wrap, select);
-  wrap.appendChild(select);
 
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'select-trigger';
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
+  const ariaLabel = select.getAttribute('aria-label');
+  if (ariaLabel) trigger.setAttribute('aria-label', ariaLabel);
 
   const menu = document.createElement('div');
   menu.className = 'select-menu';
   menu.setAttribute('role', 'listbox');
   wrap.appendChild(trigger);
+
+  const openAndFocus = (focusMenu = false) => {
+    closeOpen();
+    document.body.appendChild(menu);
+    positionMenu(trigger, menu);
+    openWrap = wrap;
+    openMenu = menu;
+    wrap.classList.add('open');
+    menu.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    if (focusMenu) {
+      const target = menu.querySelector('.select-option.selected:not(:disabled)')
+        || menu.querySelector('.select-option:not(:disabled)');
+      target?.focus();
+    }
+  };
+
+  menu.addEventListener('keydown', (event) => {
+    const items = [...menu.querySelectorAll('.select-option:not(:disabled)')];
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length].focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length].focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    } else if (event.key === 'Tab') {
+      closeOpen();
+    }
+  });
 
   const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
   Object.defineProperty(select, 'value', {
@@ -97,14 +141,15 @@ export function enhanceSelect(select) {
       closeOpen();
       return;
     }
-    closeOpen();
-    document.body.appendChild(menu);
-    positionMenu(trigger, menu);
-    openWrap = wrap;
-    openMenu = menu;
-    wrap.classList.add('open');
-    menu.classList.add('open');
-    trigger.setAttribute('aria-expanded', 'true');
+    openAndFocus(false);
+  });
+
+  trigger.addEventListener('keydown', (event) => {
+    if (select.disabled) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openAndFocus(true);
+    }
   });
 
   refresh(select, trigger, menu);
@@ -116,6 +161,7 @@ export function enhanceSelects(root = document) {
 
 export function observeSelects() {
   new MutationObserver((mutations) => {
+    if (openWrap && !openWrap.isConnected) closeOpen();
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         if (!(node instanceof Element)) continue;
@@ -137,7 +183,7 @@ document.addEventListener('click', (event) => {
   if (!isInsideOpen(event.target)) closeOpen();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeOpen();
+  if (event.key === 'Escape' && openWrap) closeOpen({ restoreFocus: true });
 });
 window.addEventListener('resize', closeOpen);
 window.addEventListener('scroll', (event) => {

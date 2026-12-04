@@ -7,6 +7,8 @@
   <title>FrameGen Manager-Next</title>
   <script src="boot-theme.js"></script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles-modals.css" />
+  <link rel="stylesheet" href="styles-views.css" />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="announcement.css" />
   <link rel="stylesheet" href="about-media.css" />
@@ -23,15 +25,15 @@
         </div>
       </div>
 
-      <nav class="nav" id="nav">
+      <nav class="nav" id="nav" aria-label="Primary">
         <span class="nav-indicator" aria-hidden="true"></span>
         <button type="button" data-page="framegen" class="nav-item active"><span data-nav="navFrameGeneration"></span></button>
         <button type="button" data-page="smooth-motion" class="nav-item"><span data-nav="navSmoothMotion"></span></button>
         <button type="button" data-page="dlss5" class="nav-item"><span data-nav="navDlss5"></span></button>
         <button type="button" data-page="anr" class="nav-item"><span data-nav="navAnr"></span></button>
-        <button type="button" data-page="logs" class="nav-item"><span class="nav-icon">≡</span><span data-nav="navLogs"></span></button>
-        <button type="button" data-page="about" class="nav-item"><span class="nav-icon">ⓘ</span><span data-nav="navAbout"></span></button>
-        <button type="button" data-page="donate" class="nav-item"><span class="nav-icon">♡</span><span data-nav="navDonate"></span></button>
+        <button type="button" data-page="logs" class="nav-item"><span class="nav-icon" aria-hidden="true">≡</span><span data-nav="navLogs"></span></button>
+        <button type="button" data-page="about" class="nav-item"><span class="nav-icon" aria-hidden="true">ⓘ</span><span data-nav="navAbout"></span></button>
+        <button type="button" data-page="donate" class="nav-item"><span class="nav-icon" aria-hidden="true">♡</span><span data-nav="navDonate"></span></button>
       </nav>
       <div class="lang-box">
         <span class="lang-label" data-nav="languageLabel"></span>

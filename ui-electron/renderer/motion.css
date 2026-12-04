@@ -63,7 +63,6 @@
 
 #modal-root .modal {
   animation: modalIn var(--motion-enter) var(--motion-ease) both;
-  box-shadow: 0 28px 70px rgba(18, 30, 52, .22), 0 4px 12px rgba(18, 30, 52, .08);
 }
 
 @keyframes overlayIn {
@@ -98,12 +97,3 @@
 
 /* The legacy page-host already provides the page padding. */
 .view > .page { padding: 0; }
-
-.gp-cancel {
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: 11.5px;
-  cursor: pointer;
-  padding: 0 2px;
-}

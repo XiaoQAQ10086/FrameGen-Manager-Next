@@ -23,7 +23,7 @@ export async function renderAnr(root) {
         </div>
         <div class="lh-actions">
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
-          <button class="btn" data-action="removed" type="button">${t('removedTitle')}</button>
+          <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
@@ -79,9 +79,9 @@ function renderPackage(root) {
     <div class="ctitle">${t('anrPackageTitle')}</div>
     <div class="chips"><span class="chip ${packageInfo ? 'ok' : 'dim'}">${packageInfo ? t('anrPackageReady') : t('anrNotDownloaded')}</span></div>
     <p class="hint">${packageInfo
-      ? `${t('anrPackageVersion', { version: packageInfo.version })}${packageInfo.kind === 'addon' ? t('anrPackageAddon') : t('anrPackageFull')}`
+      ? `${esc(t('anrPackageVersion', { version: packageInfo.version }))}${packageInfo.kind === 'addon' ? t('anrPackageAddon') : t('anrPackageFull')}`
       : t('anrPackageMissing')}</p>
-    <p class="hint">${gpu ? t('anrCurrentGpu', { name: gpu.name, driver: gpu.driverVersion }) : t('gpuMissing')}</p>
+    <p class="hint">${gpu ? esc(t('anrCurrentGpu', { name: gpu.name, driver: gpu.driverVersion })) : t('gpuMissing')}</p>
     <button class="btn primary wide" data-action="download" type="button">${t('anrDownloadOnline')}</button>
     <button class="btn wide" data-action="import" type="button">${t('anrImportZip')}</button>
     <div class="anr-cloud">
@@ -110,7 +110,7 @@ function cardMarkup(game, index) {
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
   const conflict = framegenOn || smOn;
   const blocked = !packageInfo || (conflict && !deployed);
-  const blockedTitle = framegenOn ? t('framegenConflict') : t('smConflict');
+  const blockedTitle = !packageInfo ? t('anrPackageMissing') : (framegenOn ? t('framegenConflict') : t('smConflict'));
   const anrVersion = mode.anrVersion || mode.anrPackVersion;
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
   const cover = state.covers[game.id];

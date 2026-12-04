@@ -65,34 +65,12 @@ function themedWindowBackground(theme = settingsTheme()) {
 }
 
 const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
+const { getElevatedSpoofMode, runElevatedSpoof, elevateSpoof } = require('./main/elevate');
+const { registerFeedbackHandlers } = require('./main/feedback');
 
-function argValue(prefix) {
-  const found = process.argv.find((arg) => arg.startsWith(prefix));
-  return found ? found.slice(prefix.length) : '';
-}
-
-const elevatedSpoofMode = argValue('--elevated-spoof=');
+const elevatedSpoofMode = getElevatedSpoofMode();
 if (elevatedSpoofMode) {
-  const adapterIndex = Number(argValue('--spoof-adapter=') || 0);
-  const preset = Buffer.from(argValue('--spoof-preset='), 'base64').toString('utf8');
-  const mode = argValue('--spoof-mode=') || 'backup';
-  const resultPath = argValue('--spoof-result=');
-  (async () => {
-    let result;
-    try {
-      const name = elevatedSpoofMode === 'restore' ? 'gpuSpoof.restore' : 'gpuSpoof.apply';
-      const payload = elevatedSpoofMode === 'restore'
-        ? { adapterIndex, mode }
-        : { adapterIndex, preset };
-      result = JSON.parse(await native.invoke(name, payload));
-    } catch (error) {
-      result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
-    }
-    try {
-      if (resultPath) fs.writeFileSync(resultPath, JSON.stringify(result), 'utf8');
-    } catch {}
-    app.exit(result && result.ok ? 0 : 1);
-  })();
+  runElevatedSpoof({ app, native, mode: elevatedSpoofMode });
 }
 
 // One window per user session. A second launch focuses the existing window
@@ -199,6 +177,18 @@ function createWindow() {
   });
   window.setMenu(null);
   applyWindowCorners(window);
+  const indexHtmlPath = path.resolve(__dirname, 'renderer', 'index.html');
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol === 'file:' && path.resolve(decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1')) === indexHtmlPath) {
+        return;
+      }
+    } catch {}
+    event.preventDefault();
+  });
+  window.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   const query = {};
   if (process.env.FGM_PROTO_DEMO) query.demo = process.env.FGM_PROTO_DEMO;
   if (process.env.FGM_PROTO_PAGE) query.page = process.env.FGM_PROTO_PAGE;
@@ -235,64 +225,6 @@ ipcMain.on('fgm:perf', (_event, entry) => {
   if (entry && typeof entry.name === 'string') writePerf('renderer', entry.name, entry.at, entry.detail);
 });
 
-const { spawn } = require('node:child_process');
-
-function psQuote(value) {
-  return `'${String(value).replace(/'/g, "''")}'`;
-}
-
-// GPU name spoofing writes HKLM, so the main process cannot do it without an
-// elevated token. Relaunch ourselves in a headless elevated mode, wait for the
-// result file, and hand the result back to the renderer.
-function elevateSpoof(name, payload) {
-  return new Promise((resolve) => {
-    const resultPath = path.join(
-      app.getPath('temp'),
-      `fgm-spoof-${process.pid}-${Date.now()}.json`,
-    );
-    const mode = name === 'gpuSpoof.restore' ? 'restore' : 'apply';
-    const args = [
-      `--elevated-spoof=${mode}`,
-      `--spoof-adapter=${Number(payload.adapterIndex) || 0}`,
-      `--spoof-preset=${Buffer.from(String(payload.preset || ''), 'utf8').toString('base64')}`,
-      `--spoof-mode=${String(payload.mode || 'backup')}`,
-      `--spoof-result=${resultPath}`,
-    ];
-    const commandArgs = packaged ? args : [appRoot, ...args];
-    const argList = commandArgs
-      .map((arg) => psQuote(arg.includes(' ') ? `"${arg}"` : arg))
-      .join(',');
-    const script = `$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${argList}) -Verb RunAs -PassThru -Wait; exit $p.ExitCode } catch { exit 1223 }`;
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      windowsHide: true,
-      stdio: 'ignore',
-    });
-    child.on('error', () => {
-      resolve({ ok: false, code: 'ElevationFailed', message: 'administrator elevation failed' });
-    });
-    child.on('close', (code) => {
-      let parsed = null;
-      try {
-        parsed = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
-      } catch {}
-      try {
-        fs.unlinkSync(resultPath);
-      } catch {}
-      if (parsed) {
-        resolve(parsed);
-        return;
-      }
-      resolve({
-        ok: false,
-        code: code === 1223 ? 'ElevationCancelled' : 'ElevationFailed',
-        message: code === 1223
-          ? 'administrator elevation was cancelled'
-          : 'administrator elevation failed',
-      });
-    });
-  });
-}
-
 ipcMain.handle('fgm:call', async (_event, name, payload) => {
   const callStart = perfEnabled ? performance.now() : 0;
   let callOk = true;
@@ -308,7 +240,7 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
       && data.code === 'AccessDenied'
       && (name === 'gpuSpoof.apply' || name === 'gpuSpoof.restore')
     ) {
-      data = await elevateSpoof(name, payload || {});
+      data = await elevateSpoof({ app, packaged, appRoot, name, payload: payload || {} });
     }
     if (data && data.ok === false) {
       return {
@@ -341,203 +273,20 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
 });
 
 
-const FEEDBACK_API = 'https://laobiao-feedback.pages.dev/api/feedback';
-const FEEDBACK_QUERY = 'https://laobiao-feedback.pages.dev/api/feedback/query';
-const FEEDBACK_UA = `FrameGen-Manager-Next/${app.getVersion()}`;
-const feedbackHistoryPath = () => path.join(process.env.FGM_DATA_DIR, 'state', 'feedback-history.json');
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+registerFeedbackHandlers({ ipcMain, app, rootDir: __dirname });
 
-function feedbackKey() {
-  if (process.env.FGM_FEEDBACK_KEY) return process.env.FGM_FEEDBACK_KEY;
+ipcMain.handle('fgm:openUrl', (_event, url) => {
+  let parsed;
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'feedback.local.json'), 'utf8')).uploadKey || '';
+    parsed = new URL(String(url));
   } catch {
-    return '';
+    throw new Error('Invalid URL');
   }
-}
-
-function loadFeedbackHistory() {
-  try {
-    const items = JSON.parse(fs.readFileSync(feedbackHistoryPath(), 'utf8'));
-    return Array.isArray(items) ? items : [];
-  } catch {
-    return [];
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`Disallowed URL protocol: ${parsed.protocol}`);
   }
-}
-
-function saveFeedbackHistory(items) {
-  const trimmed = items.slice(0, 30);
-  fs.mkdirSync(path.dirname(feedbackHistoryPath()), { recursive: true });
-  fs.writeFileSync(feedbackHistoryPath(), JSON.stringify(trimmed, null, 2));
-}
-
-function sanitizedHistory() {
-  return loadFeedbackHistory().map(({ id, time, summary, type, statusText, reply, lastReadReply, lastReadStatus }) => {
-    const text = statusText || '待处理';
-    const unread = (reply && reply !== (lastReadReply || ''))
-      || (text === '已完成' && lastReadStatus !== '已完成');
-    return {
-      id, time, summary, type, statusText: text, reply: reply || '', unread: Boolean(unread),
-    };
-  });
-}
-
-ipcMain.handle('fgm:feedbackSubmit', async (_event, payload = {}) => {
-  const key = feedbackKey();
-  if (!key) {
-    return { ok: false, error: { code: 'unauthorized', message: '客户端缺少反馈密钥，请更新软件。' } };
-  }
-  const description = String(payload.description || '').trim();
-  if (!description) {
-    return { ok: false, error: { code: 'description_required', message: '请填写详细说明。' } };
-  }
-  if (description.length > 5000) {
-    return { ok: false, error: { code: 'description_too_long', message: '详细说明不能超过 5000 字符。' } };
-  }
-  const type = payload.type === 'suggestion' ? 'suggestion' : 'issue';
-  const contact = String(payload.contact || '').slice(0, 200);
-  const meta = JSON.stringify(payload.meta || {}).slice(0, 4000);
-  let logBuffer = null;
-  let logName = '';
-  if (payload.logPath) {
-    try {
-      logBuffer = fs.readFileSync(String(payload.logPath));
-      if (logBuffer.length > 2 * 1024 * 1024) {
-        return { ok: false, error: { code: 'log_too_large', message: '日志压缩包超过 2MB。' } };
-      }
-      logName = path.basename(String(payload.logPath));
-    } catch {
-      return { ok: false, error: { code: 'log_missing', message: '日志压缩包读取失败，请重试。' } };
-    }
-  }
-
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const form = new FormData();
-      form.set('type', type);
-      form.set('description', description);
-      form.set('app', 'FrameGen Manager Next');
-      form.set('version', String(payload.version || ''));
-      form.set('contact', contact);
-      form.set('meta', meta);
-      if (logBuffer) {
-        form.set('log', new Blob([logBuffer], { type: 'application/zip' }), logName);
-      }
-      const response = await fetch(FEEDBACK_API, {
-        method: 'POST',
-        headers: { 'x-upload-key': key, 'User-Agent': FEEDBACK_UA },
-        body: form,
-        signal: AbortSignal.timeout(90000),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.ok) {
-        const items = loadFeedbackHistory();
-        items.unshift({
-          id: data.id,
-          key: data.key,
-          time: Date.now(),
-          type,
-          summary: description.slice(0, 160),
-          statusText: data.statusText || '待处理',
-          reply: '',
-        });
-        saveFeedbackHistory(items);
-        return { ok: true, id: data.id, statusText: data.statusText || '待处理' };
-      }
-      if (response.status >= 500 && attempt < 2) {
-        await sleep(attempt === 0 ? 2000 : 5000);
-        continue;
-      }
-      if (response.status === 401) {
-        return { ok: false, error: { code: 'unauthorized', message: '客户端版本过旧，请下载新版后再反馈。' } };
-      }
-      return { ok: false, error: { code: data.error || 'upload_failed', message: `上传失败（HTTP ${response.status}）。` } };
-    } catch (error) {
-      if (attempt < 2) {
-        await sleep(attempt === 0 ? 2000 : 5000);
-        continue;
-      }
-      return { ok: false, error: { code: 'network', message: `网络错误：${error.message || error}` } };
-    }
-  }
-  return { ok: false, error: { code: 'upload_failed', message: '上传失败，请稍后重试。' } };
+  return shell.openExternal(parsed.toString());
 });
-
-async function queryOne(item) {
-  const url = `https://laobiao-feedback.pages.dev/api/feedback/status?id=${encodeURIComponent(item.id)}&k=${encodeURIComponent(item.key)}`;
-  const response = await fetch(url, {
-    headers: { 'User-Agent': FEEDBACK_UA },
-    signal: AbortSignal.timeout(4000),
-  });
-  const data = await response.json().catch(() => ({}));
-  return response.ok && data.ok ? data : null;
-}
-
-ipcMain.handle('fgm:feedbackHistory', async (_event, payload = {}) => {
-  const items = loadFeedbackHistory();
-  let syncFailed = false;
-  let syncError = '';
-  if (items.length && feedbackKey()) {
-    let batch = null;
-    try {
-      const response = await fetch(FEEDBACK_QUERY, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'User-Agent': FEEDBACK_UA },
-        body: JSON.stringify(items.map((item) => ({ id: item.id, k: item.key }))),
-        signal: AbortSignal.timeout(8000),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (data.ok && Array.isArray(data.items)) batch = data.items;
-      else syncError = `HTTP ${response.status}`;
-    } catch (error) {
-      syncError = String(error.message || error);
-    }
-    if (!batch) {
-      const singles = [];
-      for (const item of items.slice(0, 5)) {
-        try {
-          const remote = await queryOne(item);
-          if (remote) singles.push({ ...remote, ok: true });
-        } catch {}
-      }
-      if (singles.length) batch = singles;
-      else syncFailed = true;
-    }
-    if (batch) {
-      const byId = new Map(batch.filter((item) => item.ok).map((item) => [item.id, item]));
-      for (const item of items) {
-        const remote = byId.get(item.id);
-        if (remote) {
-          item.statusText = remote.statusText || item.statusText;
-          item.reply = remote.reply || '';
-        }
-      }
-      saveFeedbackHistory(items);
-    }
-  }
-  if (payload.markRead) {
-    for (const item of items) {
-      item.lastReadReply = item.reply || '';
-      item.lastReadStatus = item.statusText || '';
-    }
-    saveFeedbackHistory(items);
-  }
-  const history = sanitizedHistory();
-  return {
-    ok: true,
-    items: history,
-    hasUnread: history.some((item) => item.unread),
-    syncFailed,
-    syncError,
-  };
-});
-
-ipcMain.handle('fgm:feedbackDelete', (_event, id) => {
-  saveFeedbackHistory(loadFeedbackHistory().filter((item) => item.id !== String(id)));
-  return { ok: true };
-});
-
-ipcMain.handle('fgm:openUrl', (_event, url) => shell.openExternal(String(url)));
 
 ipcMain.handle('fgm:quit', () => app.exit(0));
 

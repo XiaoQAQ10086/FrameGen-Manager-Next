@@ -17,7 +17,17 @@ impl UpdateLauncher {
         let staging = std::env::temp_dir()
             .join("FrameGen-Manager-Next")
             .join("updates");
-        if !downloaded.starts_with(&staging) {
+        let canonical_staging = std::fs::canonicalize(&staging).map_err(|error| {
+            AppError::new(ErrorCode::InvalidPath)
+                .with("path", staging.display().to_string())
+                .with("reason", error.to_string())
+        })?;
+        let canonical_downloaded = std::fs::canonicalize(downloaded).map_err(|error| {
+            AppError::new(ErrorCode::InvalidPath)
+                .with("path", downloaded.display().to_string())
+                .with("reason", error.to_string())
+        })?;
+        if !canonical_downloaded.starts_with(&canonical_staging) {
             return Err(AppError::new(ErrorCode::InvalidPath)
                 .with("path", downloaded.display().to_string())
                 .with(

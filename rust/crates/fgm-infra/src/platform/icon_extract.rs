@@ -29,7 +29,6 @@ struct Guid {
 struct GdiplusStartupInput {
     version: u32,
     callback: *const c_void,
-    callback_data: *mut c_void,
     suppress_background: i32,
     suppress_external_codecs: i32,
 }
@@ -119,7 +118,6 @@ pub fn extract_exe_icon(exe: &Path, destination: &Path) -> Result<(), AppError> 
     let input = GdiplusStartupInput {
         version: 1,
         callback: std::ptr::null(),
-        callback_data: std::ptr::null_mut(),
         suppress_background: 1,
         suppress_external_codecs: 0,
     };
@@ -158,4 +156,17 @@ pub fn extract_exe_icon(exe: &Path, destination: &Path) -> Result<(), AppError> 
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GdiplusStartupInput;
+
+    #[test]
+    fn gdiplus_startup_input_matches_windows_abi_size() {
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(std::mem::size_of::<GdiplusStartupInput>(), 24);
+        #[cfg(target_pointer_width = "32")]
+        assert_eq!(std::mem::size_of::<GdiplusStartupInput>(), 16);
+    }
 }

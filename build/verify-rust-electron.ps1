@@ -19,7 +19,6 @@ try {
     Invoke-Step "cargo fmt" { cargo fmt --all -- --check }
     Invoke-Step "cargo clippy" { cargo clippy --workspace --all-targets --all-features -- -D warnings }
     Invoke-Step "cargo test" { cargo test --workspace }
-    Invoke-Step "cargo build fgm-node" { cargo build --release -p fgm-node }
 }
 finally { Pop-Location }
 
@@ -36,6 +35,24 @@ try {
     }
 }
 finally { Pop-Location }
+
+$electronRoot = Join-Path $root "ui-electron"
+$overHard = @()
+Get-ChildItem -Path $electronRoot -Recurse -File -Include *.js, *.css | Where-Object {
+    $_.FullName -notmatch '\\(node_modules|dist|native|data)\\' -and
+    $_.FullName -notmatch '\\renderer\\l10n\.js$'
+} | ForEach-Object {
+    $count = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    $rel = $_.FullName.Replace("$root\", "")
+    if ($count -gt 500) {
+        $overHard += "${rel} (${count} lines)"
+    } elseif ($count -gt 400) {
+        Write-Host "WARN: ${rel} has ${count} lines (soft limit 400)" -ForegroundColor Yellow
+    }
+}
+if ($overHard.Count -gt 0) {
+    throw "Electron file(s) exceed 500-line hard limit: $($overHard -join ', ')"
+}
 
 Write-Host ""
 Write-Host "File limits OK (Electron tree)" -ForegroundColor Green

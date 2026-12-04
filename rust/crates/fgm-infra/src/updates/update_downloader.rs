@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use fgm_domain::error::{AppError, ErrorCode};
+use fgm_domain::safety::SafePath;
 
 use crate::hashing::FileHasher;
 use crate::net::Downloader;
@@ -31,19 +32,31 @@ impl UpdateDownloader {
             return Err(AppError::new(ErrorCode::PackInvalid)
                 .with("reason", "installer name or URLs are missing"));
         }
+        let safe_version = SafePath::normalize_relative(version)?;
+        if safe_version.contains('/') || safe_version.contains('\\') {
+            return Err(AppError::new(ErrorCode::UnsafePath)
+                .with("path", version)
+                .with("reason", "version must be a single path segment"));
+        }
+        let safe_name = SafePath::normalize_relative(&name)?;
+        if safe_name.contains('/') || safe_name.contains('\\') {
+            return Err(AppError::new(ErrorCode::UnsafePath)
+                .with("path", &name)
+                .with("reason", "installer name must be a single path segment"));
+        }
 
         let directory = std::env::temp_dir()
             .join("FrameGen-Manager-Next")
             .join("updates")
-            .join(version);
+            .join(&safe_version);
         std::fs::create_dir_all(&directory).map_err(|error| {
             AppError::new(ErrorCode::Internal)
                 .with("path", directory.display().to_string())
                 .with("reason", error.to_string())
         })?;
 
-        let destination = directory.join(&name);
-        let part = directory.join(format!("{name}.part"));
+        let destination = directory.join(&safe_name);
+        let part = directory.join(format!("{safe_name}.part"));
         let mut last_error = None;
         let mut candidates = self::candidates(installer);
         if candidates.len() > 1

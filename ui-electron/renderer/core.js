@@ -56,6 +56,7 @@ export const sourceLabel = (source) => ({
   xbox: t('sourceXbox'),
   manual: t('sourceManual'),
   loose: t('sourceLoose'),
+  wegame: t('sourceWeGame'),
 }[source] || source || t('smUnknown'));
 
 export const stateLabel = (state) => ({
@@ -103,17 +104,18 @@ export const proxyOwnerLabel = (owner) => ({
 
 export function confirmAction({ title, body, confirmLabel, cancelLabel, danger = false }) {
   return new Promise((resolve) => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overlay = document.createElement('div');
     overlay.className = 'overlay';
     overlay.innerHTML = `
-      <section class="modal confirm-modal" role="dialog" aria-modal="true">
-        <header class="modal-head"><h2>${esc(title)}</h2></header>
+      <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <header class="modal-head"><h2 id="confirm-modal-title">${esc(title)}</h2></header>
         <p class="${danger ? 'confirm-warning' : 'hint'}">${esc(body)}</p>
         <footer class="modal-foot">
           <span></span>
           <div class="foot-actions">
             <button class="btn" data-confirm-cancel type="button">${esc(cancelLabel)}</button>
-            <button class="btn success" data-confirm-ok type="button">${esc(confirmLabel)}</button>
+            <button class="btn ${danger ? 'danger' : 'success'}" data-confirm-ok type="button">${esc(confirmLabel)}</button>
           </div>
         </footer>
       </section>`;
@@ -123,6 +125,7 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
     const close = (value) => {
       document.removeEventListener('keydown', onKey);
       overlay.remove();
+      previousFocus?.focus?.();
       resolve(value);
     };
     overlay.querySelector('[data-confirm-cancel]').onclick = () => close(false);
@@ -132,6 +135,7 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
     });
     document.addEventListener('keydown', onKey);
     $('#modal-root').appendChild(overlay);
+    overlay.querySelector(danger ? '[data-confirm-cancel]' : '[data-confirm-ok]')?.focus?.();
   });
 }
 
@@ -173,6 +177,7 @@ export async function call(name, payload) {
   if (!reply.ok) {
     const error = new Error(reply.error?.message || reply.error?.code || '调用失败');
     error.code = reply.error?.code;
+    error.context = reply.error?.context || null;
     error.command = name;
     if (error.code === 'ElevationCancelled') error.message = t('spoofElevationCancelled');
     if (error.code === 'ElevationFailed') error.message = t('spoofElevationFailed');
@@ -216,9 +221,10 @@ async function progressTick() {
       ? `${Math.round(fraction * 100)}%`
       : '…';
     $('.gp-subject', node).textContent = total > 0 ? `${done} / ${total}` : '';
+    node.classList.toggle('indeterminate', total <= 0);
     $('.gp-track > i', node).style.width = total > 0
       ? `${Math.max(2, fraction * 100)}%`
-      : '35%';
+      : '';
     if (progress.kind === 'libraryScan') {
       $('.gp-phase', node).textContent = t(`scanPhase_${progress.phase || 'loose'}`);
       $('.gp-subject', node).textContent = t('scanProgressDetail', {
@@ -242,11 +248,17 @@ document.addEventListener('visibilitychange', () => {
 export function showProgress(title, cancellable = true) {
   const node = $('#global-progress');
   node.classList.remove('hidden');
+  node.classList.add('indeterminate');
   $('.gp-phase', node).textContent = title;
   $('.gp-subject', node).textContent = '';
   $('.gp-percent', node).textContent = '…';
-  $('.gp-track > i', node).style.width = '35%';
-  $('.gp-cancel', node)?.classList.toggle('hidden', !cancellable);
+  $('.gp-track > i', node).style.width = '';
+  const cancelBtn = $('.gp-cancel', node);
+  if (cancelBtn) {
+    cancelBtn.textContent = t('cancel');
+    cancelBtn.disabled = false;
+    cancelBtn.classList.toggle('hidden', !cancellable);
+  }
   clearInterval(progressTimer);
   progressTimer = setInterval(progressTick, 500);
 }
@@ -254,5 +266,7 @@ export function showProgress(title, cancellable = true) {
 export function hideProgress() {
   clearInterval(progressTimer);
   progressTimer = null;
-  $('#global-progress').classList.add('hidden');
+  const node = $('#global-progress');
+  node.classList.remove('indeterminate');
+  node.classList.add('hidden');
 }

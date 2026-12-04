@@ -8,6 +8,6 @@ contextBridge.exposeInMainWorld('fgm', {
   setWindowTheme: (theme) => ipcRenderer.invoke('fgm:theme', theme),
   perf: (entry) => ipcRenderer.send('fgm:perf', entry),
   feedbackSubmit: (payload) => ipcRenderer.invoke('fgm:feedbackSubmit', payload),
-  feedbackHistory: () => ipcRenderer.invoke('fgm:feedbackHistory'),
+  feedbackHistory: (payload) => ipcRenderer.invoke('fgm:feedbackHistory', payload),
   feedbackDelete: (id) => ipcRenderer.invoke('fgm:feedbackDelete', id),
 });

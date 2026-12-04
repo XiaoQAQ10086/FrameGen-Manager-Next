@@ -1,4 +1,4 @@
-import { $, call, esc, hideProgress, showProgress, state, toast } from './core.js';
+import { $, call, esc, state, toast } from './core.js';
 import { t } from './l10n.js';
 import { applyTheme } from './theme.js';
 import { showUpdateDialog } from './update.js';
@@ -146,15 +146,19 @@ function bind(root) {
       } else if (action === 'licenses') {
         await call('openFolder', { which: 'licenses' });
       } else if (action === 'update') {
-        const reply = await call('update.check', { force: true });
-        if (!reply.available) {
-          toast(t('updateLatest'));
-        } else {
-          alert(`${t('updateAvailable', { version: reply.version })}\n\n${reply.notes || ''}`);
+        try {
+          const reply = await call('update.check', { force: true });
+          if (!reply.available) {
+            toast(t('updateLatest'));
+          } else {
+            showUpdateDialog(reply);
+          }
+        } catch (error) {
+          toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
         }
       }
     } catch (error) {
-      toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+      toast(error.message, 'error');
     }
   };
 }

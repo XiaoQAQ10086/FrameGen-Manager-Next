@@ -6,14 +6,51 @@ import { t } from './l10n.js';
 export async function restoreGame(game, refresh) {
   showProgress(t('restore'));
   try {
-    await call('restore', { family: 'framegen.sm86', targetDir: game.targetDirectory });
+    const reply = await call('restore', { family: 'framegen.sm86', targetDir: game.targetDirectory });
     await refresh();
+    const conflicts = reply.conflicts || [];
+    const warnings = reply.warnings || [];
+    if (conflicts.length || warnings.length) {
+      showRestoreIssues(game, conflicts, warnings);
+      return;
+    }
     toast(`${t('restore')}: ${game.name}`);
   } catch (error) {
     toast(`${t('restore')}: ${error.message}`, 'error');
   } finally {
     hideProgress();
   }
+}
+
+function showRestoreIssues(game, conflicts, warnings) {
+  const issues = [
+    ...conflicts.map((path) => `${t('restoreConflictFile')}: ${path}`),
+    ...warnings.map((text) => `${t('restoreWarningFile')}: ${text}`),
+  ];
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  overlay.innerHTML = `
+    <section class="modal confirm-modal" role="dialog" aria-modal="true">
+      <header class="modal-head"><h2>${t('restoreIssuesTitle')}</h2></header>
+      <p class="confirm-warning">${t('restoreIssuesHint')}</p>
+      <pre class="update-notes">${esc(issues.join('\n'))}</pre>
+      <footer class="modal-foot">
+        <span></span>
+        <div class="foot-actions">
+          <button class="btn" data-open type="button">${t('openFolder')}</button>
+          <button class="btn success" data-close type="button">${t('ok')}</button>
+        </div>
+      </footer>
+    </section>`;
+  const close = () => overlay.remove();
+  overlay.querySelector('[data-close]').onclick = close;
+  overlay.querySelector('[data-open]').onclick = () => {
+    call('openPath', { path: game.targetDirectory }).catch((error) => toast(error.message, 'error'));
+  };
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) close();
+  });
+  $('#modal-root').appendChild(overlay);
 }
 
 export function openDeployDialog(game, refresh) {
@@ -39,10 +76,13 @@ export function openDeployDialog(game, refresh) {
           <option>dinput8.dll</option><option>dxgi.dll</option><option>d3d12.dll</option>
         </select></div></label>
         <label><span>${t('optionEngine')}</span><div class="select-wrap"><select data-option="engine"><option>DLSS</option><option>XeSS</option></select></div></label>
-        <label><span>${t('optionFrames')}</span><div class="select-wrap"><select data-option="frames"><option value="5">6X</option><option value="3" selected>4X</option><option value="2">3X</option><option value="1">2X</option></select></div></label>
+        <label><span>${t('optionFrames')}</span><div class="select-wrap"><select data-option="frames"><option value="5">6X</option><option value="4">5X</option><option value="3" selected>4X</option><option value="2">3X</option><option value="1">2X</option></select></div></label>
+        <label data-dlss-only><span>${t('optionFgMode')}</span><div class="select-wrap"><select data-option="dlssgMode"><option value="Quality" selected>${t('optionFgModeQuality')}</option><option value="Performance">${t('optionFgModePerformance')}</option></select></div></label>
         <label><span>${t('optionOptimized')}</span><div class="select-wrap"><select data-option="optimized"><option value="0">${t('optionOptimized0')}</option><option value="1" selected>${t('optionOptimized1')}</option><option value="2">${t('optionOptimized2')}</option><option value="3">${t('optionOptimized3')}</option></select></div></label>
         <label><span>${t('optionPreset')}</span><div class="select-wrap"><select data-option="preset"><option value="A">${t('optionPresetA')}</option><option value="B">${t('optionPresetB')}</option><option value="C">${t('optionPresetC')}</option></select></div></label>
-        <label><span>${t('optionSuperResolution')}</span><div class="select-wrap"><select data-option="superResolution"><option value="Off">${t('optionOff')}</option><option value="M-INT8">M-INT8</option><option value="L-INT8">L-INT8</option><option value="M-FP16">M-FP16</option><option value="L-FP16">L-FP16</option></select></div></label>
+        <label><span>${t('optionSuperResolution')}</span><div class="select-wrap"><select data-option="superResolution"><option value="Off">${t('optionOff')}</option><option value="Auto-PERF">${t('optionSrAutoPerf')}</option><option value="Auto-INT8">${t('optionSrAutoInt8')}</option><option value="M-PERF">M-PERF</option><option value="L-PERF">L-PERF</option><option value="M-INT8">M-INT8</option><option value="L-INT8">L-INT8</option><option value="M-FP16">M-FP16</option><option value="L-FP16">L-FP16</option></select></div></label>
+        <label><span>${t('optionRayReconstruction')}</span><div class="select-wrap"><select data-option="rayReconstruction"><option value="Off">${t('optionOff')}</option><option value="Performance">${t('optionRrPerformance')}</option><option value="Mixed">${t('optionRrMixed')}</option></select></div></label>
+        <label data-xess class="hidden"><span>${t('optionFgMode')}</span><div class="select-wrap"><select data-option="xessMode"><option value="Quality" selected>${t('optionFgModeQuality')}</option><option value="Performance">${t('optionFgModePerformance')}</option></select></div></label>
         <label data-xess class="hidden"><span>${t('optionFlowResolution')}</span><div class="select-wrap"><select data-option="xessFlow"><option>Coarse</option><option selected>Middle</option><option>Fine</option><option>CoarseAt4K</option></select></div></label>
         <label data-xess class="hidden"><span>${t('optionUseHudless')}</span><div class="select-wrap"><select data-option="xessHudless"><option>Auto</option><option value="1">1</option><option value="0">0</option></select></div></label>
       </div>
@@ -75,16 +115,22 @@ export function openDeployDialog(game, refresh) {
     const engine = $('[data-option="engine"]', modal)?.value || 'DLSS';
     const xess = engine === 'XeSS';
     modal.querySelectorAll('[data-xess]').forEach((node) => node.classList.toggle('hidden', !xess));
+    modal.querySelectorAll('[data-dlss-only]').forEach((node) => node.classList.toggle('hidden', xess));
     const note = $('[data-xess-note]', modal);
     if (note) note.classList.toggle('hidden', !xess);
+    const dlssgMode = $('[data-option="dlssgMode"]', modal);
     const optimized = $('[data-option="optimized"]', modal);
     const preset = $('[data-option="preset"]', modal);
+    if (dlssgMode) dlssgMode.disabled = xess;
     if (optimized) optimized.disabled = xess;
     if (preset) preset.disabled = xess;
     const frames = $('[data-option="frames"]', modal);
-    const sixX = frames ? [...frames.options].find((option) => option.value === '5') : null;
-    if (sixX) sixX.disabled = xess;
-    if (xess && frames?.value === '5') frames.value = '3';
+    if (frames) {
+      for (const option of frames.options) {
+        if (option.value === '4' || option.value === '5') option.disabled = xess;
+      }
+      if (xess && (frames.value === '4' || frames.value === '5')) frames.value = '3';
+    }
   };
   const saved = mode.framegenOptions || {};
   const restoreOption = (name, value) => {
@@ -96,9 +142,12 @@ export function openDeployDialog(game, refresh) {
   restoreOption('proxy', saved.proxySlot);
   restoreOption('engine', saved['ini.FrameGeneration.Engine']);
   restoreOption('frames', saved['ini.FrameGeneration.MaxGeneratedFrames']);
+  restoreOption('dlssgMode', saved['ini.DLSSG.Mode']);
   restoreOption('optimized', saved['ini.DLSSG.Optimized']);
   restoreOption('preset', saved['ini.DLSSG.Preset']);
   restoreOption('superResolution', saved['ini.SuperResolution.Mode']);
+  restoreOption('rayReconstruction', saved['ini.RayReconstruction.Mode']);
+  restoreOption('xessMode', saved['ini.XeSSFG.Mode']);
   restoreOption('xessFlow', saved['ini.XeSSFG.FlowResolution']);
   restoreOption('xessHudless', saved['ini.XeSSFG.UseHudless']);
   const engineSelect = $('[data-option="engine"]', modal);
@@ -141,23 +190,29 @@ async function deployGame(game, modal, refresh) {
   const proxySlot = $('[data-option="proxy"]', modal)?.value || 'version.dll';
   const engine = $('[data-option="engine"]', modal)?.value || 'DLSS';
   const frames = Number($('[data-option="frames"]', modal)?.value || 3);
+  const dlssgMode = $('[data-option="dlssgMode"]', modal)?.value || 'Quality';
   const optimized = Number($('[data-option="optimized"]', modal)?.value || 1);
   const preset = $('[data-option="preset"]', modal)?.value || 'A';
   const superResolution = $('[data-option="superResolution"]', modal)?.value || 'Off';
+  const rayReconstruction = $('[data-option="rayReconstruction"]', modal)?.value || 'Off';
+  const xessMode = $('[data-option="xessMode"]', modal)?.value || 'Quality';
   const xessFlow = $('[data-option="xessFlow"]', modal)?.value || 'Middle';
   const xessHudless = $('[data-option="xessHudless"]', modal)?.value || 'Auto';
   const ini = [
     { section: 'FrameGeneration', key: 'Engine', value: engine },
     { section: 'FrameGeneration', key: 'MaxGeneratedFrames', value: String(frames) },
     { section: 'SuperResolution', key: 'Mode', value: superResolution },
+    { section: 'RayReconstruction', key: 'Mode', value: rayReconstruction },
   ];
   if (engine === 'XeSS') {
     ini.push(
+      { section: 'XeSSFG', key: 'Mode', value: xessMode },
       { section: 'XeSSFG', key: 'FlowResolution', value: xessFlow },
       { section: 'XeSSFG', key: 'UseHudless', value: xessHudless },
     );
   } else {
     ini.push(
+      { section: 'DLSSG', key: 'Mode', value: dlssgMode },
       { section: 'DLSSG', key: 'Optimized', value: String(optimized) },
       { section: 'DLSSG', key: 'Preset', value: preset },
     );
