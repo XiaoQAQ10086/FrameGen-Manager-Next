@@ -70,7 +70,11 @@ export function openDeployDialog(game, refresh) {
       </header>
       <p class="hint">${t('deployConfirmBody', { game: esc(game.name) })}</p>
       <div class="options">
-        <div class="deploy-api"><span>${t('deployGraphicsApi')}</span><b class="badge">${esc(apiLabel(game.graphicsApi))}</b></div>
+        <label><span>${t('deployGraphicsApi')}</span><div class="select-wrap"><select data-option="graphicsApi">
+          <option value="unknown">${esc(t('smUnknown'))}</option>
+          <option value="dx12">DX12</option><option value="dx11">DX11</option><option value="dx10">DX10</option>
+          <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
+        </select></div></label>
         <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-option="proxy">
           <option>version.dll</option><option>winmm.dll</option><option>dbghelp.dll</option>
           <option>dinput8.dll</option><option>dxgi.dll</option><option>d3d12.dll</option>
@@ -139,6 +143,7 @@ export function openDeployDialog(game, refresh) {
     const match = select ? [...select.options].find((option) => option.value === String(value)) : null;
     if (match) select.value = match.value;
   };
+  restoreOption('graphicsApi', String(game.graphicsApi || 'unknown').toLowerCase());
   restoreOption('proxy', saved.proxySlot);
   restoreOption('engine', saved['ini.FrameGeneration.Engine']);
   restoreOption('frames', saved['ini.FrameGeneration.MaxGeneratedFrames']);
@@ -152,6 +157,19 @@ export function openDeployDialog(game, refresh) {
   restoreOption('xessHudless', saved['ini.XeSSFG.UseHudless']);
   const engineSelect = $('[data-option="engine"]', modal);
   if (engineSelect) engineSelect.onchange = syncXess;
+  const apiSelect = $('[data-option="graphicsApi"]', modal);
+  if (apiSelect) {
+    apiSelect.onchange = async () => {
+      try {
+        await call('library.setGraphicsApi', { gameId: game.id, api: apiSelect.value });
+        game.graphicsApi = apiSelect.value;
+        toast(t('deployApiUpdated'));
+        await refresh();
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    };
+  }
   syncXess();
   call('proxyStatus', { targetDir: game.targetDirectory })
     .then((reply) => {

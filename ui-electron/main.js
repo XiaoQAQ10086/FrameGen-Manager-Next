@@ -1,10 +1,10 @@
+process.env.UV_THREADPOOL_SIZE ||= '8';
 const { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { performance } = require('node:perf_hooks');
 
-app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=8');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-features', 'Autofill,Translate,MediaRouter');
@@ -68,17 +68,17 @@ function themedWindowBackground(theme = settingsTheme()) {
 }
 
 const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
-const { getElevatedSpoofMode, runElevatedSpoof, elevateSpoof } = require('./main/elevate');
+const { canElevate, elevateCommand, getElevatedMode, runElevatedMode } = require('./main/elevate');
 const { registerFeedbackHandlers } = require('./main/feedback');
 
-const elevatedSpoofMode = getElevatedSpoofMode();
-if (elevatedSpoofMode) {
-  runElevatedSpoof({ app, native, mode: elevatedSpoofMode });
+const elevatedMode = getElevatedMode();
+if (elevatedMode) {
+  runElevatedMode({ app, native, mode: elevatedMode });
 }
 
 // One window per user session. A second launch focuses the existing window
 // instead of creating another Chromium profile user and competing for locks.
-const primaryInstance = elevatedSpoofMode ? true : app.requestSingleInstanceLock();
+const primaryInstance = elevatedMode ? true : app.requestSingleInstanceLock();
 if (!primaryInstance) {
   app.exit(0);
 } else {
@@ -248,9 +248,9 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
       data
       && data.ok === false
       && data.code === 'AccessDenied'
-      && (name === 'gpuSpoof.apply' || name === 'gpuSpoof.restore')
+      && canElevate(name)
     ) {
-      data = await elevateSpoof({ app, packaged, appRoot, name, payload: payload || {} });
+      data = await elevateCommand({ app, packaged, appRoot, name, payload: payload || {} });
     }
     if (data && data.ok === false) {
       return {
@@ -338,13 +338,13 @@ ipcMain.handle('fgm:window', (event, action) => {
   }
 });
 
-if (!elevatedSpoofMode && primaryInstance) app.whenReady().then(() => {
+if (!elevatedMode && primaryInstance) app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
-if (!elevatedSpoofMode && primaryInstance) app.on('window-all-closed', () => {
+if (!elevatedMode && primaryInstance) app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.exit(0);
 });

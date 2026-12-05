@@ -53,13 +53,23 @@ fn run_scan(args: &[String]) -> i32 {
         index += 1;
     }
 
-    if roots.is_empty() {
-        roots = DriveRoots::roots();
-    }
-
-    let steam = steam_directory.or_else(SteamLocator::locate);
-    let epic = epic_manifests.or_else(EpicLocator::manifests_directory);
-    let games = LibraryScanner::scan_with(steam.as_deref(), epic.as_deref(), &roots);
+    let custom_inputs = !roots.is_empty() || steam_directory.is_some() || epic_manifests.is_some();
+    let games = if custom_inputs {
+        let scan_roots = if roots.is_empty() {
+            DriveRoots::roots()
+        } else {
+            roots
+        };
+        let steam = steam_directory.or_else(SteamLocator::locate);
+        let epic = epic_manifests.or_else(EpicLocator::manifests_directory);
+        LibraryScanner::scan_with(steam.as_deref(), epic.as_deref(), &scan_roots)
+    } else {
+        LibraryScanner::scan_system_with_progress_cancelled(
+            &DriveRoots::roots(),
+            None,
+            |_, _, _| {},
+        )
+    };
 
     let paths = match data_paths(data_directory.as_deref()) {
         Ok(paths) => paths,

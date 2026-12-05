@@ -2,12 +2,15 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use fgm_domain::error::{AppError, ErrorCode};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::archive::ZipWriter;
+use crate::deployment::DeploymentInspector;
+use crate::dlss5::Dlss5Service;
 use crate::gpu::GpuDetector;
 use crate::library::LibraryService;
 use crate::paths::AppPaths;
+use crate::pe::PeImports;
 use crate::settings::SettingsStore;
 
 const LOG_LIMIT: u64 = 4 * 1024 * 1024;
@@ -34,23 +37,82 @@ impl DiagnosticsService {
             .load()
             .unwrap_or_default();
         let gpu = GpuDetector::detect_cached(paths);
+        let games = LibraryService::list(paths);
+        let library: Vec<Value> = games
+            .iter()
+            .map(|game| {
+                let arch = game.render_exe.as_deref().map_or("unknown", |exe| {
+                    if !exe.is_file() {
+                        "missing"
+                    } else if PeImports::is_64_bit(exe) {
+                        "x64"
+                    } else {
+                        "x86"
+                    }
+                });
+                let framegen = DeploymentInspector::inspect(
+                    "framegen.sm86",
+                    &game.target_directory,
+                    &paths.backups(),
+                    None,
+                )
+                .ok();
+                let dlss5 = Dlss5Service::inspect(&game.target_directory, None, paths).ok();
+                let anr = DeploymentInspector::inspect(
+                    "anr",
+                    &game.target_directory,
+                    &paths.backups(),
+                    None,
+                )
+                .ok();
+                json!({
+                    "name": game.name,
+                    "source": game.source,
+                    "graphicsApi": game.graphics_api,
+                    "isManual": game.is_manual,
+                    "hasRenderExe": game.render_exe.is_some(),
+                    "arch": arch,
+                    "framegen": framegen.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                        "proxySlot": item.options.as_ref().and_then(|o| o.get("proxySlot")).cloned(),
+                    })),
+                    "dlss5": dlss5.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                        "proxyModule": item.proxy_module,
+                        "reShadePresent": item.re_shade_present,
+                        "hotkeyVk": item.hotkey_vk,
+                        "legacyFiles": item.legacy_files.len(),
+                    })),
+                    "anr": anr.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                    })),
+                })
+            })
+            .collect();
         let summary = json!({
             "schemaVersion": 1,
             "version": fgm_domain::version::VERSION,
             "platform": "windows-x64",
-            "games": LibraryService::list(paths).len(),
+            "games": games.len(),
             "gpu": gpu.map(|gpu| json!({
                 "name": gpu.name,
                 "driverVersion": gpu.driver_version,
                 "route": format!("{:?}", gpu.route),
+                "hags": format!("{:?}", gpu.hags),
                 "driverSupported": gpu.driver_supported,
             })),
             "settings": {
                 "language": format!("{:?}", settings.language),
+                "theme": settings.theme,
                 "autoScanOnStartup": settings.auto_scan_on_startup,
                 "showCovers": settings.show_covers,
+                "localCoversOnly": settings.local_covers_only,
                 "autoInstallReframework": settings.auto_install_reframework,
             },
+            "library": library,
         });
         writer.add_file(
             "summary.json",

@@ -14,7 +14,6 @@ use crate::platform::DriveRoots;
 use crate::platform::file_version::product_name;
 use crate::process::{GameProcessProbe, ProcessLauncher};
 
-use super::epic_locator::EpicLocator;
 use super::graphics_api_detector::GraphicsApiDetector;
 use super::library_cache::LibraryCache;
 use super::library_scanner::LibraryScanner;
@@ -54,9 +53,7 @@ impl LibraryService {
             .cloned()
             .collect();
 
-        let scanned = LibraryScanner::scan_with_progress_cancelled(
-            SteamLocator::locate().as_deref(),
-            EpicLocator::manifests_directory().as_deref(),
+        let scanned = LibraryScanner::scan_system_with_progress_cancelled(
             &DriveRoots::roots(),
             Some(cancelled),
             report,
@@ -221,6 +218,23 @@ impl LibraryService {
         cache
             .target_overrides
             .insert(game_id.to_string(), executable.display().to_string());
+        store.save(&cache)?;
+        Ok(updated)
+    }
+
+    /// Persists a user-selected graphics API for a game entry.
+    pub fn set_graphics_api(
+        paths: &AppPaths,
+        game_id: &str,
+        api: fgm_domain::library::GraphicsApi,
+    ) -> Result<GameEntry, AppError> {
+        let store = Self::store(paths);
+        let mut cache = store.load()?;
+        let Some(game) = cache.games.iter_mut().find(|game| game.id == game_id) else {
+            return Err(AppError::new(ErrorCode::FileNotFound).with("gameId", game_id.to_string()));
+        };
+        game.graphics_api = api;
+        let updated = game.clone();
         store.save(&cache)?;
         Ok(updated)
     }

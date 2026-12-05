@@ -70,6 +70,38 @@ fn identifies_the_steam_app_that_owns_an_executable() {
     );
 }
 
+#[test]
+fn scans_legacy_numeric_vdf_with_bom_and_unregistered_drive_libraries() {
+    let dir = TestDir::new("steam-multidrive");
+    let steam = dir.path().join("MainSteam");
+    let vdf_lib = dir.path().join("VdfLib");
+    let unregistered_drive = dir.path().join("DriveE");
+    let unregistered_lib = unregistered_drive.join("SteamLibrary");
+
+    fs::create_dir_all(steam.join("config")).unwrap();
+    fs::create_dir_all(steam.join("steamapps")).unwrap();
+    fs::write(
+        steam.join("config").join("libraryfolders.vdf"),
+        format!(
+            "\u{feff}\"libraryfolders\"\n{{\n  \"1\" \"{}\"\n}}\n",
+            vdf_lib.display().to_string().replace('\\', "\\\\")
+        ),
+    )
+    .unwrap();
+    write_game(&vdf_lib, "401", "Vdf Game", "VdfGame");
+    write_game(
+        &unregistered_lib,
+        "402",
+        "Unregistered Drive Game",
+        "DriveGame",
+    );
+
+    let games = SteamGameScanner::scan_roots(Some(&steam), &[unregistered_drive]);
+    let ids: Vec<&str> = games.iter().filter_map(|g| g.app_id.as_deref()).collect();
+    assert!(ids.contains(&"401"));
+    assert!(ids.contains(&"402"));
+}
+
 fn write_game(root: &Path, app_id: &str, name: &str, install_dir: &str) {
     let steamapps = root.join("steamapps");
     fs::create_dir_all(&steamapps).unwrap();

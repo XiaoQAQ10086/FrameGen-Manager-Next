@@ -118,7 +118,7 @@ pub fn extract_exe_icon(exe: &Path, destination: &Path) -> Result<(), AppError> 
     let input = GdiplusStartupInput {
         version: 1,
         callback: std::ptr::null(),
-        suppress_background: 1,
+        suppress_background: 0,
         suppress_external_codecs: 0,
     };
     let status = unsafe { GdiplusStartup(&mut token, &input, std::ptr::null_mut()) };

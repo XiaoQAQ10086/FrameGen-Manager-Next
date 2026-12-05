@@ -65,6 +65,32 @@ export function refreshGpuPanels() {
   requestAnimationFrame(() => fitText(document, '.chip.gpu-chip, .spoof-name .badge'));
 }
 
+export function refreshFramegenModes(root = null) {
+  if (state.section !== 'framegen') return false;
+  const view = root || $('.page-host') || $('#view');
+  const cards = $$('.gcard[data-game-id]', view);
+  if (cards.length !== state.games.length) return false;
+  const byId = new Map(state.games.map((game) => [game.id, game]));
+  for (const card of cards) {
+    const game = byId.get(card.dataset.gameId);
+    if (!game) return false;
+    const mode = state.modes[game.id] || {};
+    const badges = $('.badges', card);
+    if (badges) badges.innerHTML = cardBadgesMarkup(game, mode);
+    const button = $('[data-action="deploy"], [data-action="restore"]', card);
+    if (button) {
+      const meta = primaryActionMeta(mode);
+      button.className = `btn small ${meta.deployed ? 'danger' : 'success'}`;
+      button.dataset.action = meta.action;
+      button.textContent = meta.label;
+      button.disabled = meta.blocked;
+      if (meta.blocked) button.title = meta.blockedTitle;
+      else button.removeAttribute('title');
+    }
+  }
+  return true;
+}
+
 function renderGpuPanel() {
   const gpu = state.gpu;
   const panel = $('[data-role="gpu"]');
@@ -118,51 +144,67 @@ function renderAssetsPanel() {
     <button class="btn wide" data-action="open-data" type="button">${t('openFolder')}</button>`;
 }
 
-function cardMarkup(game, index) {
-  const mode = state.modes[game.id] || {};
+function primaryActionMeta(mode) {
   const framegen = mode.framegen || 'notDeployed';
   const deployed = framegen !== 'notDeployed';
-  const cover = state.covers[game.id];
-  const initial = game.name ? game.name.slice(0, 1).toUpperCase() : '?';
-  const stateText = stateLabel(framegen);
-  const stateClass = framegen === 'installed' ? 'ok' : (framegen === 'notDeployed' ? 'dim' : 'warn');
-  const primary = framegen === 'outdated' ? t('update') : (deployed ? t('restore') : t('deploy'));
-  const assetVersion = mode.framegenVersion || mode.framegenPackVersion;
-  const stateBadge = deployed && assetVersion
-    ? `${stateText} ${t('assetVersionLabel')}：${assetVersion}`
-    : stateText;
   const smOn = mode.smoothMotion === 'on'
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
   const smBlocked = smOn && !deployed;
   const anrOn = mode.anr && mode.anr !== 'notDeployed';
   const modesPending = !state.modesReady;
   const blocked = smBlocked || (anrOn && !deployed) || (modesPending && !deployed);
-  const blockedTitle = smBlocked ? t('smConflict')
-    : (anrOn ? t('anrConflict') : t('libraryStatusLoading'));
+  return {
+    framegen,
+    deployed,
+    smOn,
+    anrOn,
+    modesPending,
+    blocked,
+    action: deployed && framegen !== 'outdated' ? 'restore' : 'deploy',
+    label: framegen === 'outdated' ? t('update') : (deployed ? t('restore') : t('deploy')),
+    blockedTitle: smBlocked ? t('smConflict') : (anrOn ? t('anrConflict') : t('libraryStatusLoading')),
+  };
+}
+
+function cardBadgesMarkup(game, mode) {
+  const meta = primaryActionMeta(mode);
+  const stateText = stateLabel(meta.framegen);
+  const stateClass = meta.framegen === 'installed' ? 'ok' : (meta.framegen === 'notDeployed' ? 'dim' : 'warn');
+  const assetVersion = mode.framegenVersion || mode.framegenPackVersion;
+  const stateBadge = meta.deployed && assetVersion
+    ? `${stateText} ${t('assetVersionLabel')}：${assetVersion}`
+    : stateText;
   const occupied = (mode.proxies || []).filter((entry) => !entry.ownedByFramegen);
   return `
-    <article class="gcard" style="animation-delay:${Math.min(index * 35, 350)}ms">
+    <span class="badge">${esc(sourceLabel(game.source))}</span>
+    <span class="badge">${esc(apiLabel(game.graphicsApi))}</span>
+    ${meta.deployed
+      ? `<span class="badge state ${stateClass}">${esc(stateBadge)}</span>`
+      : (meta.modesPending ? `<span class="badge dim">${esc(t('libraryStatusLoading'))}</span>` : '')}
+    ${meta.smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
+    ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
+    ${meta.anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}`;
+}
+
+function cardMarkup(game, index) {
+  const mode = state.modes[game.id] || {};
+  const meta = primaryActionMeta(mode);
+  const cover = state.covers[game.id];
+  const initial = game.name ? game.name.slice(0, 1).toUpperCase() : '?';
+  return `
+    <article class="gcard" data-game-id="${esc(game.id)}" style="animation-delay:${Math.min(index * 35, 350)}ms">
       <div class="gtop">
         ${cover
           ? `<img class="thumb" data-cover="${esc(game.id)}" src="${esc(cover)}" alt="">`
           : `<div class="thumb ph2" data-cover="${esc(game.id)}">${esc(initial)}</div>`}
         <div class="ginfo">
           <div class="gname" title="${esc(game.name)}">${esc(game.name)}</div>
-          <div class="badges">
-            <span class="badge">${esc(sourceLabel(game.source))}</span>
-            <span class="badge">${esc(apiLabel(game.graphicsApi))}</span>
-            ${deployed
-              ? `<span class="badge state ${stateClass}">${esc(stateBadge)}</span>`
-              : (modesPending ? `<span class="badge dim">${esc(t('libraryStatusLoading'))}</span>` : '')}
-            ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
-            ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
-            ${anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}
-          </div>
+          <div class="badges">${cardBadgesMarkup(game, mode)}</div>
         </div>
       </div>
       <div class="gpath" title="${esc(prettyPath(game.targetDirectory))}">${esc(prettyPath(game.targetDirectory))}</div>
       <div class="gactions">
-        <button class="btn small ${deployed ? 'danger' : 'success'}" data-action="${deployed && framegen !== 'outdated' ? 'restore' : 'deploy'}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${esc(primary)}</button>
+        <button class="btn small ${meta.deployed ? 'danger' : 'success'}" data-action="${meta.action}" data-id="${esc(game.id)}" type="button" ${meta.blocked ? 'disabled' : ''} ${meta.blocked ? `title="${esc(meta.blockedTitle)}"` : ''}>${esc(meta.label)}</button>
         <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${t('openFolder')}" aria-label="打开文件夹">${folderIcon}</button>

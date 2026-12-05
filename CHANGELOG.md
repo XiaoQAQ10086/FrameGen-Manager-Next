@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.2
+
+- 新增零配置多源游戏库扫描：支持 GOG、Ubisoft Connect、EA App / Origin、Riot Games、Battle.net、Tencent / WeGame 与 miHoYo / HoYoverse 注册表/清单，以及系统卸载表、桌面/开始菜单快捷方式、本机 NVIDIA App 游戏索引（只读复用）和二级分类/盘符根目录扫描，配合游戏特征门禁防止普通桌面软件误报。
+- 修复其他硬盘上的 Steam 游戏漏扫问题：同时解析 `steamapps\libraryfolders.vdf` 与 `config\libraryfolders.vdf`（自动剥离 UTF-8 BOM 并兼容旧版数字键），并自动补扫各磁盘下的常见 Steam 库目录。
+- 优化图形 API 识别、渲染 EXE 定位与代理选择：增强 `ReShade.log`、`D3D12Core.dll`、子目录与 PE 3D 导入识别，支持保存手动选择的图形 API；`RenderExeSelector` 增强 `Binaries\Win64` 与 PE 3D 导入加权；DLSS5 详情页不再把 `Unknown` 静默按 DX12 处理，并自动避让已被占用的代理槽。
+- 优化 Xbox / 微软商店游戏权限处理：帧生成、DLSS5、ANR 的部署与还原遇到 `AccessDenied` 时支持按需触发 UAC 提权并给出明确提示。
+- 补齐诊断日志与诊断包：`deploy` / `dlss5` 结构化日志与诊断 `summary.json` 补充 GPU HAGS、游戏库列表、API、代理模块、热键与告警详情。
+- 修复与性能优化：修正 `weGame` 来源标签为 `WeGame`；优化冷启动主线程卡顿（就地刷新状态徽章、提升 `UV_THREADPOOL_SIZE`、减少 `fitText` 强制重排）并修复 GDI+ 图标提取 `GDI+ startup failed` 报错。
+
 ## 2.5.1
 
 - 优化软件内自动更新：下载期间锁定防误触关窗、区分主动取消与异常报错；新增竞速选线、32 KB/s 低速熔断自动换源及本地已校验安装包复用。

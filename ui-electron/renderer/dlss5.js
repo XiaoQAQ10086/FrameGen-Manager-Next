@@ -2,6 +2,7 @@ import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, pretty
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
+import { hotkeyLabel, startHotkeyRecording } from './dlss5-hotkey.js';
 
 let inspections = {};
 let modelStatus = null;
@@ -258,8 +259,11 @@ function bind(root) {
 
 function openDetail(root, game) {
   selected = game;
-  detailApi = 'auto';
+  const knownApi = String(game.graphicsApi || '').toLowerCase();
+  const isUnknownApi = !knownApi || knownApi === 'unknown';
+  detailApi = isUnknownApi ? '' : 'auto';
   detailProxy = 'auto';
+  const occupiedProxies = new Set();
   const reply = inspections[game.id] || {};
   const locked = reply.state === 'installed' || reply.state === 'installedWithoutManifest';
   const update = reply.state === 'outdated';
@@ -275,12 +279,14 @@ function openDetail(root, game) {
       <div class="dlss-detail">
         <div class="options">
           <label><span>${t('deployGraphicsApi')}</span><div class="select-wrap"><select data-detail="api">
-            <option value="auto">${esc(t('dlss5ApiAuto', { api: String(game.graphicsApi || 'dx12').toUpperCase() }))}</option>
+            ${isUnknownApi
+              ? `<option value="" selected>${esc(t('dlss5ApiRequired'))}</option>`
+              : `<option value="auto">${esc(t('dlss5ApiAuto', { api: knownApi.toUpperCase() }))}</option>`}
             <option value="dx12">DX12</option><option value="dx11">DX11</option><option value="dx10">DX10</option>
             <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
           </select></div></label>
           <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-detail="proxy">
-            <option value="auto">${esc(t('dlss5ProxyAuto', { proxy: autoProxy(game) }))}</option>
+            <option value="auto">${esc(t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies) }))}</option>
             <option value="dxgi.dll">dxgi.dll</option><option value="d3d12.dll">d3d12.dll</option>
             <option value="d3d11.dll">d3d11.dll</option><option value="d3d10.dll">d3d10.dll</option>
             <option value="d3d9.dll">d3d9.dll</option><option value="opengl32.dll">opengl32.dll</option>
@@ -305,6 +311,28 @@ function openDetail(root, game) {
       </footer>
     </section>`;
   $('#modal-root').appendChild(detail);
+  const refreshProxyLabel = () => {
+    const autoOption = detail?.querySelector('[data-detail="proxy"] option[value="auto"]');
+    if (autoOption) {
+      autoOption.textContent = t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies) });
+    }
+  };
+  call('proxyStatus', { targetDir: game.targetDirectory })
+    .then((status) => {
+      for (const entry of status.proxies || []) {
+        if (entry.owner && entry.owner !== 'dlss5') {
+          occupiedProxies.add(String(entry.module).toLowerCase());
+        }
+      }
+      const proxySelect = detail?.querySelector('[data-detail="proxy"]');
+      if (proxySelect) {
+        [...proxySelect.options].forEach((opt) => {
+          if (opt.value !== 'auto') opt.disabled = occupiedProxies.has(opt.value.toLowerCase());
+        });
+      }
+      refreshProxyLabel();
+    })
+    .catch(() => {});
   const close = () => {
     activeHotkeyCleanup?.();
     detail?.remove();
@@ -313,10 +341,13 @@ function openDetail(root, game) {
   $('[data-action="close-detail"]', detail).onclick = close;
   $('[data-action="open-folder"]', detail).onclick = () => call('openPath', { path: game.targetDirectory });
   $('[data-action="record-hotkey"]', detail).onclick = () => recordHotkey(game);
-  $('[data-action="install"]', detail).onclick = () => install(root, game);
+  $('[data-action="install"]', detail).onclick = () => install(root, game, occupiedProxies);
   $('[data-action="uninstall"]', detail).onclick = () => uninstall(root, game);
   detail.onchange = (event) => {
-    if (event.target.dataset.detail === 'api') detailApi = event.target.value;
+    if (event.target.dataset.detail === 'api') {
+      detailApi = event.target.value;
+      refreshProxyLabel();
+    }
     if (event.target.dataset.detail === 'proxy') detailProxy = event.target.value;
   };
   detail.onclick = (event) => {
@@ -326,33 +357,47 @@ function openDetail(root, game) {
   };
 }
 
-function autoProxy(game) {
-  const api = String(game.graphicsApi || '').toLowerCase();
+function resolveEffectiveApi(game) {
+  if (detailApi && detailApi !== 'auto') return detailApi;
+  if (detailApi === '') return '';
+  const known = String(game.graphicsApi || '').toLowerCase();
+  return known === 'unknown' ? '' : known;
+}
+
+function autoProxy(api, occupiedProxies) {
+  if (!api) return '—';
   if (api === 'vulkan') return t('optionOff');
-  if (api === 'dx9') return 'd3d9.dll';
-  if (api === 'opengl') return 'opengl32.dll';
-  return 'dxgi.dll';
+  const candidates = {
+    dx12: ['dxgi.dll', 'd3d12.dll'],
+    dx11: ['dxgi.dll', 'd3d11.dll'],
+    dx10: ['dxgi.dll', 'd3d10.dll'],
+    dx9: ['d3d9.dll'],
+    opengl: ['opengl32.dll'],
+  }[api] || ['dxgi.dll'];
+  return candidates.find((name) => !occupiedProxies.has(name)) || candidates[0];
 }
 
-function resolveApi(game) {
-  return detailApi === 'auto'
-    ? (String(game.graphicsApi || 'dx12').toLowerCase() === 'unknown'
-        ? 'dx12'
-        : String(game.graphicsApi).toLowerCase())
-    : detailApi;
-}
-
-async function install(root, game) {
+async function install(root, game, occupiedProxies = new Set()) {
+  const api = resolveEffectiveApi(game);
+  if (!api) {
+    toast(t('dlss5ApiRequired'), 'warn');
+    return;
+  }
   if (!(await confirmAction({
     title: t('dlss5Install'),
     body: t('dlss5ConfirmBody', { game: game.name }),
     confirmLabel: t('dlss5Install'),
     cancelLabel: t('cancel'),
   }))) return;
-  const api = resolveApi(game);
-  const proxy = detailProxy === 'auto' ? undefined : detailProxy;
+  const proxy = api === 'vulkan'
+    ? undefined
+    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies) : detailProxy);
   showProgress(t('dlss5Install'));
   try {
+    if (api !== String(game.graphicsApi || '').toLowerCase()) {
+      await call('library.setGraphicsApi', { gameId: game.id, api }).catch(() => {});
+      game.graphicsApi = api;
+    }
     const reply = await call('dlss5.install', {
       exePath: game.renderExe,
       targetDir: game.targetDirectory,
@@ -403,94 +448,20 @@ async function uninstall(root, game) {
 async function recordHotkey(game) {
   if (recording) return;
   recording = true;
-  const button = detail?.querySelector('[data-action="record-hotkey"]');
-  const buttonText = button?.textContent || t('dlss5RecordHotkey');
-  if (button) {
-    button.textContent = t('dlss5Recording');
-    button.disabled = true;
-  }
-  const finish = () => {
-    recording = false;
-    activeHotkeyCleanup = null;
-    if (button) {
-      button.textContent = buttonText;
-      button.disabled = false;
-    }
-  };
-  const handler = async (event) => {
-    event.preventDefault();
-    window.removeEventListener('keydown', handler, true);
-    const virtualKey = keyToVirtualKey(event);
-    if (!virtualKey) {
-      finish();
-      toast(t('smUnknown'), 'warn');
-      return;
-    }
-    try {
-      const reply = await call('dlss5.setHotkey', {
-        targetDir: game.targetDirectory,
-        virtualKey,
-        exePath: game.renderExe,
-      });
+  const finish = startHotkeyRecording({
+    detail,
+    game,
+    onApplied: async (virtualKey) => {
       const page = document.querySelector('.page-host');
       if (page) await load(page);
       const badge = detail?.querySelector('.hotkey-row .badge');
       if (badge) badge.textContent = hotkeyLabel(virtualKey);
       renderWall(document.querySelector('.page-host') || document.querySelector('#view'));
-      if (reply.queued) {
-        toast(t('dlss5HotkeyQueued'), 'warn');
-      } else if (reply.deferred) {
-        toast(t('dlss5HotkeyDeferred'), 'warn');
-      } else {
-        toast(t('dlss5HotkeySaved', { key: hotkeyLabel(virtualKey) }));
-      }
-    } catch (error) {
-      toast(error.message, 'error');
-    } finally {
-      finish();
-    }
-  };
+    },
+  });
   activeHotkeyCleanup = () => {
-    window.removeEventListener('keydown', handler, true);
+    recording = false;
+    activeHotkeyCleanup = null;
     finish();
   };
-  window.addEventListener('keydown', handler, true);
-}
-
-function hotkeyLabel(vk) {
-  const value = Number(vk);
-  if (!Number.isFinite(value) || value <= 0) return 'Home';
-  const names = {
-    0x08: 'Backspace', 0x09: 'Tab', 0x0d: 'Enter', 0x1b: 'Esc', 0x20: 'Space',
-    0x21: 'PageUp', 0x22: 'PageDown', 0x23: 'End', 0x24: 'Home', 0x25: 'Left',
-    0x26: 'Up', 0x27: 'Right', 0x28: 'Down', 0x2d: 'Insert', 0x2e: 'Delete',
-  };
-  if (names[value]) return names[value];
-  if (value >= 0x70 && value <= 0x7b) return `F${value - 0x6f}`;
-  if ((value >= 65 && value <= 90) || (value >= 48 && value <= 57)) return String.fromCharCode(value);
-  return `VK ${value}`;
-}
-
-function keyToVirtualKey(event) {
-  const key = event.key;
-  if (/^[a-zA-Z]$/.test(key)) return key.toUpperCase().charCodeAt(0);
-  if (/^[0-9]$/.test(key)) return key.charCodeAt(0);
-  if (/^F([1-9]|1[0-2])$/.test(key)) return 0x70 + Number(key.slice(1)) - 1;
-  return {
-    Backspace: 0x08,
-    Tab: 0x09,
-    Enter: 0x0d,
-    Escape: 0x1b,
-    ' ': 0x20,
-    PageUp: 0x21,
-    PageDown: 0x22,
-    End: 0x23,
-    Home: 0x24,
-    ArrowLeft: 0x25,
-    ArrowUp: 0x26,
-    ArrowRight: 0x27,
-    ArrowDown: 0x28,
-    Insert: 0x2d,
-    Delete: 0x2e,
-  }[key] || null;
 }

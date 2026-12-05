@@ -61,13 +61,31 @@ pub(crate) fn dlss5_install(request: &str) -> Result<Value, AppError> {
     if let Some(hotkey) = request.hotkey {
         let _ = Dlss5Service::set_hotkey(&target_directory, hotkey, Some(&executable), &paths);
     }
+    let exe_name = executable
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let arch = if fgm_infra::pe::PeImports::is_64_bit(&executable) {
+        "x64"
+    } else {
+        "x86"
+    };
+    let hotkey = request
+        .hotkey
+        .map(|key| key.to_string())
+        .unwrap_or_default();
     super::commands::log_event(
         &paths,
         "info",
         "dlss5 install",
         &[
             ("target", &request.target_dir),
+            ("exe", &exe_name),
+            ("arch", arch),
+            ("api", &request.api),
+            ("proxyModule", &report.proxy_module),
             ("files", &report.files_written.to_string()),
+            ("hotkey", &hotkey),
         ],
     );
 
@@ -129,6 +147,17 @@ pub(crate) fn dlss5_clean_legacy(request: &str) -> Result<Value, AppError> {
     let request: Dlss5CleanRequest = parse(request)?;
     let target_directory = absolute(Path::new(&request.target_dir))?;
     let removed = Dlss5Service::clean_legacy(&target_directory)?;
+    if let Ok(paths) = data_paths(None) {
+        super::commands::log_event(
+            &paths,
+            "info",
+            "dlss5 clean legacy",
+            &[
+                ("target", &request.target_dir),
+                ("removed", &removed.to_string()),
+            ],
+        );
+    }
     Ok(json!({ "ok": true, "removed": removed }))
 }
 
@@ -159,6 +188,21 @@ pub(crate) fn dlss5_set_hotkey(request: &str) -> Result<Value, AppError> {
         executable.as_deref(),
         &paths,
     )?;
+    let outcome_key = match outcome {
+        fgm_infra::dlss5::HotkeyOutcome::Applied => "applied",
+        fgm_infra::dlss5::HotkeyOutcome::Queued => "queued",
+        fgm_infra::dlss5::HotkeyOutcome::Deferred => "deferred",
+    };
+    super::commands::log_event(
+        &paths,
+        "info",
+        "dlss5 hotkey",
+        &[
+            ("target", &request.target_dir),
+            ("vk", &request.virtual_key.to_string()),
+            ("outcome", outcome_key),
+        ],
+    );
     Ok(json!({
         "ok": true,
         "hotkeyVk": request.virtual_key,
@@ -181,6 +225,18 @@ pub(crate) fn dlss5_restore(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let report = Dlss5Service::restore_keeping_reshade(&target_directory, &paths)?;
+    super::commands::log_event(
+        &paths,
+        "info",
+        "dlss5 restore",
+        &[
+            ("target", &request.target_dir),
+            ("restored", &report.restored_files.to_string()),
+            ("removed", &report.removed_files.to_string()),
+            ("conflicts", &report.conflicts.len().to_string()),
+            ("warnings", &report.warnings.len().to_string()),
+        ],
+    );
     Ok(json!({
         "ok": true,
         "restored": report.restored_files,
@@ -204,6 +260,18 @@ pub(crate) fn dlss5_uninstall(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let report = Dlss5Service::uninstall(&target_directory, &paths)?;
+    super::commands::log_event(
+        &paths,
+        "info",
+        "dlss5 uninstall",
+        &[
+            ("target", &request.target_dir),
+            ("restored", &report.restored_files.to_string()),
+            ("removed", &report.removed_files.to_string()),
+            ("conflicts", &report.conflicts.len().to_string()),
+            ("warnings", &report.warnings.len().to_string()),
+        ],
+    );
     Ok(json!({
         "ok": true,
         "restored": report.restored_files,

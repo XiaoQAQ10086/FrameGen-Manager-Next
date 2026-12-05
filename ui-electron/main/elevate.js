@@ -2,16 +2,59 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
+const ELEVATED_COMMANDS = new Set([
+  'gpuSpoof.apply',
+  'gpuSpoof.restore',
+  'deploy',
+  'restore',
+  'dlss5.install',
+  'dlss5.uninstall',
+  'dlss5.restore',
+  'anr.deploy',
+  'anr.restore',
+]);
+
 function argValue(prefix) {
   const found = process.argv.find((arg) => arg.startsWith(prefix));
   return found ? found.slice(prefix.length) : '';
 }
 
-function getElevatedSpoofMode() {
-  return argValue('--elevated-spoof=');
+function getElevatedMode() {
+  if (argValue('--elevated-command=') === '1') return 'command';
+  const spoof = argValue('--elevated-spoof=');
+  return spoof ? `spoof:${spoof}` : '';
 }
 
-function runElevatedSpoof({ app, native, mode }) {
+function writeResult(resultPath, result) {
+  try {
+    if (resultPath) fs.writeFileSync(resultPath, JSON.stringify(result), 'utf8');
+  } catch {}
+}
+
+function runElevatedMode({ app, native, mode }) {
+  if (mode === 'command') {
+    const requestPath = argValue('--elevated-request=');
+    const resultPath = argValue('--elevated-result=');
+    (async () => {
+      let result;
+      try {
+        const req = JSON.parse(fs.readFileSync(requestPath, 'utf8'));
+        if (!ELEVATED_COMMANDS.has(req.name)) {
+          throw new Error(`disallowed elevated command: ${req.name}`);
+        }
+        if (req.dataDir) process.env.FGM_DATA_DIR = req.dataDir;
+        if (req.packsDir) process.env.FGM_PACKS_DIR = req.packsDir;
+        result = JSON.parse(await native.invoke(req.name, req.payload || {}));
+      } catch (error) {
+        result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
+      }
+      writeResult(resultPath, result);
+      app.exit(result && result.ok ? 0 : 1);
+    })();
+    return;
+  }
+
+  const spoofMode = mode.startsWith('spoof:') ? mode.slice(6) : mode;
   const adapterIndex = Number(argValue('--spoof-adapter=') || 0);
   const preset = Buffer.from(argValue('--spoof-preset='), 'base64').toString('utf8');
   const restoreMode = argValue('--spoof-mode=') || 'backup';
@@ -19,17 +62,15 @@ function runElevatedSpoof({ app, native, mode }) {
   (async () => {
     let result;
     try {
-      const name = mode === 'restore' ? 'gpuSpoof.restore' : 'gpuSpoof.apply';
-      const payload = mode === 'restore'
+      const name = spoofMode === 'restore' ? 'gpuSpoof.restore' : 'gpuSpoof.apply';
+      const payload = spoofMode === 'restore'
         ? { adapterIndex, mode: restoreMode }
         : { adapterIndex, preset };
       result = JSON.parse(await native.invoke(name, payload));
     } catch (error) {
       result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
     }
-    try {
-      if (resultPath) fs.writeFileSync(resultPath, JSON.stringify(result), 'utf8');
-    } catch {}
+    writeResult(resultPath, result);
     app.exit(result && result.ok ? 0 : 1);
   })();
 }
@@ -38,25 +79,8 @@ function psQuote(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-// GPU name spoofing writes HKLM, so the main process cannot do it without an
-// elevated token. Relaunch ourselves in a headless elevated mode, wait for the
-// result file, and hand the result back to the renderer.
-function elevateSpoof({ app, packaged, appRoot, name, payload }) {
+function spawnElevated({ app, packaged, appRoot, args, tempDir, resultPath }) {
   return new Promise((resolve) => {
-    const baseDir = process.env.FGM_DATA_DIR || app.getPath('temp');
-    const tempDir = fs.mkdtempSync(path.join(baseDir, 'fgm-spoof-'));
-    const resultPath = path.join(tempDir, 'result.json');
-    const mode = name === 'gpuSpoof.restore' ? 'restore' : 'apply';
-    const rawIndex = Number(payload?.adapterIndex);
-    const adapterIndex = Number.isInteger(rawIndex) && rawIndex >= 0 ? rawIndex : 0;
-    const restoreMode = payload?.mode === 'driver' ? 'driver' : 'backup';
-    const args = [
-      `--elevated-spoof=${mode}`,
-      `--spoof-adapter=${adapterIndex}`,
-      `--spoof-preset=${Buffer.from(String(payload?.preset || ''), 'utf8').toString('base64')}`,
-      `--spoof-mode=${restoreMode}`,
-      `--spoof-result=${resultPath}`,
-    ];
     const commandArgs = packaged ? args : [appRoot, ...args];
     const argList = commandArgs
       .map((arg) => psQuote(arg.includes(' ') || arg.includes('"') ? `"${arg.replace(/"/g, '\\"')}"` : arg))
@@ -67,19 +91,13 @@ function elevateSpoof({ app, packaged, appRoot, name, payload }) {
       stdio: 'ignore',
     });
     child.on('error', () => {
-      try {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      } catch {}
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
       resolve({ ok: false, code: 'ElevationFailed', message: 'administrator elevation failed' });
     });
     child.on('close', (code) => {
       let parsed = null;
-      try {
-        parsed = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
-      } catch {}
-      try {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      } catch {}
+      try { parsed = JSON.parse(fs.readFileSync(resultPath, 'utf8')); } catch {}
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
       if (parsed) {
         resolve(parsed);
         return;
@@ -95,4 +113,36 @@ function elevateSpoof({ app, packaged, appRoot, name, payload }) {
   });
 }
 
-module.exports = { getElevatedSpoofMode, runElevatedSpoof, elevateSpoof };
+function canElevate(name) {
+  return ELEVATED_COMMANDS.has(name);
+}
+
+// Relaunches ourselves in a headless elevated mode when an operation fails
+// with AccessDenied (e.g. HKLM GPU spoofing or protected XboxGames folders).
+function elevateCommand({ app, packaged, appRoot, name, payload }) {
+  if (!ELEVATED_COMMANDS.has(name)) {
+    return Promise.resolve({ ok: false, code: 'AccessDenied', message: 'access denied' });
+  }
+  const baseDir = process.env.FGM_DATA_DIR || app.getPath('temp');
+  const tempDir = fs.mkdtempSync(path.join(baseDir, 'fgm-elevate-'));
+  const requestPath = path.join(tempDir, 'request.json');
+  const resultPath = path.join(tempDir, 'result.json');
+  fs.writeFileSync(
+    requestPath,
+    JSON.stringify({
+      name,
+      payload: payload || {},
+      dataDir: process.env.FGM_DATA_DIR || '',
+      packsDir: process.env.FGM_PACKS_DIR || '',
+    }),
+    'utf8',
+  );
+  const args = [
+    '--elevated-command=1',
+    `--elevated-request=${requestPath}`,
+    `--elevated-result=${resultPath}`,
+  ];
+  return spawnElevated({ app, packaged, appRoot, args, tempDir, resultPath });
+}
+
+module.exports = { canElevate, elevateCommand, getElevatedMode, runElevatedMode };

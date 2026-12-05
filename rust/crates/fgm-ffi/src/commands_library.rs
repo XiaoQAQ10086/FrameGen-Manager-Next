@@ -29,7 +29,7 @@ pub(crate) fn scan_library() -> Result<Vec<fgm_domain::library::GameEntry>, AppE
     let paths = data_paths(None)?;
     paths.ensure_created()?;
     let operation = begin("libraryScan");
-    report_total(&operation, 4);
+    report_total(&operation, 7);
     let result = LibraryService::scan_with_progress_cancelled(
         &paths,
         &operation.cancelled,
@@ -100,6 +100,49 @@ pub(crate) fn set_target(request: &str) -> Result<Value, AppError> {
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_library_set_target_json(request: *const u8, length: usize) -> *mut c_char {
     execute_request(request, length, set_target)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetGraphicsApiRequest {
+    game_id: String,
+    api: String,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn set_graphics_api(request: &str) -> Result<Value, AppError> {
+    let request: SetGraphicsApiRequest = parse(request)?;
+    let api = match request.api.trim().to_ascii_lowercase().as_str() {
+        "dx12" | "d3d12" => fgm_domain::library::GraphicsApi::Dx12,
+        "dx11" | "d3d11" => fgm_domain::library::GraphicsApi::Dx11,
+        "dx10" | "d3d10" => fgm_domain::library::GraphicsApi::Dx10,
+        "dx9" | "d3d9" => fgm_domain::library::GraphicsApi::Dx9,
+        "vulkan" => fgm_domain::library::GraphicsApi::Vulkan,
+        "opengl" => fgm_domain::library::GraphicsApi::OpenGl,
+        "unknown" => fgm_domain::library::GraphicsApi::Unknown,
+        _ => {
+            return Err(AppError::new(ErrorCode::InvalidArgument).with("api", request.api.clone()));
+        }
+    };
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let game = LibraryService::set_graphics_api(&paths, &request.game_id, api)?;
+    super::commands::log_event(
+        &paths,
+        "info",
+        "library graphics api changed",
+        &[("game", &request.game_id), ("api", &request.api)],
+    );
+    Ok(json!({ "ok": true, "game": game }))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fgm_library_set_graphics_api_json(
+    request: *const u8,
+    length: usize,
+) -> *mut c_char {
+    execute_request(request, length, set_graphics_api)
 }
 
 #[derive(Deserialize)]

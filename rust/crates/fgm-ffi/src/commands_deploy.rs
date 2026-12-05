@@ -261,6 +261,10 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
         .iter()
         .find(|setting| setting.section == "DLSSG" && setting.key.eq_ignore_ascii_case("Preset"))
         .map_or("", |setting| setting.value.as_str());
+    let proxy_slot = plan.proxy_slot.as_deref().unwrap_or("");
+    let target = target_directory.display().to_string();
+    let backed_up = report.files_backed_up.to_string();
+    let warnings = report.warnings.len().to_string();
     log_event(
         &paths,
         "info",
@@ -268,7 +272,12 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
         &[
             ("family", &family),
             ("packId", &pack.id),
+            ("packVersion", &pack.version),
+            ("proxySlot", proxy_slot),
+            ("target", &target),
             ("files", &files),
+            ("backedUp", &backed_up),
+            ("warnings", &warnings),
             ("engine", engine),
             ("preset", preset),
         ],

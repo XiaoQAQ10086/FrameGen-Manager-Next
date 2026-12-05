@@ -11,8 +11,8 @@ use crate::commands_gpu_spoof::{
 };
 use crate::commands_library::{
     fgm_library_forget_json, fgm_library_remove_json, fgm_library_removed_json,
-    fgm_library_restore_removed_json, fgm_library_set_target_json,
-    fgm_pick_executable_request_json, fgm_proxy_status_json,
+    fgm_library_restore_removed_json, fgm_library_set_graphics_api_json,
+    fgm_library_set_target_json, fgm_pick_executable_request_json, fgm_proxy_status_json,
 };
 use crate::commands_logs::fgm_logs_clear_json;
 use crate::commands_operation::{fgm_operation_cancel_json, fgm_operation_progress_json};
@@ -142,6 +142,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "library.removed" => take(fgm_library_removed_json()),
         "library.addManual" => request(crate::fgm_library_add_manual_json, payload(body)),
         "library.setTargetOverride" => request(fgm_library_set_target_json, payload(body)),
+        "library.setGraphicsApi" => request(fgm_library_set_graphics_api_json, payload(body)),
         "library.remove" => request(fgm_library_remove_json, payload(body)),
         "library.restoreRemoved" => request(fgm_library_restore_removed_json, payload(body)),
         "library.forget" => request(fgm_library_forget_json, payload(body)),

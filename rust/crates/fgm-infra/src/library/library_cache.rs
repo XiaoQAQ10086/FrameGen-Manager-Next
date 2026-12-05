@@ -169,12 +169,12 @@ impl CSharpGame {
 
 fn map_launcher(value: Option<&str>, manual: bool) -> LibrarySource {
     match value.map(str::to_ascii_lowercase).as_deref() {
-        Some("steam") => LibrarySource::Steam,
-        Some("epic") => LibrarySource::Epic,
-        Some("wegame") => LibrarySource::WeGame,
-        Some("xbox") => LibrarySource::Xbox,
-        Some("manual") => LibrarySource::Manual,
-        Some("loose") => LibrarySource::Loose,
+        Some(value) if value.eq_ignore_ascii_case("steam") => LibrarySource::Steam,
+        Some(value) if value.eq_ignore_ascii_case("epic") => LibrarySource::Epic,
+        Some(value) if value.eq_ignore_ascii_case("wegame") => LibrarySource::WeGame,
+        Some(value) if value.eq_ignore_ascii_case("xbox") => LibrarySource::Xbox,
+        Some(value) if value.eq_ignore_ascii_case("manual") => LibrarySource::Manual,
+        Some(value) if value.eq_ignore_ascii_case("loose") => LibrarySource::Loose,
         _ if manual => LibrarySource::Manual,
         _ => LibrarySource::Loose,
     }

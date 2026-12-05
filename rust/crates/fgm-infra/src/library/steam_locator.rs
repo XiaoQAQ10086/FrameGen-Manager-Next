@@ -30,8 +30,10 @@ impl SteamLocator {
             }
         }
 
-        candidates
-            .into_iter()
-            .find(|path| path.join("steamapps").is_dir() || path.join("steam.exe").is_file())
+        candidates.into_iter().find(|path| {
+            path.join("steamapps").join("libraryfolders.vdf").is_file()
+                || path.join("steam.exe").is_file()
+                || path.join("steamapps").is_dir()
+        })
     }
 }

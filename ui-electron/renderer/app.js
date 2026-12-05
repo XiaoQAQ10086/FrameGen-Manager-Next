@@ -1,6 +1,6 @@
 import { $, $$, applyChrome, call, errorDetail, state, toast } from './core.js';
 import { setLanguage, t } from './l10n.js';
-import { renderFramegen, refresh, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
+import { renderFramegen, refresh, refreshFramegenModes, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog } from './deploy.js';
 import { autoCheckUpdate } from './update.js';
@@ -194,7 +194,9 @@ async function boot() {
         return;
       }
       if (state.section === 'framegen') {
-        renderFramegen({ preserveScroll: true, root: hostFor('framegen') });
+        if (!refreshFramegenModes(hostFor('framegen'))) {
+          renderFramegen({ preserveScroll: true, root: hostFor('framegen') });
+        }
       } else {
         const host = hosts.get('framegen');
         if (host) host.dataset.renderedAt = '0';

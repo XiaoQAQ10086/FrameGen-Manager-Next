@@ -164,3 +164,22 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
 - 部署目标以 `targetDirectory` 为准；`renderExePath` 只用于启动。旧版设置过“目标 EXE”的游戏在升级后仍按覆盖后的目录部署，不再出现新版写错目录、旧版仍生效的情况。
 - 帧生成部署详情提供“更改目标 EXE”：选择 Steam 实际启动的游戏 exe 后，`library.setTargetOverride` 更新 `renderExe`/`targetDirectory` 并写回 `targetOverrides`，部署和启动都以该 exe 所在目录为准。旧目录若有帧生成、Smooth Motion、DLSS5 或 ANR 的活动部署，返回 `Conflict`，要求先卸载/还原，避免旧目录残留无法管理；本工具安装的 REFramework 会在切换时自动卸载，下次部署重新安装。
 - 手动添加或更改目标时，如果 exe 位于 Steam 库（`appmanifest` 的 `installdir` 前缀匹配），自动把来源改为 Steam 并写入 AppID/安装根目录；启动按钮改用 `steam://rungameid/<appid>`，避免直接启动 exe 导致 Steamworks 游戏离线。非 Steam 的手动游戏仍直接启动 exe，在线状态由对应平台决定，需要在线时从该平台启动。
+
+## 零配置多源扩展扫描（2026-12-05）
+
+为覆盖非 Steam/Epic 游戏且无需用户配置自定义扫描目录，`LibraryScanner::scan_system_with_progress_cancelled` 按顺序执行 7 个只读发现阶段，并按 `installDirectory` 与 `renderExe` 双重去重：
+
+1. **Steam / Epic**：保持原有清单扫描（最高优先级）。
+2. **第三方启动器注册表与清单（`LauncherRegistryScanner`）**：
+   - GOG（`HKLM\SOFTWARE\[WOW6432Node\]GOG.com\Games`）、Ubisoft Connect（`Ubisoft\Launcher\Installs` + `Uplay Install <id>`）、EA App/Origin（`Electronic Arts\*`）、Riot Games（`%ProgramData%\Riot Games\RiotClientInstalls.json` 与 `HKCU\...\Uninstall\Riot Game *`）、Battle.net（`Publisher` 包含 `Blizzard` 的卸载项）、Tencent/WeGame（`HKCU\Software\Tencent\*` 与 `WeGame\rail_apps`/`WeGameApps`，标记 `WeGame`）、miHoYo/HoYoverse（`HKCU\Software\miHoYo\*`、`Cognosphere\*`）。
+- Steam 补充容错：`ValveDocument::parse` 自动去除 UTF-8 BOM；`SteamGameScanner::libraries` 同时读取 `steamapps\libraryfolders.vdf` 与 `config\libraryfolders.vdf`（兼容 `"path"` 键与旧版数字键）；`SteamGameScanner::scan_roots` 额外自动检查所有盘符下的 `SteamLibrary`、`Steam`、`Games\SteamLibrary` 与 `Program Files [(x86)]\Steam`，即使 `libraryfolders.vdf` 未挂载也能识别其他硬盘上的 Steam 游戏。
+3. **Xbox**：扫描各固定/可移动盘符的 `XboxGames`。
+4. **NVIDIA App 只读索引（`NvidiaAppScanner`）**：
+   - 若存在 `%LOCALAPPDATA%\NVIDIA Corporation\NVIDIA App\NvBackend\ApplicationStorage.json`（或旧路径），只读复用其中 `IsCreativeApplication == false` 的游戏条目，先用 `RenderExeSelector` 纠正至真正渲染二进制，再通过 `GameDirProbe` 排除客户端与非游戏程序。
+5. **系统卸载表与快捷方式（`UninstallGameScanner` + `ShortcutGameScanner` + `LnkParser`）**：
+   - 扫描 `HKCU`/`HKLM`/`WOW6432Node` Uninstall 与桌面/开始菜单 `.lnk`（纯 Rust `[MS-SHLLINK]` 解析，无 COM 依赖），经 `GameDirProbe::resolve_root_from_exe` 归位游戏根目录。
+6. **扩展散装扫描（`LooseGameScanner`）**：
+   - 扩展常见目录别名并支持已知游戏目录下的二级分类目录，同时仅对真实盘符根目录的一级文件夹做直扫。
+7. **防误报与目录精度（`GameDirProbe` + `RenderExeSelector`）**：
+   - 嘈杂入口（Uninstall、快捷方式、二级/盘符直扫、NVIDIA 索引）均须通过 `GameDirProbe::has_game_evidence`（UE/Unity/DLSS/XeSS/FSR/商店 SDK 等结构特征或 PE 3D API 导入，且排除 `Qt`/`app.asar`/`libcef` 纯桌面软件与启动器本身）。
+   - `RenderExeSelector` 新增不依赖 EXE stem 的 `Binaries\Win64` 加权、PE 3D API 导入（`d3d12`/`vulkan-1`/`d3d11`/`dxgi`）与同目录引擎 DLL 加权，以及对无 3D 导入的 `.NET`/`CEF` 壳程序降权。

@@ -11,6 +11,7 @@ pub(crate) struct ValveDocument {
 
 impl ValveDocument {
     pub(crate) fn parse(text: &str) -> Option<Self> {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let tokens = tokenize(text)?;
         let mut position = 0;
         let entries = parse_entries(&tokens, &mut position)?;

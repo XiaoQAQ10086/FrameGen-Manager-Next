@@ -31,9 +31,36 @@ pub struct SteamGameScanner;
 
 impl SteamGameScanner {
     pub fn scan(steam_root: &Path) -> Vec<GameEntry> {
+        Self::scan_libraries(&libraries(steam_root))
+    }
+
+    /// Scans both the registered Steam installation's `libraryfolders.vdf` and
+    /// any Steam library folders found directly on fixed/removable drives
+    /// (covering unmounted/migrated libraries or stale registry Steam roots).
+    pub fn scan_roots(steam_root: Option<&Path>, roots: &[PathBuf]) -> Vec<GameEntry> {
+        let mut libs = steam_root.map(libraries).unwrap_or_default();
+        let mut seen: HashSet<String> = libs.iter().map(|path| super::path_key(path)).collect();
+        for root in roots {
+            for candidate in [
+                root.join("SteamLibrary"),
+                root.join("Steam"),
+                root.join("Games").join("SteamLibrary"),
+                root.join("Program Files (x86)").join("Steam"),
+                root.join("Program Files").join("Steam"),
+            ] {
+                if candidate.join("steamapps").is_dir() && seen.insert(super::path_key(&candidate))
+                {
+                    libs.push(candidate);
+                }
+            }
+        }
+        Self::scan_libraries(&libs)
+    }
+
+    fn scan_libraries(libs: &[PathBuf]) -> Vec<GameEntry> {
         let mut games = Vec::new();
         let mut seen = HashSet::new();
-        for library in libraries(steam_root) {
+        for library in libs {
             let steamapps = library.join("steamapps");
             let Ok(entries) = std::fs::read_dir(&steamapps) else {
                 continue;
@@ -92,15 +119,38 @@ impl SteamGameScanner {
 }
 
 fn libraries(steam_root: &Path) -> Vec<PathBuf> {
-    let mut libraries = vec![steam_root.to_path_buf()];
-    let library_file = steam_root.join("steamapps").join("libraryfolders.vdf");
-    if let Ok(text) = std::fs::read_to_string(&library_file)
-        && let Some(document) = ValveDocument::parse(&text)
-    {
+    let mut libraries = Vec::new();
+    let mut seen = HashSet::new();
+    let mut push_lib = |path: PathBuf| {
+        if path.is_dir() && seen.insert(super::path_key(&path)) {
+            libraries.push(path);
+        }
+    };
+    push_lib(steam_root.to_path_buf());
+
+    for library_file in [
+        steam_root.join("steamapps").join("libraryfolders.vdf"),
+        steam_root.join("config").join("libraryfolders.vdf"),
+    ] {
+        let Ok(text) = std::fs::read_to_string(&library_file) else {
+            continue;
+        };
+        let Some(document) = ValveDocument::parse(&text) else {
+            continue;
+        };
         for path in document.all_strings("path") {
-            let path = PathBuf::from(path);
-            if path.is_dir() {
-                libraries.push(path);
+            push_lib(PathBuf::from(path));
+        }
+        // Legacy libraryfolders.vdf stored extra library paths directly under
+        // numeric string keys ("1" "E:\\SteamLibrary").
+        if let Some(root_obj) = document.object("libraryfolders") {
+            for (key, value) in root_obj {
+                if !key.is_empty()
+                    && key.chars().all(|c| c.is_ascii_digit())
+                    && let ValveValue::String(path) = value
+                {
+                    push_lib(PathBuf::from(path));
+                }
             }
         }
     }

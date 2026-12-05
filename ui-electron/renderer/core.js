@@ -33,10 +33,14 @@ export const esc = (value) =>
 export function fitText(root, selector, min = 9) {
   for (const element of $$(selector, root)) {
     element.style.fontSize = '';
+    const client = element.clientWidth;
+    const scroll = element.scrollWidth;
+    if (!client || scroll <= client + 0.5) continue;
     let size = parseFloat(getComputedStyle(element).fontSize) || 13;
-    while (size > min && element.scrollWidth > element.clientWidth + 0.5) {
-      size -= 0.5;
-      element.style.fontSize = `${size}px`;
+    size = Math.max(min, Math.floor((size * (client / scroll)) * 2) / 2);
+    element.style.fontSize = `${size}px`;
+    if (size > min && element.scrollWidth > client + 0.5) {
+      element.style.fontSize = `${Math.max(min, size - 0.5)}px`;
     }
   }
 }
@@ -51,14 +55,17 @@ export const apiLabel = (value) => {
   return text.toLowerCase() === 'unknown' ? t('smUnknown') : text.toUpperCase();
 };
 
-export const sourceLabel = (source) => ({
-  steam: t('sourceSteam'),
-  epic: t('sourceEpic'),
-  xbox: t('sourceXbox'),
-  manual: t('sourceManual'),
-  loose: t('sourceLoose'),
-  wegame: t('sourceWeGame'),
-}[source] || source || t('smUnknown'));
+export const sourceLabel = (source) => {
+  const key = String(source || '').toLowerCase();
+  return ({
+    steam: t('sourceSteam'),
+    epic: t('sourceEpic'),
+    xbox: t('sourceXbox'),
+    manual: t('sourceManual'),
+    loose: t('sourceLoose'),
+    wegame: t('sourceWeGame'),
+  }[key] || source || t('smUnknown'));
+};
 
 export const stateLabel = (state) => ({
   installed: t('frameGenStateInstalled'),
@@ -139,7 +146,7 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
 }
 
 const MODE_TTL_MS = 5000;
-const MODE_MUTATIONS = /^(deploy|restore|sm\.(enable|disable|restore)|dlss5\.(install|uninstall|restore)|anr\.(deploy|restore)|library\.(scan|addManual|remove|restoreRemoved|forget)|gpuSpoof\.(apply|restore)|assets\.upgrade)$/;
+const MODE_MUTATIONS = /^(deploy|restore|sm\.(enable|disable|restore)|dlss5\.(install|uninstall|restore)|anr\.(deploy|restore)|library\.(scan|addManual|remove|restoreRemoved|forget|setGraphicsApi)|gpuSpoof\.(apply|restore)|assets\.upgrade)$/;
 let modesCache = { at: 0, data: null };
 
 export function invalidateModes() {
@@ -178,8 +185,21 @@ export async function call(name, payload) {
     error.code = reply.error?.code;
     error.context = reply.error?.context || null;
     error.command = name;
-    if (error.code === 'ElevationCancelled') error.message = t('spoofElevationCancelled');
-    if (error.code === 'ElevationFailed') error.message = t('spoofElevationFailed');
+    const isSpoof = name.startsWith('gpuSpoof.');
+    if (error.code === 'ElevationCancelled') {
+      error.message = t(isSpoof ? 'spoofElevationCancelled' : 'elevationCancelled');
+    } else if (error.code === 'ElevationFailed') {
+      error.message = t(isSpoof ? 'spoofElevationFailed' : 'elevationFailed');
+    } else if (error.code === 'AccessDenied') {
+      const targetPath = String(
+        payload?.targetDir
+        || (Array.isArray(error.context) ? error.context.find((c) => c.key === 'path')?.value : '')
+        || '',
+      );
+      if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) {
+        error.message = t('xboxAccessDeniedHint');
+      }
+    }
     throw error;
   }
   if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };

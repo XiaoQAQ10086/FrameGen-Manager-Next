@@ -6,9 +6,13 @@ use fgm_domain::library::GameEntry;
 
 use super::epic_game_scanner::EpicGameScanner;
 use super::epic_locator::EpicLocator;
+use super::launcher_registry_scanner::LauncherRegistryScanner;
 use super::loose_game_scanner::LooseGameScanner;
+use super::nvidia_app_scanner::NvidiaAppScanner;
+use super::shortcut_game_scanner::ShortcutGameScanner;
 use super::steam_game_scanner::SteamGameScanner;
 use super::steam_locator::SteamLocator;
+use super::uninstall_game_scanner::UninstallGameScanner;
 use super::xbox_game_scanner::XboxGameScanner;
 
 /// Aggregates Steam, Epic and loose-folder results with install-directory dedup.
@@ -48,12 +52,18 @@ impl LibraryScanner {
         mut report: impl FnMut(&'static str, usize, usize),
     ) -> Vec<GameEntry> {
         let mut games = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen_dirs = HashSet::new();
+        let mut seen_exes = HashSet::new();
         let mut completed = 0;
 
         report("steam", completed, games.len());
         if let Some(steam_root) = steam_root {
-            append(&mut games, &mut seen, SteamGameScanner::scan(steam_root));
+            append(
+                &mut games,
+                &mut seen_dirs,
+                &mut seen_exes,
+                SteamGameScanner::scan(steam_root),
+            );
         }
         completed += 1;
         if is_cancelled(cancelled) {
@@ -63,7 +73,12 @@ impl LibraryScanner {
 
         report("epic", completed, games.len());
         if let Some(epic_manifests) = epic_manifests {
-            append(&mut games, &mut seen, EpicGameScanner::scan(epic_manifests));
+            append(
+                &mut games,
+                &mut seen_dirs,
+                &mut seen_exes,
+                EpicGameScanner::scan(epic_manifests),
+            );
         }
         completed += 1;
         if is_cancelled(cancelled) {
@@ -72,7 +87,12 @@ impl LibraryScanner {
         }
 
         report("xbox", completed, games.len());
-        append(&mut games, &mut seen, XboxGameScanner::scan(roots));
+        append(
+            &mut games,
+            &mut seen_dirs,
+            &mut seen_exes,
+            XboxGameScanner::scan(roots),
+        );
         completed += 1;
         if is_cancelled(cancelled) {
             report("finalizing", completed, games.len());
@@ -82,10 +102,64 @@ impl LibraryScanner {
         report("loose", completed, games.len());
         append(
             &mut games,
-            &mut seen,
+            &mut seen_dirs,
+            &mut seen_exes,
             LooseGameScanner::scan_cancelled(roots, cancelled),
         );
         completed += 1;
+
+        report("finalizing", completed, games.len());
+        games
+    }
+
+    /// Full zero-config system scan: Steam, Epic, third-party launchers
+    /// (GOG/Ubisoft/EA/Riot/Battle.net/Tencent/HoYoverse), Xbox, NVIDIA App
+    /// index, Uninstall & Shortcuts, and expanded loose/drive-root folders.
+    pub fn scan_system_with_progress_cancelled(
+        roots: &[PathBuf],
+        cancelled: Option<&AtomicBool>,
+        mut report: impl FnMut(&'static str, usize, usize),
+    ) -> Vec<GameEntry> {
+        let steam_root = SteamLocator::locate();
+        let epic_manifests = EpicLocator::manifests_directory();
+        let mut games = Vec::new();
+        let mut seen_dirs = HashSet::new();
+        let mut seen_exes = HashSet::new();
+        let mut completed = 0;
+
+        for phase in [
+            "steam",
+            "epic",
+            "launchers",
+            "xbox",
+            "nvidia",
+            "system",
+            "loose",
+        ] {
+            report(phase, completed, games.len());
+            let entries = match phase {
+                "steam" => SteamGameScanner::scan_roots(steam_root.as_deref(), roots),
+                "epic" => epic_manifests
+                    .as_deref()
+                    .map(EpicGameScanner::scan)
+                    .unwrap_or_default(),
+                "launchers" => LauncherRegistryScanner::scan(),
+                "xbox" => XboxGameScanner::scan(roots),
+                "nvidia" => NvidiaAppScanner::scan(),
+                "system" => {
+                    let mut out = UninstallGameScanner::scan();
+                    out.extend(ShortcutGameScanner::scan());
+                    out
+                }
+                "loose" => LooseGameScanner::scan_cancelled(roots, cancelled),
+                _ => Vec::new(),
+            };
+            append(&mut games, &mut seen_dirs, &mut seen_exes, entries);
+            completed += 1;
+            if is_cancelled(cancelled) {
+                break;
+            }
+        }
 
         report("finalizing", completed, games.len());
         games
@@ -96,12 +170,25 @@ fn is_cancelled(cancelled: Option<&AtomicBool>) -> bool {
     cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
 }
 
-fn append(games: &mut Vec<GameEntry>, seen: &mut HashSet<String>, entries: Vec<GameEntry>) {
+fn append(
+    games: &mut Vec<GameEntry>,
+    seen_dirs: &mut HashSet<String>,
+    seen_exes: &mut HashSet<String>,
+    entries: Vec<GameEntry>,
+) {
     for entry in entries {
-        let key = super::path_key(&entry.install_directory);
-        if seen.insert(key) {
-            games.push(entry);
+        let dir_key = super::path_key(&entry.install_directory);
+        let exe_key = entry.render_exe.as_deref().map(super::path_key);
+        if seen_dirs.contains(&dir_key)
+            || exe_key.as_ref().is_some_and(|key| seen_exes.contains(key))
+        {
+            continue;
         }
+        seen_dirs.insert(dir_key);
+        if let Some(key) = exe_key {
+            seen_exes.insert(key);
+        }
+        games.push(entry);
     }
 }
 
@@ -125,11 +212,13 @@ mod tests {
             is_manual: false,
         };
         let mut games = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen_dirs = HashSet::new();
+        let mut seen_exes = HashSet::new();
 
         append(
             &mut games,
-            &mut seen,
+            &mut seen_dirs,
+            &mut seen_exes,
             vec![
                 entry("d:/steam/steamapps/common/Game"),
                 entry("D:\\Steam\\steamapps\\common\\Game"),

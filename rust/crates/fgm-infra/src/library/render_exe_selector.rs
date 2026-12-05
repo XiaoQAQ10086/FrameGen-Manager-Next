@@ -1,11 +1,13 @@
 use std::path::Path;
 
+use crate::pe::PeImports;
+
 use super::render_exe::RenderExe;
 
 const MAX_DEPTH: usize = 5;
 const MAX_ENTRIES: usize = 30_000;
 const MIN_EXE_SIZE: u64 = 64 * 1024;
-const EXCLUDED_PARTS: [&str; 17] = [
+const EXCLUDED_PARTS: [&str; 20] = [
     "unins",
     "vcredist",
     "dxsetup",
@@ -18,6 +20,9 @@ const EXCLUDED_PARTS: [&str; 17] = [
     "easyanticheat",
     "eaclauncher",
     "beservice",
+    "ace-service",
+    "ace-setup",
+    "battleye",
     "prereq",
     "installer",
     "subprocess",
@@ -140,9 +145,14 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
 
     if parent == "win64" {
         score += 10;
-        if grandparent == "binaries" && great_grandparent == stem {
-            score += 30;
+        if grandparent == "binaries" {
+            score += 15;
+            if great_grandparent == stem {
+                score += 15;
+            }
         }
+    } else if parent == "win32" && grandparent == "binaries" {
+        score += 8;
     }
 
     if install_name == stem {
@@ -155,13 +165,89 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
         score += 3;
     }
 
+    score += pe_and_sibling_bonus(path, size);
     score
+}
+
+fn pe_and_sibling_bonus(path: &Path, size: u64) -> i32 {
+    let mut bonus = 0_i32;
+    if let Some(dir) = path.parent()
+        && has_sibling_game_runtime(dir)
+    {
+        bonus += 15;
+    }
+    if size < 256 * 1024 {
+        return bonus;
+    }
+    let Ok(imports) = PeImports::read_file(path) else {
+        return bonus;
+    };
+    let lower: Vec<String> = imports
+        .into_iter()
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    let has_3d = lower.iter().any(|name| {
+        matches!(
+            name.as_str(),
+            "d3d12.dll"
+                | "d3d12core.dll"
+                | "vulkan-1.dll"
+                | "d3d11.dll"
+                | "d3d10.dll"
+                | "d3d10_1.dll"
+                | "d3d9.dll"
+                | "opengl32.dll"
+        )
+    });
+    if has_3d {
+        bonus += 25;
+    } else if lower.iter().any(|name| name == "dxgi.dll") {
+        bonus += 8;
+    }
+    if !has_3d
+        && lower.iter().any(|name| {
+            matches!(
+                name.as_str(),
+                "mscoree.dll" | "libcef.dll" | "chrome_elf.dll"
+            )
+        })
+    {
+        bonus -= 30;
+    }
+    bonus
+}
+
+fn has_sibling_game_runtime(dir: &Path) -> bool {
+    const RUNTIMES: [&str; 9] = [
+        "UnityPlayer.dll",
+        "GameAssembly.dll",
+        "nvngx_dlss.dll",
+        "nvngx_dlssg.dll",
+        "libxess.dll",
+        "engine2.dll",
+        "crysystem.dll",
+        "steam_api64.dll",
+        "EOSSDK-Win64-Shipping.dll",
+    ];
+    RUNTIMES.iter().any(|file| dir.join(file).is_file())
 }
 
 fn is_excluded_directory(name: &str) -> bool {
     matches!(
         name,
-        "_commonredist" | "directx" | "vcredist" | "easyanticheat" | "engine"
+        "_commonredist"
+            | "directx"
+            | "vcredist"
+            | "easyanticheat"
+            | "anticheatexpert"
+            | "battleye"
+            | "vanguard"
+            | "xigncode"
+            | "wellbia"
+            | "gameguard"
+            | "redist"
+            | "support"
+            | "engine"
     )
 }
 
