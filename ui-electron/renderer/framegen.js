@@ -273,9 +273,15 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
       } else if (action === 'spoof-apply') {
         await applySpoof();
       } else if (action === 'spoof-restore') {
-        await call('gpuSpoof.restore', { adapterIndex: 0, mode: 'backup' });
-        toast('已还原驱动名称，重启后生效。');
-        await refresh();
+        if (spoofBusy) return;
+        spoofBusy = true;
+        try {
+          await call('gpuSpoof.restore', { adapterIndex: 0, mode: 'backup' });
+          toast('已还原驱动名称，重启后生效。');
+          await refresh();
+        } finally {
+          spoofBusy = false;
+        }
       }
     } catch (error) {
       if (action === 'launch' && error.code === 'AccessDenied') {
@@ -342,7 +348,10 @@ async function addGame() {
   toast('已添加游戏');
 }
 
+let spoofBusy = false;
+
 async function applySpoof() {
+  if (spoofBusy) return;
   const preset = $('[data-role="spoof-preset"]')?.value;
   if (!preset) return;
   if (!(await confirmAction({
@@ -352,9 +361,14 @@ async function applySpoof() {
     cancelLabel: t('cancel'),
     danger: true,
   }))) return;
-  await call('gpuSpoof.apply', { adapterIndex: 0, preset });
-  toast('已写入，重启后生效。');
-  await refresh();
+  spoofBusy = true;
+  try {
+    await call('gpuSpoof.apply', { adapterIndex: 0, preset });
+    toast('已写入，重启后生效。');
+    await refresh();
+  } finally {
+    spoofBusy = false;
+  }
 }
 
 export async function refresh() {

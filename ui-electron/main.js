@@ -71,9 +71,49 @@ const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
 const { canElevate, elevateCommand, getElevatedMode, runElevatedMode } = require('./main/elevate');
 const { registerFeedbackHandlers } = require('./main/feedback');
 
+const logPath = () => path.join(process.env.FGM_DATA_DIR || localData, 'logs', 'fgm.log');
+
+function appendMainLog(level, message, fields = {}) {
+  try {
+    const file = logPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const ts = Date.now();
+    fs.appendFileSync(file, `${JSON.stringify({ fields, level, message, op: ts, ts })}\n`, 'utf8');
+  } catch {}
+}
+
+process.on('uncaughtException', (error) => {
+  appendMainLog('error', 'main uncaughtException', { reason: String(error?.stack || error).slice(0, 400) });
+});
+process.on('unhandledRejection', (reason) => {
+  appendMainLog('error', 'main unhandledRejection', { reason: String(reason?.stack || reason).slice(0, 400) });
+});
+app.on('render-process-gone', (_event, _wc, details) => {
+  appendMainLog('error', 'render process gone', {
+    reason: String(details?.reason || ''),
+    exitCode: String(details?.exitCode ?? ''),
+  });
+});
+app.on('child-process-gone', (_event, details) => {
+  if (details?.reason === 'clean-exit') return;
+  appendMainLog('error', 'child process gone', {
+    type: String(details?.type || ''),
+    reason: String(details?.reason || ''),
+    exitCode: String(details?.exitCode ?? ''),
+  });
+});
+
 const elevatedMode = getElevatedMode();
 if (elevatedMode) {
-  runElevatedMode({ app, native, mode: elevatedMode });
+  runElevatedMode({
+    app,
+    native,
+    mode: elevatedMode,
+    onError: (stage, error) => appendMainLog('error', 'elevated mode error', {
+      stage,
+      reason: String(error?.stack || error).slice(0, 400),
+    }),
+  });
 }
 
 // One window per user session. A second launch focuses the existing window
@@ -251,6 +291,16 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
       && canElevate(name)
     ) {
       data = await elevateCommand({ app, packaged, appRoot, name, payload: payload || {} });
+      if (data && data.ok === false) {
+        const reason = Array.isArray(data.context)
+          ? (data.context.find((entry) => Array.isArray(entry) && entry[0] === 'reason')?.[1] || '')
+          : String(data.message || '');
+        appendMainLog('warn', 'elevated command failed', {
+          command: name,
+          code: String(data.code || ''),
+          reason: String(reason).slice(0, 300),
+        });
+      }
     }
     if (data && data.ok === false) {
       return {
@@ -285,7 +335,7 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
 
 registerFeedbackHandlers({ ipcMain, app, rootDir: __dirname });
 
-ipcMain.handle('fgm:openUrl', (_event, url) => {
+ipcMain.handle('fgm:openUrl', async (_event, url) => {
   let parsed;
   try {
     parsed = new URL(String(url));
@@ -295,7 +345,22 @@ ipcMain.handle('fgm:openUrl', (_event, url) => {
   if (parsed.protocol !== 'https:') {
     throw new Error(`Disallowed URL protocol: ${parsed.protocol}`);
   }
-  return shell.openExternal(parsed.toString());
+  const safeUrl = parsed.toString();
+  try {
+    await shell.openExternal(safeUrl);
+  } catch (error) {
+    if (process.platform === 'win32') {
+      const { execFile } = require('node:child_process');
+      await new Promise((resolve, reject) => {
+        execFile('rundll32.exe', ['url.dll,FileProtocolHandler', safeUrl], { windowsHide: true }, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      return;
+    }
+    throw error;
+  }
 });
 
 ipcMain.handle('fgm:quit', () => app.exit(0));

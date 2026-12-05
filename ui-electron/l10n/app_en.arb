@@ -292,6 +292,7 @@
   "gpuSpoofRestored": "Adapter name restored.",
   "spoofElevationCancelled": "Administrator elevation was cancelled. GPU name was not changed.",
   "spoofElevationFailed": "Could not obtain administrator rights. GPU name was not changed.",
+  "gpuSpoofAccessDeniedHint": "Could not write the display adapter registry key (blocked by system ownership or security software). Try running as administrator or allowing the registry change.",
   "elevationCancelled": "Administrator elevation was cancelled.",
   "elevationFailed": "Could not obtain administrator rights.",
   "xboxAccessDeniedHint": "This Xbox / Microsoft Store game directory is protected by system permissions or container locks; ensure the game is installed to a writable folder in the Xbox app or try running as administrator.",

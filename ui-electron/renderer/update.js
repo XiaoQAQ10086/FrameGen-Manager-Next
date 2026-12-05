@@ -180,8 +180,15 @@ export function showUpdateDialog(info) {
   closeButtons.forEach((button) => button.addEventListener('click', () => {
     if (!downloading) close();
   }));
-  quarkButton.addEventListener('click', () => window.fgm.openUrl(QUARK_URL));
-  baiduButton.addEventListener('click', () => window.fgm.openUrl(BAIDU_URL));
+  const openNetdisk = async (url) => {
+    try {
+      await window.fgm.openUrl(url);
+    } catch (error) {
+      toast(error?.message || String(error), 'error');
+    }
+  };
+  quarkButton.addEventListener('click', () => openNetdisk(QUARK_URL));
+  baiduButton.addEventListener('click', () => openNetdisk(BAIDU_URL));
 
   cancelButton.addEventListener('click', async () => {
     if (downloading) {

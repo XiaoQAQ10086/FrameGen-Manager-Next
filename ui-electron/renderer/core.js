@@ -196,7 +196,9 @@ export async function call(name, payload) {
         || (Array.isArray(error.context) ? error.context.find((c) => c.key === 'path')?.value : '')
         || '',
       );
-      if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) {
+      if (isSpoof) {
+        error.message = t('gpuSpoofAccessDeniedHint');
+      } else if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) {
         error.message = t('xboxAccessDeniedHint');
       }
     }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.3
+
+- 修复修改显卡名称时在默认 Windows 系统权限下报 `AccessDenied` / 写权限被拒绝且不生效的问题：具备管理员权限时自动为目标显卡实例键授予写权限并重试写入；写入或校验失败时回滚临时 `manifest.json`，并补充本地化错误提示与防连点保护。
+- 加固 UAC 提权子进程与全链路崩溃日志：提权进程禁用硬件加速并等待 `app.whenReady()` 后再执行原生调用，改用 PowerShell `-EncodedCommand` 传递参数避免空格/中文路径截断；主进程、渲染进程、子进程崩溃及提权失败原因均写入 `fgm.log`。
+- 补强更新弹窗网盘按钮：捕获 `openExternal` 异常并弹窗提示，Windows 下增加 `rundll32.exe url.dll,FileProtocolHandler` 兜底打开浏览器。
+
 ## 2.5.2
 
 - 新增零配置多源游戏库扫描：支持 GOG、Ubisoft Connect、EA App / Origin、Riot Games、Battle.net、Tencent / WeGame 与 miHoYo / HoYoverse 注册表/清单，以及系统卸载表、桌面/开始菜单快捷方式、本机 NVIDIA App 游戏索引（只读复用）和二级分类/盘符根目录扫描，配合游戏特征门禁防止普通桌面软件误报。

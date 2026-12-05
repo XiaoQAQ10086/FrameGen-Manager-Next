@@ -31,11 +31,12 @@ function writeResult(resultPath, result) {
   } catch {}
 }
 
-function runElevatedMode({ app, native, mode }) {
+function runElevatedMode({ app, native, mode, onError }) {
+  app.disableHardwareAcceleration();
   if (mode === 'command') {
     const requestPath = argValue('--elevated-request=');
     const resultPath = argValue('--elevated-result=');
-    (async () => {
+    app.whenReady().then(async () => {
       let result;
       try {
         const req = JSON.parse(fs.readFileSync(requestPath, 'utf8'));
@@ -46,11 +47,20 @@ function runElevatedMode({ app, native, mode }) {
         if (req.packsDir) process.env.FGM_PACKS_DIR = req.packsDir;
         result = JSON.parse(await native.invoke(req.name, req.payload || {}));
       } catch (error) {
+        onError?.('elevated command', error);
         result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
       }
       writeResult(resultPath, result);
       app.exit(result && result.ok ? 0 : 1);
-    })();
+    }).catch((error) => {
+      onError?.('elevated ready', error);
+      writeResult(resultPath, {
+        ok: false,
+        code: 'ElevationFailed',
+        message: String(error?.message || error),
+      });
+      app.exit(1);
+    });
     return;
   }
 
@@ -59,7 +69,7 @@ function runElevatedMode({ app, native, mode }) {
   const preset = Buffer.from(argValue('--spoof-preset='), 'base64').toString('utf8');
   const restoreMode = argValue('--spoof-mode=') || 'backup';
   const resultPath = argValue('--spoof-result=');
-  (async () => {
+  app.whenReady().then(async () => {
     let result;
     try {
       const name = spoofMode === 'restore' ? 'gpuSpoof.restore' : 'gpuSpoof.apply';
@@ -68,25 +78,35 @@ function runElevatedMode({ app, native, mode }) {
         : { adapterIndex, preset };
       result = JSON.parse(await native.invoke(name, payload));
     } catch (error) {
+      onError?.('elevated spoof', error);
       result = { ok: false, code: 'BridgeError', message: String(error?.message || error) };
     }
     writeResult(resultPath, result);
     app.exit(result && result.ok ? 0 : 1);
-  })();
+  }).catch((error) => {
+    onError?.('elevated spoof ready', error);
+    writeResult(resultPath, {
+      ok: false,
+      code: 'ElevationFailed',
+      message: String(error?.message || error),
+    });
+    app.exit(1);
+  });
 }
 
 function psQuote(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-function spawnElevated({ app, packaged, appRoot, args, tempDir, resultPath }) {
+function spawnElevated({ packaged, appRoot, args, tempDir, resultPath }) {
   return new Promise((resolve) => {
     const commandArgs = packaged ? args : [appRoot, ...args];
     const argList = commandArgs
       .map((arg) => psQuote(arg.includes(' ') || arg.includes('"') ? `"${arg.replace(/"/g, '\\"')}"` : arg))
       .join(',');
     const script = `$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${argList}) -Verb RunAs -PassThru -Wait; exit $p.ExitCode } catch { exit 1223 }`;
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
       windowsHide: true,
       stdio: 'ignore',
     });

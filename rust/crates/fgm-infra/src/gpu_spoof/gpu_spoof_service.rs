@@ -73,7 +73,8 @@ impl GpuSpoofService {
             AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
         })?;
 
-        let manifest = match load_manifest(paths)? {
+        let previous_manifest = load_manifest(paths)?;
+        let manifest = match previous_manifest.clone() {
             Some(mut existing) if existing.instance_path == adapter.instance_path => {
                 existing.applied_name = preset.to_string();
                 existing.applied_at_unix_ms = now_unix_ms();
@@ -90,7 +91,10 @@ impl GpuSpoofService {
         save_manifest(paths, &manifest)?;
         verify_backup(paths, &manifest)?;
 
-        write_string(&adapter.instance_path, "DeviceDesc", preset).map_err(write_error)?;
+        if let Err(reason) = write_string(&adapter.instance_path, "DeviceDesc", preset) {
+            rollback_manifest(paths, previous_manifest.as_ref());
+            return Err(write_error(reason));
+        }
         let current = read_string(&adapter.instance_path, "DeviceDesc").unwrap_or_default();
         if current != preset {
             let _ = write_string(
@@ -98,6 +102,7 @@ impl GpuSpoofService {
                 "DeviceDesc",
                 &manifest.original_device_desc,
             );
+            rollback_manifest(paths, previous_manifest.as_ref());
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be verified"));
         }
@@ -367,6 +372,17 @@ fn verify_backup(paths: &AppPaths, expected: &GpuSpoofManifest) -> Result<(), Ap
 
 fn write_error(reason: String) -> AppError {
     AppError::new(ErrorCode::AccessDenied).with("reason", reason)
+}
+
+fn rollback_manifest(paths: &AppPaths, previous: Option<&GpuSpoofManifest>) {
+    match previous {
+        Some(manifest) => {
+            let _ = save_manifest(paths, manifest);
+        }
+        None => {
+            let _ = std::fs::remove_file(manifest_path(paths));
+        }
+    }
 }
 
 fn now_unix_ms() -> i64 {

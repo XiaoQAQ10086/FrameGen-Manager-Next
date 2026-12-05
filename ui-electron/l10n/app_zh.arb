@@ -236,6 +236,7 @@
   "gpuSpoofRestored": "显卡名称已还原。",
   "spoofElevationCancelled": "已取消管理员授权，显卡名称未修改。",
   "spoofElevationFailed": "无法获取管理员权限，显卡名称未修改。",
+  "gpuSpoofAccessDeniedHint": "无法写入系统显卡注册表项（可能受系统所有权或安全软件拦截），请尝试右键以管理员身份运行或临时放行注册表修改。",
   "elevationCancelled": "已取消管理员授权，操作未执行。",
   "elevationFailed": "无法获取管理员权限，操作未执行。",
   "xboxAccessDeniedHint": "该 Xbox / 微软商店游戏目录受系统权限或商店容器保护，无法写入文件；请确认已在 Xbox 应用中安装到可写文件夹，或尝试以管理员身份运行本软件。",

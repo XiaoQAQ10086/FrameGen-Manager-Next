@@ -5,6 +5,7 @@ type Hkey = isize;
 const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002_u32 as isize;
 const KEY_READ: u32 = 0x0002_0019 | 0x0100;
 const KEY_WRITE: u32 = 0x0000_0002 | 0x0000_0001 | 0x0100;
+const ERROR_ACCESS_DENIED: i32 = 5;
 const REG_SZ: u32 = 1;
 const MAX_QUERY_LENGTH: u32 = 16 * 1024;
 
@@ -111,8 +112,7 @@ pub(crate) fn read_dword(sub_key: &str, value_name: &str) -> Option<u32> {
 }
 
 pub(crate) fn write_string(sub_key: &str, value_name: &str, value: &str) -> Result<(), String> {
-    let key = open(sub_key, KEY_WRITE)
-        .ok_or_else(|| "could not open the registry key for writing".to_string())?;
+    let key = open_for_write(sub_key)?;
     let name = wide(value_name);
     let encoded: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
     let bytes = encoded.len() * 2;
@@ -131,6 +131,27 @@ pub(crate) fn write_string(sub_key: &str, value_name: &str, value: &str) -> Resu
         return Err(format!("registry write failed with code {status}"));
     }
     Ok(())
+}
+
+fn open_for_write(sub_key: &str) -> Result<Hkey, String> {
+    match open_with_status(sub_key, KEY_WRITE) {
+        Ok(key) => Ok(key),
+        Err(ERROR_ACCESS_DENIED) if is_admin() => {
+            if let Err(acl_err) = super::registry_acl::grant_admin_write(sub_key) {
+                return Err(format!(
+                    "could not open the registry key for writing (code 5, acl {acl_err})"
+                ));
+            }
+            open_with_status(sub_key, KEY_WRITE).map_err(|code| {
+                format!(
+                    "could not open the registry key for writing after ACL update (code {code})"
+                )
+            })
+        }
+        Err(code) => Err(format!(
+            "could not open the registry key for writing (code {code})"
+        )),
+    }
 }
 
 pub(crate) fn sub_keys(sub_key: &str) -> Vec<String> {
@@ -173,10 +194,18 @@ pub(crate) fn display_name(value: &str) -> String {
 }
 
 fn open(sub_key: &str, access: u32) -> Option<Hkey> {
+    open_with_status(sub_key, access).ok()
+}
+
+fn open_with_status(sub_key: &str, access: u32) -> Result<Hkey, i32> {
     let path = wide(sub_key);
     let mut key: Hkey = 0;
     let status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, access, &mut key) };
-    (status == 0 && key != 0).then_some(key)
+    if status == 0 && key != 0 {
+        Ok(key)
+    } else {
+        Err(if status != 0 { status } else { 5 })
+    }
 }
 
 fn wide(value: &str) -> Vec<u16> {
