@@ -305,9 +305,10 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
         &paths.state().join("locks"),
     )?;
 
-    if request.family == "framegen.sm86" {
+    if request.family == "framegen.sm86" && report.conflicts.is_empty() {
         let runtime = target_directory.join("dlssg_sm86");
         let _ = std::fs::remove_dir_all(runtime.join("logs"));
+        let _ = std::fs::remove_dir_all(runtime.join("jit"));
         let _ = std::fs::remove_dir(&runtime);
     }
     let conflict_sample = report

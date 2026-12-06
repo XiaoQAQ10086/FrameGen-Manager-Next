@@ -8,7 +8,7 @@
 
 | Pack ID | 版本 | 内容 | GPU 路由 |
 |---|---|---|---|
-| `framegen.sm86` | 0.4.3 | 六个代理 DLL（只把选中的那个部署到游戏根目录，其余五个留在 `alternatives/`）、`dlssg_sm86` 运行时、stock INI | Sm86 / Sm75 |
+| `framegen.sm86` | 0.4.3-bugfix | 六个代理 DLL（只把选中的那个部署到游戏根目录，其余五个留在 `alternatives/`）、`dlssg_sm86` 运行时、stock INI | Sm86 / Sm75 |
 | `smooth-motion.rtx30` | 1.0.0 | RTX 30 SmoothMotion-next 组件 | Sm86 |
 | `smooth-motion.rtx20` | 2.8.5 | RTX 20 ASI loader + normal.asi + runtime-manifest | Sm75 |
 | `dlss5.reshade-gitc` | 6.9.0 | ReShade 安装器、GITC Uplift 2.1.0 addon/helper/model、shaders、effects | Sm86 / Sm75 |

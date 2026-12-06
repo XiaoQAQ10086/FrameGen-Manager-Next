@@ -85,6 +85,7 @@
 - pack 文件状态来自部署引擎（未部署/已部署/需更新/不完整/冲突）。
 - 清单缺失但目录里仍有与当前 pack 哈希一致的文件时，状态为 `InstalledWithoutManifest`；界面允许“重新部署”或“卸载”，不会永久锁死。
 - 通过文件版本信息识别 ReShade 模块（`d3d9/d3d10/d3d11/d3d12/dxgi/opengl32.dll`，ProductName/FileDescription 含 `ReShade`）仅用于展示和状态判断；卸载删除时必须再通过“与 bundled setup 内 ReShade 模块 SHA-256 完全一致”校验，避免误删雪月等同样基于 ReShade 的第三方 DLL。
+- `ProxyStatus` 代理占用识别优先读取处于活动状态的 `dlss5` 清单（包含 `files` 与 `options.proxySlot`），若清单缺失或来自 C# 2.x 未记录代理文件，只要该代理 DLL 版本信息含 `ReShade` 且目录存在 `GITC-Uplift` 或 `Uplift.fx`（或存在活动 `dlss5` 清单），即识别为 `Dlss5`，不再误报为“其他程序”。
 - 同时报告旧版 DLSS5/RenoDX 残留：根目录 `renodx-dlss*.addon*`（含第三方整合包常见的 `renodx-dlss-SF-*.addon64`）或旧布局根目录 `nvngx_dlssnr.dll`；命中项写入 `legacyFiles`，界面显示数量并可在悬浮提示中逐项查看，避免用户误以为是本软件部署过 ReShade。
 - 检测到旧版 DLSS5/RenoDX 时拒绝安装 GITC pack（`Conflict`，上下文带 `files`），必须先执行“清理旧版文件”。这是按目录里的实际文件判断，不依赖本软件的部署记录。
 

@@ -8,6 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
+#[path = "tests_framegen.rs"]
+mod framegen;
+
 static PACK_ENV_LOCK: Mutex<()> = Mutex::new(());
 
 fn paths() -> AppPaths {

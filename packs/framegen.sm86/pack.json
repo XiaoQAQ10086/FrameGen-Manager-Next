@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "id":  "framegen.sm86",
-    "version":  "0.4.3",
-    "displayName":  "FrameGen SM86 (assets 0.4.3, runtime 310.9.16)",
+    "version":  "0.4.3-bugfix",
+    "displayName":  "FrameGen SM86 (assets 0.4.3-bugfix, runtime 310.9.16)",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
                       "Sm86",
@@ -16,8 +16,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "db33d7c17abbe52c0f67a6efccb22831221535368b93d7da174512d53c91d5b6",
-                      "size":  877296
+                      "sha256":  "46104fb1a84b3e98a00c2592164e545420b6c8b3fb88a26e2515de822f8b60cd",
+                      "size":  881952
                   },
                   {
                       "source":  "alternatives/winmm.dll",
@@ -25,8 +25,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "4280a3feef70d8bdfbbb4cccaaba4b9b9f281acfd406618842b633c84ed95734",
-                      "size":  888560
+                      "sha256":  "970326238fb39a356ad4a842a01579f090b61b1e5c8296044560e2c16318d032",
+                      "size":  892704
                   },
                   {
                       "source":  "alternatives/dbghelp.dll",
@@ -34,8 +34,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "3d5cdfa3ac304d11e3dd660fec7d79ea748ee5728de8a4be46378a2a4b966b88",
-                      "size":  895216
+                      "sha256":  "b86bf1ea5d031c87dad4c8ab7e8b420ef64e84aea88d9adcf6b97143f7ab2ff9",
+                      "size":  899360
                   },
                   {
                       "source":  "alternatives/dinput8.dll",
@@ -43,8 +43,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "2665009c2c35e8dc54f90da2c593a47d0ecfe53ec5321d8c54ae6dd4a8f9a156",
-                      "size":  876784
+                      "sha256":  "bdaa384fde4933726b5324eb1c86bc493f8bf16db6860dff798fc2f0deea779d",
+                      "size":  880928
                   },
                   {
                       "source":  "alternatives/dxgi.dll",
@@ -52,8 +52,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "48e80b6d12b1c0ab9f999e5cdf3c114dfe9307375c88cb12da89deacaa93c75b",
-                      "size":  877808
+                      "sha256":  "6ff80c232ea72b516ac584586e12d82531a1ef3fa4706a1179b156bb920b07cf",
+                      "size":  882464
                   },
                   {
                       "source":  "alternatives/d3d12.dll",
@@ -61,8 +61,8 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "606c2a0ac30a5ae84c880b591148efea58d0215b23adeea84685b74a0b86e8c4",
-                      "size":  877808
+                      "sha256":  "ef28533f4229be9e8a246efa70e145d2d8b961c62b72332f4aab859fb549ad4e",
+                      "size":  882464
                   },
                   {
                       "source":  "dlssg_sm86/backend/sm86_backend.dll",
@@ -70,8 +70,8 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "bc2cb4a266c8248cf77c02eddb2da6f32a04b3f52f7c5d339403dad84a3da10f",
-                      "size":  2777328
+                      "sha256":  "484eff9962bf530bbf86090c8a54dabc0e5e3849618c78772b27adb7cadec9c0",
+                      "size":  2794784
                   },
                   {
                       "source":  "dlssg_sm86/kernels/fg_kernels.dll",
@@ -79,8 +79,8 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "d57cbe0edb456da92fe61220a881b176e2d88190c1e4723f846842205dfa3bbf",
-                      "size":  19995888
+                      "sha256":  "e45559ce81282a0d6bde0bd8771d401f6472b1fc353a99aaa87925e75f7ca949",
+                      "size":  19995936
                   },
                   {
                       "source":  "dlssg_sm86/rr/nvngx_dlssd.dll",
@@ -97,8 +97,8 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "8e4695b6c80ebd3bf647c0fe8e5ecbef09fe660ca20e0e45a5d49b3a99088364",
-                      "size":  7882480
+                      "sha256":  "508c030ac92d6ea689103e0742515cd8d1559a2f6197b3c4d58f230bc6d5530a",
+                      "size":  7882528
                   },
                   {
                       "source":  "dlssg_sm86/runtime/nvngx_dlssg.dll",
@@ -124,8 +124,8 @@
                       "role":  "sr",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "eff57889e9f1a0a8a689c9d42f9d38c1ae6e978952eed04169d0c4da23ea6816",
-                      "size":  24449776
+                      "sha256":  "42f7caf09beb6e014c87ca3b20e9d9344aebc951a145c16252dc6dd65849ba8f",
+                      "size":  24449824
                   },
                   {
                       "source":  "dlssg_sm86/xefg/xefg_kernels.dll",
@@ -133,8 +133,8 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "ffe687a1d9fb68ccecc6a57fe98ab48be317a81a01dd3d51af085c12b77a6b6d",
-                      "size":  24363248
+                      "sha256":  "08b93b93446e6ccb43ed1bf0fc4b243ee90db26ed896fdf631e9a1585943ef44",
+                      "size":  24363296
                   }
               ],
     "steps":  [

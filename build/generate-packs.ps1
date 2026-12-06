@@ -1,13 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$OldRoot = $env:FGM_OLD_PROJECT_ROOT,
-    [string]$RepoRoot = ''
+    [string]$RepoRoot = '',
+    [switch]$FrameGenOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ([string]::IsNullOrWhiteSpace($OldRoot)) {
+if (-not $FrameGenOnly -and [string]::IsNullOrWhiteSpace($OldRoot)) {
     throw 'Pass -OldRoot or set FGM_OLD_PROJECT_ROOT to the legacy asset source directory.'
 }
 
@@ -15,15 +16,19 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
 }
 
-# dlssg_for_sm86 0.4.3 (dlssg-release-0.4.3-x64.zip,
-# sha256 abc7ea3813d95558d6d46f5618145d35e413d897f61409e507e5ea951c009560),
+# dlssg_for_sm86 0.4.3-bugfix (dlssg-release-0.4.3-bugfix-x64.zip,
+# sha256 e36771be0c5e49b63cd54532d6adcc99b285c1f8ab30cdcc8c2265f7e357aa44),
 # extracted here with the default version.dll and alternatives\ layout.
-$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3\extracted'
-$smRoot = Join-Path $OldRoot 'bundled-sm'
-$dlss5Root = Join-Path $OldRoot 'apps\electron\bundled-dlss5'
-$gitcRoot = Join-Path $RepoRoot 'build\vendor\gitc-2.0.0\extracted'
+$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3-bugfix\extracted'
+$requiredRoots = @($fgRoot)
+if (-not $FrameGenOnly) {
+    $smRoot = Join-Path $OldRoot 'bundled-sm'
+    $dlss5Root = Join-Path $OldRoot 'apps\electron\bundled-dlss5'
+    $gitcRoot = Join-Path $RepoRoot 'build\vendor\gitc-2.0.0\extracted'
+    $requiredRoots += @($smRoot, $dlss5Root, $gitcRoot)
+}
 
-foreach ($path in @($fgRoot, $smRoot, $dlss5Root, $gitcRoot)) {
+foreach ($path in $requiredRoots) {
     if (-not (Test-Path -LiteralPath $path -PathType Container)) {
         throw "Asset root not found: $path"
     }
@@ -257,7 +262,7 @@ Write-Host 'Generating FrameGen pack...' -ForegroundColor Cyan
 $workspace = New-PackWorkspace -Id 'framegen.sm86'
 $files = [System.Collections.Generic.List[object]]::new()
 
-# 0.4.3 keeps the default proxy at the package root and moves the five
+# 0.4.3-bugfix keeps the default proxy at the package root and moves the five
 # alternatives under alternatives\; the deployed layout is unchanged.
 $proxySources = [ordered]@{
     'version.dll' = 'version.dll'
@@ -296,8 +301,8 @@ $ini = New-IniBlock `
 
 Write-PackManifest `
     -Id 'framegen.sm86' `
-    -Version '0.4.3' `
-    -DisplayName 'FrameGen SM86 (assets 0.4.3, runtime 310.9.16)' `
+    -Version '0.4.3-bugfix' `
+    -DisplayName 'FrameGen SM86 (assets 0.4.3-bugfix, runtime 310.9.16)' `
     -GpuRoutes @('Sm86', 'Sm75', 'NotNeeded') `
     -OwnedDirectories @('dlssg_sm86') `
     -Files $files `
@@ -305,6 +310,14 @@ Write-PackManifest `
     -Steps @([ordered]@{ type = 'copyFiles' }, [ordered]@{ type = 'writeIni' }) `
     -ManifestDir $workspace.ManifestDir `
     -PayloadDir $workspace.PayloadDir
+
+if ($FrameGenOnly) {
+    Write-Host ''
+    Write-Host "Pack manifests: $manifestRoot" -ForegroundColor Green
+    Write-Host "Pack payloads:  $payloadRoot" -ForegroundColor Green
+    Write-Host 'Validate a pack with: fgm-next pack validate <pack-dir>' -ForegroundColor Green
+    return
+}
 
 Write-Host 'Generating Smooth Motion RTX 30 pack...' -ForegroundColor Cyan
 $workspace = New-PackWorkspace -Id 'smooth-motion.rtx30'

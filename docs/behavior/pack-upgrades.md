@@ -74,7 +74,7 @@
 2. **版本只增不复用**。`version` 使用 `x.y.z`；已发布版本的内容不可原地修改，否则哈希和 manifest 的语义会被破坏。
 3. **程序与 pack 分开发布**。上游资产更新不必发程序；只有出现新步骤类型、新部署语义时才提升 `minAppVersion` 并升级 schema。
 4. **打包前跑 payload 校验**。`fgm-next pack validate` 必须检查存在性、大小、SHA-256、INI 模板和安装器哈希。
-5. **同一版本内不改哈希**。修 bug 时递增 patch 版本，例如 `6.8.0` → `6.8.1`。
+5. **同一版本内不改哈希**。修 bug 时递增 patch 版本，例如 `6.8.0` → `6.8.1`。当上游 tag 带 `-bugfix` / `-hotfix` / `-fix` 等修补后缀（如 `dlssg_for_sm86` `0.4.3-bugfix`）时，资产包 `version` 可直接使用该 tag；`AssetUpdateService` 将 `-bugfix` / `-hotfix` / `-fix` 视为高于同核心版本的修补版本（`0.4.3-bugfix > 0.4.3`），而常规 prerelease（`-alpha` / `-beta` / `-rc`）仍低于正式版。同时 `framegen.sm86` 在升级/还原无冲突时清理 `dlssg_sm86` 下的运行时日志与 JIT 缓存目录（含缺少 `ownedDirectories` 的 C# 2.x 遗留 manifest）。
 
 ## 后续演进（下载资产 / 多版本并存）
 

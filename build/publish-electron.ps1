@@ -48,12 +48,6 @@ if (Test-Path $userdataKeep) {
     Move-Item -LiteralPath $userdataKeep -Destination $userdata -Force
 }
 
-Write-Host "==> creating portable zip" -ForegroundColor Cyan
-$zipItems = Get-ChildItem -LiteralPath $portable -Force |
-    Where-Object { $_.Name -ne "userdata" } |
-    Select-Object -ExpandProperty FullName
-Compress-Archive -Path $zipItems -DestinationPath (Join-Path $portableRoot "FrameGen-Manager-Next-portable.zip") -CompressionLevel Optimal -Force
-
 $releases = Join-Path $root "artifacts/installer-electron/releases"
 if (Test-Path $releases) { Remove-Item $releases -Recurse -Force }
 
@@ -65,5 +59,4 @@ $installer = Get-ChildItem $releases -Filter "*.exe" | Select-Object -First 1
 if ($null -eq $installer) { throw "installer output not found in $releases" }
 Write-Host ""
 Write-Host "Portable folder: $portable" -ForegroundColor Green
-Write-Host "Portable zip:    $(Join-Path $portableRoot 'FrameGen-Manager-Next-portable.zip')" -ForegroundColor Green
 Write-Host "Installer:       $($installer.FullName)" -ForegroundColor Green

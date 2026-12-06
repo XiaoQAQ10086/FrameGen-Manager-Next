@@ -10,7 +10,7 @@
 | 组件 | 版本 | 随哪个资产包分发 | 许可 | 全文 |
 | --- | --- | --- | --- | --- |
 | FrameGen Manager-Next | 见「关于」页 | 程序本体 | MIT，Copyright (c) 2026 XiaoQAQ10086 | `FrameGenManagerNext-LICENSE.txt` |
-| dlssg for sm86（sdli1995） | 0.4.3 | `framegen.sm86`（`version.dll`、`dlssg_sm86.ini`、`dlssg_sm86\`；`alternatives\` 只随 pack 分发，按上游说明不部署到游戏目录） | MIT，Copyright (c) 2026 sdli1995；另含 Intel XeSS SDK、NVIDIA DLSS 等第三方条款 | `dlssg_for_sm86\LICENSE.md`、`dlssg_for_sm86\THIRD_PARTY_NOTICES.txt` |
+| dlssg for sm86（sdli1995） | 0.4.3-bugfix | `framegen.sm86`（`version.dll`、`dlssg_sm86.ini`、`dlssg_sm86\`；`alternatives\` 只随 pack 分发，按上游说明不部署到游戏目录） | MIT，Copyright (c) 2026 sdli1995；另含 Intel XeSS SDK、NVIDIA DLSS 等第三方条款 | `dlssg_for_sm86\LICENSE.md`、`dlssg_for_sm86\THIRD_PARTY_NOTICES.txt` |
 | Smooth Motion 运行时（RTX 20 / RTX 30） | 2.8.5 / 1.0.0 | `smooth-motion.rtx20`、`smooth-motion.rtx30` | MIT，Copyright (c) 2026 Pipo（打包仓库）；DLL 本身的来源与版本差异见 `smooth_motion\PROVENANCE.txt` | `smooth_motion\LICENSE.txt`、`smooth_motion\PROVENANCE.txt` |
 | ReShade | 6.8.0 | `dlss5.reshade-gitc`（官方安装器 `ReShade_Setup_6.8.0_Addon.exe`，校验哈希记录在 pack 里） | BSD 3-Clause，Copyright 2014 Patrick Mours | `reshade\LICENSE.md` |
 | GITC-Uplift | 2.1.0 | `dlss5.reshade-gitc`（`gitc-uplift.addon64/32`、`gitc-uplift-helper64.exe`、`nvngx_dlssnr.dll`、`Uplift.fx`） | MIT，Copyright (c) 2026 Hussain Abdullah；其 notices 另含 ReShade add-on 头文件（BSD-3-Clause）、ImGui、minhook | `gitc_uplift\LICENSE.txt`、`gitc_uplift\THIRD_PARTY_NOTICES.md` |

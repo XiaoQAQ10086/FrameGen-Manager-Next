@@ -13,7 +13,6 @@ use crate::packs::PackLocator;
 use crate::paths::AppPaths;
 use crate::reframework::ReframeworkService;
 use crate::smooth_motion::SmoothMotionService;
-use crate::updates::update_checker::is_newer;
 
 use super::DeploymentEngine;
 
@@ -108,7 +107,7 @@ impl AssetUpdateService {
                 continue;
             };
             if manifest.pack_version.is_empty()
-                || !is_newer(&current_version, &manifest.pack_version)
+                || !is_newer_pack(&current_version, &manifest.pack_version)
             {
                 continue;
             }
@@ -315,6 +314,10 @@ fn clear(family: &str, target: &Path, paths: &AppPaths) -> Result<(), AppError> 
         let _ =
             SmoothMotionService::restore(&target.display().to_string(), &executable, paths.root());
         let _ = std::fs::remove_dir_all(target.join("RTXMFG"));
+    } else if family == "framegen.sm86" && report.conflicts.is_empty() {
+        // C# 2.x manifests omitted `ownedDirectories`; clean up runtime log
+        // and JIT cache folders alongside the deployment once files restore.
+        let _ = std::fs::remove_dir_all(target.join("dlssg_sm86"));
     }
     if report.conflicts.is_empty() {
         Ok(())
@@ -329,6 +332,54 @@ fn first_reason(error: &AppError) -> String {
         .iter()
         .find(|(key, _)| key == "reason")
         .map_or_else(|| format!("{:?}", error.code), |(_, value)| value.clone())
+}
+
+/// Compares pack versions while treating `-bugfix` / `-hotfix` / `-fix`
+/// post-release tags (such as `0.4.3-bugfix`) as newer than the bare release.
+pub(crate) fn is_newer_pack(candidate: &str, current: &str) -> bool {
+    let Some(candidate) = parse_pack_version(candidate) else {
+        return false;
+    };
+    let Some(current) = parse_pack_version(current) else {
+        return false;
+    };
+    candidate > current
+}
+
+fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, String)> {
+    let trimmed = value.trim().trim_start_matches(['v', 'V']);
+    let without_build = trimmed.split('+').next()?;
+    let (core_raw, suffix_raw) = match without_build.split_once('-') {
+        Some((core, suffix)) => (core, Some(suffix)),
+        None => (without_build, None),
+    };
+    let core = core_raw
+        .split('.')
+        .map(|part| part.parse::<u64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    if core.is_empty() {
+        return None;
+    }
+    let (rank, suffix) = match suffix_raw {
+        None => (0, String::new()),
+        Some(raw) => {
+            let lower = raw.to_ascii_lowercase();
+            let is_post_fix = ["bugfix", "hotfix", "fix"].iter().any(|prefix| {
+                lower == *prefix
+                    || lower
+                        .strip_prefix(prefix)
+                        .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('-'))
+            });
+            (if is_post_fix { 1 } else { -1 }, lower)
+        }
+    };
+    Some((
+        *core.first()?,
+        *core.get(1).unwrap_or(&0),
+        *core.get(2).unwrap_or(&0),
+        rank,
+        suffix,
+    ))
 }
 
 #[cfg(test)]
