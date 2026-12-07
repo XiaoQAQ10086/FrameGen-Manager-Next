@@ -7,7 +7,7 @@ use super::graphics_api_detector::GraphicsApiDetector;
 use super::render_exe_selector::RenderExeSelector;
 use super::valve_key_values::{ValveDocument, ValveValue};
 
-const JUNK_NAMES: [&str; 7] = [
+const JUNK_NAMES: [&str; 16] = [
     "steamworks common redistributables",
     "steamvr",
     "steamvr beta",
@@ -15,6 +15,15 @@ const JUNK_NAMES: [&str; 7] = [
     "proton hotfix",
     "proton - experimental",
     "steam linux runtime",
+    "obs studio",
+    "wallpaper engine",
+    "lossless scaling",
+    "3dmark",
+    "blender",
+    "soundpad",
+    "crosshair x",
+    "fps monitor",
+    "borderless gaming",
 ];
 
 /// The Steam app that owns an executable, used when a game was added by hand

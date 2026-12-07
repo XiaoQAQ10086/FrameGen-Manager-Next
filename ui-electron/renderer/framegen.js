@@ -6,6 +6,7 @@ import {
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog, restoreGame } from './deploy.js';
+import { framegenPrimaryActionMeta } from './framegen-state.js';
 import { showRemoved } from './removed.js';
 
 export function renderFramegen({ preserveScroll = false, root = null } = {}) {
@@ -145,25 +146,7 @@ function renderAssetsPanel() {
 }
 
 function primaryActionMeta(mode) {
-  const framegen = mode.framegen || 'notDeployed';
-  const deployed = framegen !== 'notDeployed';
-  const smOn = mode.smoothMotion === 'on'
-    || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
-  const smBlocked = smOn && !deployed;
-  const anrOn = mode.anr && mode.anr !== 'notDeployed';
-  const modesPending = !state.modesReady;
-  const blocked = smBlocked || (anrOn && !deployed) || (modesPending && !deployed);
-  return {
-    framegen,
-    deployed,
-    smOn,
-    anrOn,
-    modesPending,
-    blocked,
-    action: deployed && framegen !== 'outdated' ? 'restore' : 'deploy',
-    label: framegen === 'outdated' ? t('update') : (deployed ? t('restore') : t('deploy')),
-    blockedTitle: smBlocked ? t('smConflict') : (anrOn ? t('anrConflict') : t('libraryStatusLoading')),
-  };
+  return framegenPrimaryActionMeta(mode, state.modesReady, t);
 }
 
 function cardBadgesMarkup(game, mode) {

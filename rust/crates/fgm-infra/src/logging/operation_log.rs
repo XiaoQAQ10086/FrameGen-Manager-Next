@@ -9,6 +9,9 @@ const MAX_BYTES: u64 = 5 * 1024 * 1024;
 const KEEP_FILES: u32 = 3;
 const TAIL_BYTES: u64 = 256 * 1024;
 
+/// Serializes log rotation and writes across threads so JSONL entries never interleave.
+static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Append-only JSON-lines operation log. Messages are English diagnostics.
 pub struct OperationLog {
     path: PathBuf,
@@ -46,13 +49,19 @@ impl OperationLog {
         })
         .to_string();
 
+        let mut payload = line.into_bytes();
+        payload.push(b'\n');
+        let _guard = LOG_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.rotate_if_needed()?;
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.path)
             .map_err(|error| io_error(&self.path, error))?;
-        writeln!(file, "{line}").map_err(|error| io_error(&self.path, error))
+        file.write_all(&payload)
+            .map_err(|error| io_error(&self.path, error))
     }
 
     fn rotate_if_needed(&self) -> Result<(), AppError> {
@@ -140,6 +149,39 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains("\"op\":2"));
         assert!(lines[0].contains("conflict"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn concurrent_appends_produce_valid_json_lines() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("fgm-log-par-{nanos}"));
+        let path = root.join("fgm.log");
+        let handles: Vec<_> = (0..8)
+            .map(|worker| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let log = OperationLog::new(path);
+                    for seq in 0..10 {
+                        let id = (worker * 100 + seq) as u64;
+                        log.append(id, "info", "parallel", &[("worker", "ok")])
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let content = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = content.lines().collect();
+        assert_eq!(lines.len(), 80);
+        for line in lines {
+            assert!(serde_json::from_str::<serde_json::Value>(line).is_ok());
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -137,6 +137,12 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
             .map_err(|error| format!("{:?}", error.code))
             .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
         "assets.upgrade" => request(crate::fgm_assets_upgrade_json, payload(body)),
+        "packs.check" => crate::commands_packs::packs_check(payload(body))
+            .map_err(|error| format!("{:?}", error.code))
+            .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
+        "packs.install" => crate::commands_packs::packs_install(payload(body))
+            .map_err(|error| format!("{:?}", error.code))
+            .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
         "library.list" => take(crate::fgm_library_list_json()),
         "library.scan" => take(crate::fgm_library_scan_json()),
         "library.removed" => take(fgm_library_removed_json()),
@@ -173,6 +179,9 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "sm.restore" => request(crate::fgm_sm_restore_json, payload(body)),
         "dlss5.install" => request(crate::fgm_dlss5_install_json, payload(body)),
         "dlss5.inspect" => request(crate::fgm_dlss5_inspect_json, payload(body)),
+        "dlss5.inspectMany" => crate::commands_dlss5::dlss5_inspect_many(payload(body))
+            .map_err(|error| format!("{:?}", error.code))
+            .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
         "dlss5.restore" => request(crate::fgm_dlss5_restore_json, payload(body)),
         "dlss5.uninstall" => request(crate::fgm_dlss5_uninstall_json, payload(body)),
         "dlss5.cleanLegacy" => request(crate::fgm_dlss5_clean_legacy_json, payload(body)),

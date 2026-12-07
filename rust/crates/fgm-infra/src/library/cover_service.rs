@@ -15,7 +15,7 @@ pub struct CoverService;
 /// concurrently so a large library starts painting instantly.
 static ICON_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-const MISS_TTL_SECONDS: u64 = 10 * 60;
+const MISS_TTL_SECONDS: u64 = 24 * 60 * 60;
 
 impl CoverService {
     pub fn cover(
@@ -28,21 +28,24 @@ impl CoverService {
         if online && is_recent_miss(&marker) {
             return Ok(icon_cover(paths, game));
         }
-        log_cover(paths, "request", game);
-        let found = if let Some(path) = steam_cover(paths, game, online)? {
+        let art = if let Some(path) = steam_cover(paths, game, online)? {
             Some(path)
-        } else if online && let Some(path) = search_cover(paths, game) {
-            Some(path)
-        } else {
-            icon_cover(paths, game)
-        };
-        if found.is_some() {
-            let _ = std::fs::remove_file(&marker);
         } else if online {
-            // Only cache misses when a network lookup was actually attempted.
+            log_cover(paths, "request", game);
+            search_cover(paths, game)
+        } else {
+            None
+        };
+        if art.is_some() {
+            let _ = std::fs::remove_file(&marker);
+            return Ok(art);
+        }
+        if online {
+            // Persist negative lookup even when an EXE icon fallback exists so
+            // subsequent launches skip repeated failed store queries.
             let _ = crate::fs::AtomicFile::write(&marker, b"1");
         }
-        Ok(found)
+        Ok(icon_cover(paths, game))
     }
 }
 

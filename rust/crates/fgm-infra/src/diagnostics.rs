@@ -9,6 +9,8 @@ use crate::deployment::DeploymentInspector;
 use crate::dlss5::Dlss5Service;
 use crate::gpu::GpuDetector;
 use crate::library::LibraryService;
+use crate::pack_json::PackJson;
+use crate::packs::PackLocator;
 use crate::paths::AppPaths;
 use crate::pe::PeImports;
 use crate::settings::SettingsStore;
@@ -37,6 +39,8 @@ impl DiagnosticsService {
             .load()
             .unwrap_or_default();
         let gpu = GpuDetector::detect_cached(paths);
+        let dlss5_pack = PackLocator::find(Dlss5Service::PACK_ID)
+            .and_then(|directory| PackJson::load(&directory.join("pack.json")).ok());
         let games = LibraryService::list(paths);
         let library: Vec<Value> = games
             .iter()
@@ -57,7 +61,8 @@ impl DiagnosticsService {
                     None,
                 )
                 .ok();
-                let dlss5 = Dlss5Service::inspect(&game.target_directory, None, paths).ok();
+                let dlss5 =
+                    Dlss5Service::inspect(&game.target_directory, dlss5_pack.as_ref(), paths).ok();
                 let anr = DeploymentInspector::inspect(
                     "anr",
                     &game.target_directory,

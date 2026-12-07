@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.2
+
+- 新增在线增量资产包更新引擎（`packs.json`）：支持帧生成（`framegen.sm86`）、Smooth Motion（RTX 30 / RTX 20）与 REFramework 的在线检查与文件级差量下载，按 SHA-256 复用本地未变动文件、全量校验后原子激活并自动触发游戏库对账与旧版本清理。
+- 强化跨版本大更新安全门控与引导：上游资产包要求更高主程序版本（`minAppVersion`）、不兼容 `schemaVersion` 或包含远程 `runInstaller` 时，严格拒绝下载零落盘，并通过启动后弹窗 + 顶部横幅提醒用户升级软件版本。
+- 优化游戏库扫描与性能体验：过滤 Steam 及本地扫描中的常见非游戏工具/启动器（OBS Studio、Wallpaper Engine、Lossless Scaling、Battle.net / 暴雪战网等）；DLSS5 页面改为单次批量 IPC 检测（`dlss5.inspectMany`），消除启动与切换时的逐游戏 IPC 往返并补充诊断信息与冲突样本日志。
+- 修复稳定性与工程细节：修复游戏封面离线/网络失败缓存 TTL 未生效（24 小时重试）问题；为结构化日志写入加并发互斥锁；拆解超长模块并强化 CI 资产包清单校验。
+
 ## 2.6.1
 
 - 修复部分用户部署 DLSS5 后执行还原仍提示“已部署”并无法重新部署的问题：无清单卸载增加对旧版 GITC 专属文件（`gitc-uplift*`、`Uplift.fx`、`UpliftMask.fx`）的清理；对工具新建且在游戏运行期被 ReShade 改写的 `ReShade.ini` 卸载后不再保留 `Partial` 清单；状态探测在包定义含 GITC 专属条目时不再因剩余用户自定义 ReShade shader 误报 `InstalledWithoutManifest`；前端仅在 `installed` 状态锁定安装按钮。

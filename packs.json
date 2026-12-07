@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "framegen.sm86",
+      "version": "0.4.3-bugfix2",
+      "displayName": "FrameGen SM86 (assets 0.4.3-bugfix2, runtime 310.9.16)",
+      "minAppVersion": "2.0.0",
+      "schemaVersion": 1,
+      "notes": "上游 dlssg_for_sm86 0.4.3-bugfix2（当前内置基线版本）",
+      "files": []
+    },
+    {
+      "id": "smooth-motion.rtx30",
+      "version": "1.0.0",
+      "displayName": "Smooth Motion RTX 30 (SmoothMotion-next, sm8792+)",
+      "minAppVersion": "2.0.0",
+      "schemaVersion": 1,
+      "notes": "",
+      "files": []
+    },
+    {
+      "id": "smooth-motion.rtx20",
+      "version": "2.8.5",
+      "displayName": "Smooth Motion RTX 20 (2.8.5 experimental)",
+      "minAppVersion": "2.0.0",
+      "schemaVersion": 1,
+      "notes": "",
+      "files": []
+    },
+    {
+      "id": "reframework",
+      "version": "1.2.0",
+      "displayName": "REFramework",
+      "minAppVersion": "2.0.0",
+      "schemaVersion": 1,
+      "notes": "",
+      "files": []
+    }
+  ]
+}

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::library::GraphicsApi;
 use fgm_domain::version::VERSION;
-use fgm_infra::dlss5::{Dlss5ModelStore, Dlss5Service};
+use fgm_infra::dlss5::Dlss5Service;
 use fgm_infra::pack_json::PackJson;
 use fgm_infra::packs::PackLocator;
 use serde::Deserialize;
@@ -121,9 +121,52 @@ pub(crate) fn dlss5_inspect(request: &str) -> Result<Value, AppError> {
     };
     let paths = data_paths(request.data_dir.as_deref())?;
     let inspection = Dlss5Service::inspect(&target_directory, pack.as_ref(), &paths)?;
+    let mut response = inspection_json(inspection);
+    if let Some(map) = response.as_object_mut() {
+        map.insert("ok".to_string(), json!(true));
+    }
+    Ok(response)
+}
 
-    Ok(json!({
-        "ok": true,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dlss5InspectTarget {
+    id: String,
+    target_dir: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dlss5InspectManyRequest {
+    items: Vec<Dlss5InspectTarget>,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+/// Inspects multiple game directories in one IPC round-trip while loading the
+/// bundled DLSS5 pack manifest only once.
+pub(crate) fn dlss5_inspect_many(request: &str) -> Result<Value, AppError> {
+    let request: Dlss5InspectManyRequest = parse(request)?;
+    let pack = PackLocator::find(DEFAULT_PACK)
+        .map(|directory| PackJson::load(&directory.join("pack.json")))
+        .transpose()?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let mut results = serde_json::Map::new();
+    for item in request.items {
+        let Ok(target_directory) = absolute(Path::new(&item.target_dir)) else {
+            results.insert(item.id, Value::Null);
+            continue;
+        };
+        let entry = Dlss5Service::inspect(&target_directory, pack.as_ref(), &paths)
+            .map(inspection_json)
+            .unwrap_or(Value::Null);
+        results.insert(item.id, entry);
+    }
+    Ok(json!({ "ok": true, "results": results }))
+}
+
+fn inspection_json(inspection: fgm_infra::dlss5::Dlss5Inspection) -> Value {
+    json!({
         "state": inspection.state,
         "hasManifest": inspection.has_manifest,
         "packVersion": inspection.pack_version,
@@ -134,7 +177,7 @@ pub(crate) fn dlss5_inspect(request: &str) -> Result<Value, AppError> {
         "hotkeyVk": inspection.hotkey_vk,
         "legacyFiles": inspection.legacy_files,
         "details": inspection.details,
-    }))
+    })
 }
 
 #[derive(Deserialize)]
@@ -225,6 +268,13 @@ pub(crate) fn dlss5_restore(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let report = Dlss5Service::restore_keeping_reshade(&target_directory, &paths)?;
+    let conflict_sample = report
+        .conflicts
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
     super::commands::log_event(
         &paths,
         "info",
@@ -235,6 +285,7 @@ pub(crate) fn dlss5_restore(request: &str) -> Result<Value, AppError> {
             ("removed", &report.removed_files.to_string()),
             ("conflicts", &report.conflicts.len().to_string()),
             ("warnings", &report.warnings.len().to_string()),
+            ("conflict", &conflict_sample),
         ],
     );
     Ok(json!({
@@ -260,6 +311,13 @@ pub(crate) fn dlss5_uninstall(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let report = Dlss5Service::uninstall(&target_directory, &paths)?;
+    let conflict_sample = report
+        .conflicts
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
     super::commands::log_event(
         &paths,
         "info",
@@ -270,6 +328,7 @@ pub(crate) fn dlss5_uninstall(request: &str) -> Result<Value, AppError> {
             ("removed", &report.removed_files.to_string()),
             ("conflicts", &report.conflicts.len().to_string()),
             ("warnings", &report.warnings.len().to_string()),
+            ("conflict", &conflict_sample),
         ],
     );
     Ok(json!({
@@ -323,110 +382,6 @@ pub extern "C" fn fgm_dlss5_process_hotkey_queue_json() -> *mut c_char {
     })
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dlss5ImportModelRequest {
-    #[serde(default)]
-    path: Option<String>,
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dlss5ModelRequest {
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dlss5SelectModelRequest {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-fn model_json(model: &fgm_infra::dlss5::Dlss5Model, active: bool) -> Value {
-    json!({
-        "id": model.id,
-        "name": model.name,
-        "size": model.size,
-        "sha256": model.sha256,
-        "path": model.path.display().to_string(),
-        "active": active,
-    })
-}
-
-pub(crate) fn dlss5_model_status(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5ModelRequest = parse(request)?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    let directory = Dlss5ModelStore::directory(&paths);
-    let _ = std::fs::create_dir_all(&directory);
-    // Preserve models embedded by 2.4.14 and earlier on first use.
-    let _ = Dlss5ModelStore::ensure_legacy(&paths);
-    let models = Dlss5ModelStore::list(&paths);
-    let active = Dlss5ModelStore::active(&paths);
-    let active_id = active.as_ref().map(|model| model.id.clone());
-    let models: Vec<Value> = models
-        .iter()
-        .map(|model| model_json(model, active_id.as_deref() == Some(model.id.as_str())))
-        .collect();
-    Ok(json!({
-        "ok": true,
-        "present": active.is_some(),
-        "activeId": active_id,
-        "name": active.as_ref().map(|model| model.name.clone()),
-        "models": models,
-        "directory": directory.display().to_string(),
-    }))
-}
-
-pub(crate) fn dlss5_select_model(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5SelectModelRequest = parse(request)?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    let model = Dlss5ModelStore::select(&paths, &request.id)?;
-    Ok(json!({
-        "ok": true,
-        "id": model.as_ref().map(|model| model.id.clone()),
-        "name": model.as_ref().map(|model| model.name.clone()),
-    }))
-}
-
-pub(crate) fn dlss5_import_model(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5ImportModelRequest = parse(request)?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    paths.ensure_created()?;
-    let source = match request.path {
-        Some(path) if !path.trim().is_empty() => absolute(Path::new(&path))?,
-        _ => match fgm_infra::platform::FilePicker::pick_dll(None) {
-            Some(path) => path,
-            None => return Ok(json!({ "ok": true, "cancelled": true })),
-        },
-    };
-    let model = Dlss5ModelStore::import(&paths, &source)?;
-    Ok(json!({
-        "ok": true,
-        "id": model.id,
-        "name": model.name,
-        "size": model.size,
-        "sha256": model.sha256,
-        "path": model.path.display().to_string(),
-    }))
-}
-
-pub(crate) fn dlss5_delete_model(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5SelectModelRequest = parse(request)?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    let id = if request.id.is_empty() {
-        Dlss5ModelStore::active(&paths).map(|model| model.id)
-    } else {
-        Some(request.id)
-    };
-    let deleted = match id {
-        Some(id) => Dlss5ModelStore::delete(&paths, &id)?,
-        None => false,
-    };
-    Ok(json!({ "ok": true, "deleted": deleted }))
-}
+pub(crate) use super::commands_dlss5_model::{
+    dlss5_delete_model, dlss5_import_model, dlss5_model_status, dlss5_select_model,
+};

@@ -156,7 +156,7 @@ impl Dlss5Service {
             if !target.is_file() {
                 continue;
             }
-            let ours = super::dlss5_service::is_gitc_exclusive_target(&file.target)
+            let ours = super::dlss5_inspect::is_gitc_exclusive_target(&file.target)
                 || file.sha256.as_deref().is_some_and(|expected| {
                     FileHasher::sha256_file(&target)
                         .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))

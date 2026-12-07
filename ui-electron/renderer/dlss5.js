@@ -3,6 +3,13 @@ import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
 import { hotkeyLabel, startHotkeyRecording } from './dlss5-hotkey.js';
+import { modelPanelMarkup } from './dlss5-model.js';
+import {
+  autoProxy,
+  dlss5ActionMeta,
+  formatConflictSummary,
+  tileStateTag,
+} from './dlss5-state.js';
 
 let inspections = {};
 let modelStatus = null;
@@ -16,39 +23,6 @@ let serial = 0;
 let cachedKey = '';
 let cachedAt = 0;
 const CACHE_MS = 60000;
-const INSPECT_WORKERS = 4;
-
-function modelPanelMarkup() {
-  const models = modelStatus?.models || [];
-  const activeId = modelStatus?.activeId;
-  const present = Boolean(modelStatus?.present);
-  const active = models.find((model) => model.id === activeId) || null;
-  const bytes = active?.size || 0;
-  const size = present
-    ? (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${Math.round(bytes / 1024 / 1024)} MB`)
-    : '';
-  return `
-    <section class="panel model-panel">
-      <div class="ctitle">${t('dlss5ModelTitle')}</div>
-      ${present ? '' : `<p class="model-warning">${t('dlss5ModelWarning')}</p>`}
-      ${present ? '' : `<div class="model-downloads">
-        <button class="btn wide" data-action="download-quark" type="button">${t('dlss5ModelQuark')}</button>
-        <button class="btn wide" data-action="download-baidu" type="button">${t('dlss5ModelBaidu')}</button>
-      </div>`}
-      <div class="select-wrap"><select class="model-select" data-role="model-select" aria-label="${esc(t('dlss5ModelTitle'))}" ${models.length ? '' : 'disabled'}>
-        ${models.length
-          ? models.map((model) => `<option value="${esc(model.id)}" ${model.id === activeId ? 'selected' : ''}>${esc(model.name)}</option>`).join('')
-          : `<option>${t('dlss5ModelNone')}</option>`}
-      </select></div>
-      ${present ? `<span class="muted small">${esc(size)}</span>` : ''}
-      <div class="model-actions">
-        <button class="btn wide" data-action="import-model" type="button">${present ? t('dlss5ModelReplace') : t('dlss5ModelImport')}</button>
-        <button class="btn wide" data-action="open-model" type="button">${t('openFolder')}</button>
-        ${present ? `<button class="btn wide danger" data-action="delete-model" type="button">${t('dlss5ModelDelete')}</button>` : ''}
-      </div>
-      <p class="hint">${t('dlss5ModelHint')}</p>
-    </section>`;
-}
 
 export async function renderDlss5(root) {
   const current = ++serial;
@@ -73,7 +47,7 @@ export async function renderDlss5(root) {
             <div class="chips"><span class="chip gpu-chip">${t('dlss5Gpus')}</span></div>
             <a class="source-link" data-action="github" href="#">${githubIcon}<span>${t('modeSourceLink')}</span></a>
           </section>
-          ${modelPanelMarkup()}
+          ${modelPanelMarkup(modelStatus)}
         </aside>
         <section class="content">
           <div class="dlss-wall-scroll">
@@ -108,37 +82,22 @@ export async function renderDlss5(root) {
   root.dataset.ready = '1';
 }
 
-async function load(root) {
+async function load() {
   const games = state.games.slice();
-  let next = 0;
-  const worker = async () => {
-    while (next < games.length) {
-      const game = games[next++];
-      try {
-        inspections[game.id] = await call('dlss5.inspect', { targetDir: game.targetDirectory });
-      } catch {
-        inspections[game.id] = null;
-      }
+  if (!games.length) return;
+  try {
+    const reply = await call('dlss5.inspectMany', {
+      items: games.map((game) => ({ id: game.id, targetDir: game.targetDirectory })),
+    });
+    const results = reply?.results || {};
+    for (const game of games) {
+      inspections[game.id] = results[game.id] ?? null;
     }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(INSPECT_WORKERS, games.length) }, worker),
-  );
-}
-
-function deployed(reply) {
-  return reply && ['installed', 'outdated', 'partial', 'conflict', 'installedWithoutManifest'].includes(reply.state);
-}
-
-function tileStateTag(reply) {
-  const map = {
-    installed: ['ok', t('dlss5Deployed')],
-    outdated: ['warn', t('dlss5StateOutdated')],
-    partial: ['warn', t('dlss5StatePartial')],
-    conflict: ['warn', t('dlss5StateConflict')],
-    installedWithoutManifest: ['warn', t('dlss5StateNoManifest')],
-  };
-  return map[reply?.state] || ['', t('dlss5NotDeployed')];
+  } catch {
+    for (const game of games) {
+      inspections[game.id] = null;
+    }
+  }
 }
 
 function renderWall(root) {
@@ -163,7 +122,7 @@ function renderWall(root) {
           <span class="meta">
             <span class="name" title="${esc(game.name)}">${esc(game.name)}</span>
             <span class="tag">${esc(t('dlss5ApiLabel', { api: apiLabel(game.graphicsApi) }))}</span>
-            <span class="tag ${tileStateTag(reply)[0]}">${esc(tileStateTag(reply)[1])}</span>
+            <span class="tag ${tileStateTag(reply, t)[0]}">${esc(tileStateTag(reply, t)[1])}</span>
           </span>
         </div>`;
     })
@@ -276,9 +235,7 @@ function openDetail(root, game) {
   detailProxy = 'auto';
   const occupiedProxies = new Set();
   const reply = inspections[game.id] || {};
-  const locked = reply.state === 'installed';
-  const update = reply.state === 'outdated';
-  const redeploy = ['partial', 'conflict', 'installedWithoutManifest'].includes(reply.state);
+  const actionMeta = dlss5ActionMeta(reply, t);
   detail?.remove();
   detail = document.createElement('div');
   detail.className = 'overlay';
@@ -298,7 +255,7 @@ function openDetail(root, game) {
             <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
           </select></div></label>
           <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-detail="proxy">
-            <option value="auto">${esc(t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies) }))}</option>
+            <option value="auto">${esc(t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies, t) }))}</option>
             <option value="dxgi.dll">dxgi.dll</option><option value="d3d12.dll">d3d12.dll</option>
             <option value="d3d11.dll">d3d11.dll</option><option value="d3d10.dll">d3d10.dll</option>
             <option value="d3d9.dll">d3d9.dll</option><option value="opengl32.dll">opengl32.dll</option>
@@ -317,8 +274,8 @@ function openDetail(root, game) {
         <span class="muted small">${t('deployCloseGameHint')}</span>
         <div class="foot-actions">
           <button class="btn" data-action="open-folder" type="button">${t('openFolder')}</button>
-          <button class="btn danger" data-action="uninstall" type="button" ${deployed(reply) ? '' : 'disabled'}>${t('dlss5Uninstall')}</button>
-          <button class="btn success" data-action="install" type="button" ${locked || reply.modelPresent === false ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : (reply.modelPresent === false ? `title="${esc(t('dlss5ModelWarning'))}"` : '')}>${update ? t('dlss5Update') : (redeploy ? t('dlss5DeployAgain') : t('dlss5Install'))}</button>
+          <button class="btn danger" data-action="uninstall" type="button" ${actionMeta.canUninstall ? '' : 'disabled'}>${t('dlss5Uninstall')}</button>
+          <button class="btn success" data-action="install" type="button" ${actionMeta.disabled ? 'disabled' : ''} ${actionMeta.title ? `title="${esc(actionMeta.title)}"` : ''}>${actionMeta.label}</button>
         </div>
       </footer>
     </section>`;
@@ -326,7 +283,7 @@ function openDetail(root, game) {
   const refreshProxyLabel = () => {
     const autoOption = detail?.querySelector('[data-detail="proxy"] option[value="auto"]');
     if (autoOption) {
-      autoOption.textContent = t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies) });
+      autoOption.textContent = t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies, t) });
     }
   };
   call('proxyStatus', { targetDir: game.targetDirectory })
@@ -376,19 +333,6 @@ function resolveEffectiveApi(game) {
   return known === 'unknown' ? '' : known;
 }
 
-function autoProxy(api, occupiedProxies) {
-  if (!api) return '—';
-  if (api === 'vulkan') return t('optionOff');
-  const candidates = {
-    dx12: ['dxgi.dll', 'd3d12.dll'],
-    dx11: ['dxgi.dll', 'd3d11.dll'],
-    dx10: ['dxgi.dll', 'd3d10.dll'],
-    dx9: ['d3d9.dll'],
-    opengl: ['opengl32.dll'],
-  }[api] || ['dxgi.dll'];
-  return candidates.find((name) => !occupiedProxies.has(name)) || candidates[0];
-}
-
 async function install(root, game, occupiedProxies = new Set()) {
   const api = resolveEffectiveApi(game);
   if (!api) {
@@ -403,7 +347,7 @@ async function install(root, game, occupiedProxies = new Set()) {
   }))) return;
   const proxy = api === 'vulkan'
     ? undefined
-    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies) : detailProxy);
+    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies, t) : detailProxy);
   showProgress(t('dlss5Install'));
   try {
     if (api !== String(game.graphicsApi || '').toLowerCase()) {
@@ -444,11 +388,7 @@ async function uninstall(root, game) {
     cachedAt = 0;
     await load(root);
     renderWall(root);
-    toast(
-      reply.conflicts?.length
-        ? t('dlss5UninstallConflicts', { count: reply.conflicts.length })
-        : t('dlss5Uninstalled'),
-    );
+    toast(formatConflictSummary(reply.conflicts, t), reply.conflicts?.length ? 'warn' : 'info');
   } catch (error) {
     toast(`${t('dlss5Uninstall')}: ${error.message}`, 'error');
   } finally {

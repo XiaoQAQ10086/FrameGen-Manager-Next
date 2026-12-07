@@ -1,16 +1,16 @@
 {
-    "version":  "2.6.1",
-    "notes":  "【修复】\r\n1.修复部分用户部署DLSS5时还原后依然提示已部署的问题",
-    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.1",
+    "version":  "2.6.2",
+    "notes":  "## ✨ 新增功能\r\n- **在线增量资产包更新引擎（`packs.json`）**\r\n  - 支持对 **帧生成（`framegen.sm86`）**、**Smooth Motion（RTX 30 / RTX 20）** 及 **REFramework** 资产包进行在线版本检测与**文件级差量下载**。\r\n  - 下载时按 SHA-256 自动复用本地未变更文件（无需重复下载大体积未改动运行库），在暂存目录通过完整 `pack.json` Schema 与全量 SHA-256 校验后原子切换生效，并自动清理过期旧包、联动触发游戏库启动对账。\r\n  - 复用多源回退与 32 KB/s 低速熔断换源机制，兼顾下载速度与完整性。\r\n- **跨版本大更新安全门控与双通道引导**\r\n  - 当上游资产包存在结构性大更新（要求更高主程序版本 `minAppVersion`、不兼容 `schemaVersion` 或包含远程可执行安装器 `runInstaller`）时，软件将**严格拒绝下载（零落盘）**，避免错误部署破坏游戏目录。\r\n  - 提供 **启动后弹窗 + 顶部常驻横幅** 提醒：兼容小更新可直接一键增量更新并自动对账；跨版本大更新明确展示所需最低软件版本，一键跳转检查并升级主程序。\r\n#\r\n## ⚡ 性能优化与体验改进\r\n- **游戏库扫描过滤增强**：在 Steam 与本地目录扫描中自动排除常见非游戏工具/启动器（如 OBS Studio、Wallpaper Engine、Lossless Scaling、Battle.net / 暴雪战网等），减少误识别。\r\n- **DLSS5 页面批量检测（`dlss5.inspectMany`）**：将逐游戏多次 IPC 检测合并为单次批量快照，降低页面切换与冷启动开销，并补充诊断包信息与卸载冲突样本日志。\r\n#\r\n## 🐛 问题修复与稳定性\r\n- **游戏封面失败缓存修复**：修正离线或网络异常时封面失败缓存 TTL 未正确生效的问题，网络恢复后按 24 小时周期正常重试拉取。\r\n- **并发日志保护**：为结构化操作日志写入增加并发互斥锁，避免高频并行任务下的日志行交错。",
+    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.2",
     "installer":  {
-                      "name":  "FrameGenManagerNext-2.6.1-win-Setup.exe",
-                      "size":  232317183,
-                      "sha256":  "CFDB47426E792CEAC655F3C99164872FCEEF84A21B5BB87ABF70DBA49C2F7EF4",
+                      "name":  "FrameGenManagerNext-2.6.2-win-Setup.exe",
+                      "size":  232357292,
+                      "sha256":  "B5EA876B838CEE34F83D15722817CE6500423C4B01ED5158D5D49B37D4C844AC",
                       "urls":  [
-                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.1/FrameGenManagerNext-2.6.1-win-Setup.exe",
-                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.1/FrameGenManagerNext-2.6.1-win-Setup.exe",
-                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.1/FrameGenManagerNext-2.6.1-win-Setup.exe",
-                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.1/FrameGenManagerNext-2.6.1-win-Setup.exe"
+                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
+                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
+                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
+                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe"
                                ]
                   }
 }

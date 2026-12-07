@@ -17,7 +17,7 @@
   - `set_hotkey` 写入 `[INPUT] KeyOverlay=<VK>,0,0,0`，并把 `ReShade.ini` 在清单里的哈希/大小同步更新，避免热键修改被误判为冲突；没有清单时返回 `ManifestMissing`。游戏正在运行或 INI 被占用时写入 `state/hotkey-queue.json`（同一游戏只保留最后一次），返回“已排队”；后台每 30 秒重试，游戏退出后补写，成功后移出队列。
   - `uninstall` 走 `DeploymentEngine::restore`：哈希与清单一致的文件被删除（有备份的恢复备份），用户改过的文件报告为冲突并保留。**不运行 ReShade 官方卸载器**——官方卸载器按文件名删除，正是旧版误删第三方 `dxgi.dll` 的原因。
   - `inspect` 返回部署状态、清单版本、代理槽（安装在清单 options 里记录 `proxySlot`）、ReShade 是否在位，以及根目录旧版 RenoDX 残留（`renodx-dlss*`、覆盖旧布局的 `nvngx_dlssnr.dll`）。ReShade 判定优先认清单里的代理记录，其次用 PE `ProductName` 探测。
-- `fgm-ffi/src/commands_dlss5.rs`：`fgm_dlss5_install_json`、`fgm_dlss5_inspect_json`、`fgm_dlss5_set_hotkey_json`、`fgm_dlss5_uninstall_json`；卸载返回 `restored`/`removed`/`conflicts`/`warnings`；inspect 在没有显式 pack 时静默尝试本地 `dlss5.reshade-gitc`，缺 pack 也照样报告清单状态；inspect 同时返回当前 `hotkeyVk`。
+- `fgm-ffi/src/commands_dlss5.rs`：`fgm_dlss5_install_json`、`fgm_dlss5_inspect_json`、`dlss5.inspectMany`（批量单次 IPC，只加载一次 `pack.json`）、`fgm_dlss5_set_hotkey_json`、`fgm_dlss5_uninstall_json`；卸载与还原日志均附带冲突文件名样本（`conflict`）并返回 `restored`/`removed`/`conflicts`/`warnings`；inspect 与诊断 `summary.json` 均在存在本地 `dlss5.reshade-gitc` 时传入 pack 保持一致，缺 pack 也照样报告清单状态；inspect 同时返回当前 `hotkeyVk`。
 - `fgm-cli/src/dlss5.rs`：`dlss5 install|inspect|uninstall|hotkey`；`install` 未给 `--api` 时用 `GraphicsApiDetector` 自动判定。
 - Electron：DLSS5 页每局游戏显示准确状态标签（未安装/已部署/需更新/不完整/冲突/已安装无清单）、ReShade 标签、旧版残留提示，并提供安装、更新、重新部署、快捷键、还原按钮；仅在 `Installed` 时锁定安装按钮，`Outdated` 显示【更新 DLSS5】，`Partial`/`Conflict`/`InstalledWithoutManifest` 显示【重新部署】并保持可用；操作后自动刷新状态。快捷键按钮打开录制弹窗（Esc 取消），把 USB HID 映射为 Windows 虚拟键后调用 `fgm_dlss5_set_hotkey_json`，成功后刷新显示当前键；返回“已排队”时提示游戏退出后自动写入。主界面每 30 秒调用 `fgm_dlss5_process_hotkey_queue_json` 重试队列。卸载有冲突时按数量提示，不误报成功。
 - 还原与无清单残留修复：

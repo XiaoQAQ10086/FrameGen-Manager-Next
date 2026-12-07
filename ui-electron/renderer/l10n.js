@@ -491,7 +491,21 @@ const ZH = {
   "optionSrAutoInt8": "Auto-INT8 · 智能精确档（仅性能/超性能档加速）",
   "optionRayReconstruction": "DLSS 光线重建 (RR)",
   "optionRrPerformance": "Performance · 性能档（快速降噪）",
-  "optionRrMixed": "Mixed · 精确档（高保真）"
+  "optionRrMixed": "Mixed · 精确档（高保真）",
+  "packUpdateTitle": "在线资产增量更新",
+  "packUpdateBannerCompat": "发现 {name} 资产更新（{oldVersion} → {newVersion}，增量下载约 {size}）",
+  "packUpdateBannerAppReq": "发现 {name} {newVersion} 跨版本大更新：需升级软件至 v{minAppVersion}（已拦截不兼容下载）",
+  "packUpdateActionNow": "立即增量更新",
+  "packUpdateActionDetails": "查看详情",
+  "packUpdateActionUpgradeApp": "检查软件更新",
+  "packUpdateCompatHint": "以下资产包兼容当前软件版本，可直接在线增量更新（本地未变更的运行库将自动复用，无需重装软件）：",
+  "packUpdateAppReqTitle": "以下跨版本大更新已拒绝自动下载",
+  "packUpdateAppReqHint": "上游资产包结构或配置项已变更，当前软件版本无法安全部署。请先升级软件本体至所需版本：",
+  "packUpdateMinAppBadge": "需要软件 v{version}+",
+  "packUpdateDeltaSummary": "需下载 {download}（本地复用 {reused}）",
+  "packUpdateDownloading": "正在增量更新 {name}…",
+  "packUpdateInstalled": "{name} 已更新至 {version}（下载 {download}，本地复用 {reused}）。",
+  "packUpdateLater": "稍后再说"
 };
 const EN = {
   "appTitle": "FrameGen Manager-Next",
@@ -985,7 +999,21 @@ const EN = {
   "optionSrAutoInt8": "Auto-INT8 · Precision tier (M/L auto)",
   "optionRayReconstruction": "DLSS Ray Reconstruction",
   "optionRrPerformance": "Performance · Fast denoiser",
-  "optionRrMixed": "Mixed · Precision high-fidelity"
+  "optionRrMixed": "Mixed · Precision high-fidelity",
+  "packUpdateTitle": "Incremental Asset Updates",
+  "packUpdateBannerCompat": "{name} asset update available ({oldVersion} → {newVersion}, delta ~{size})",
+  "packUpdateBannerAppReq": "{name} {newVersion} major update requires app v{minAppVersion}+ (blocked from auto-download)",
+  "packUpdateActionNow": "Update Assets",
+  "packUpdateActionDetails": "Details",
+  "packUpdateActionUpgradeApp": "Check App Update",
+  "packUpdateCompatHint": "These asset packs are compatible with your current app version and can be updated incrementally (unchanged runtimes are reused locally):",
+  "packUpdateAppReqTitle": "Major updates blocked (app upgrade required)",
+  "packUpdateAppReqHint": "Upstream layout or options changed and cannot be deployed safely by this app version. Upgrade the app first:",
+  "packUpdateMinAppBadge": "Requires app v{version}+",
+  "packUpdateDeltaSummary": "Download {download} (reusing {reused} locally)",
+  "packUpdateDownloading": "Updating {name}…",
+  "packUpdateInstalled": "{name} updated to {version} (downloaded {download}, reused {reused}).",
+  "packUpdateLater": "Later"
 };
 
 let current = 'zh';

@@ -5,6 +5,7 @@ import { loadCovers } from './covers.js';
 import { openDeployDialog } from './deploy.js';
 import { autoCheckUpdate } from './update.js';
 import { checkAssetUpdates } from './assets.js';
+import { autoCheckPackUpdates } from './pack-updates.js';
 import { enhanceSelects, observeSelects } from './select.js';
 import { perfMark } from './perf.js';
 import { refreshFeedbackBadge } from './feedback.js';
@@ -337,6 +338,7 @@ setTimeout(async () => {
   await checkAssetUpdates();
   setTimeout(async () => {
     const update = await autoCheckUpdate();
+    await autoCheckPackUpdates({ onApplied: () => refresh() });
     if (update && !update.available) {
       const showWhenClear = (attempt = 0) => {
         if (document.querySelector('.overlay')) {

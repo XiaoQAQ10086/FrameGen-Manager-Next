@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::dlss5::{Dlss5ModelStore, Dlss5Service};
 use crate::fs::AtomicFile;
 use crate::pack_json::PackJson;
-use crate::packs::PackLocator;
+use crate::packs::{PackLocator, is_newer_pack};
 use crate::paths::AppPaths;
 use crate::reframework::ReframeworkService;
 use crate::smooth_motion::SmoothMotionService;
@@ -210,28 +210,7 @@ fn backup_fingerprint(paths: &AppPaths) -> BackupFingerprint {
 }
 
 fn bundled_versions() -> String {
-    let mut versions = std::collections::BTreeMap::new();
-    for root in PackLocator::roots() {
-        let Ok(entries) = std::fs::read_dir(root) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let directory = entry.path();
-            if !directory.is_dir() {
-                continue;
-            }
-            let Some(id) = directory.file_name().map(|name| name.to_string_lossy()) else {
-                continue;
-            };
-            if versions.contains_key(id.as_ref()) {
-                continue;
-            }
-            if let Ok(pack) = PackJson::load(&directory.join("pack.json")) {
-                versions.insert(id.into_owned(), pack.version);
-            }
-        }
-    }
-    versions
+    PackLocator::active_versions(fgm_domain::version::VERSION)
         .into_iter()
         .map(|(id, version)| format!("{id}:{version}"))
         .collect::<Vec<_>>()
@@ -332,70 +311,6 @@ fn first_reason(error: &AppError) -> String {
         .iter()
         .find(|(key, _)| key == "reason")
         .map_or_else(|| format!("{:?}", error.code), |(_, value)| value.clone())
-}
-
-/// Compares pack versions while treating `-bugfix[N]` / `-hotfix[N]` / `-fix[N]`
-/// post-release tags (such as `0.4.3-bugfix` and `0.4.3-bugfix2`) as newer than
-/// the bare release and ordering numbered fixes numerically.
-pub(crate) fn is_newer_pack(candidate: &str, current: &str) -> bool {
-    let Some(candidate) = parse_pack_version(candidate) else {
-        return false;
-    };
-    let Some(current) = parse_pack_version(current) else {
-        return false;
-    };
-    candidate > current
-}
-
-fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, u64, String)> {
-    let trimmed = value.trim().trim_start_matches(['v', 'V']);
-    let without_build = trimmed.split('+').next()?;
-    let (core_raw, suffix_raw) = match without_build.split_once('-') {
-        Some((core, suffix)) => (core, Some(suffix)),
-        None => (without_build, None),
-    };
-    let core = core_raw
-        .split('.')
-        .map(|part| part.parse::<u64>().ok())
-        .collect::<Option<Vec<_>>>()?;
-    if core.is_empty() {
-        return None;
-    }
-    let (rank, fix_num, suffix) = match suffix_raw {
-        None => (0, 0, String::new()),
-        Some(raw) => {
-            let lower = raw.to_ascii_lowercase();
-            if let Some(rev) = parse_post_fix_revision(&lower) {
-                (1, rev, String::new())
-            } else {
-                (-1, 0, lower)
-            }
-        }
-    };
-    Some((
-        *core.first()?,
-        *core.get(1).unwrap_or(&0),
-        *core.get(2).unwrap_or(&0),
-        rank,
-        fix_num,
-        suffix,
-    ))
-}
-
-fn parse_post_fix_revision(lower: &str) -> Option<u64> {
-    for prefix in ["bugfix", "hotfix", "fix"] {
-        let Some(rest) = lower.strip_prefix(prefix) else {
-            continue;
-        };
-        if rest.is_empty() {
-            return Some(1);
-        }
-        let digits = rest.strip_prefix(['.', '-']).unwrap_or(rest);
-        if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
-            return digits.parse::<u64>().ok();
-        }
-    }
-    None
 }
 
 #[cfg(test)]

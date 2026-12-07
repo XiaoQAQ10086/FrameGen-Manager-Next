@@ -726,5 +726,19 @@
   "optionSrAutoInt8": "Auto-INT8 · Precision tier (M/L auto)",
   "optionRayReconstruction": "DLSS Ray Reconstruction",
   "optionRrPerformance": "Performance · Fast denoiser",
-  "optionRrMixed": "Mixed · Precision high-fidelity"
+  "optionRrMixed": "Mixed · Precision high-fidelity",
+  "packUpdateTitle": "Incremental Asset Updates",
+  "packUpdateBannerCompat": "{name} asset update available ({oldVersion} → {newVersion}, delta ~{size})",
+  "packUpdateBannerAppReq": "{name} {newVersion} major update requires app v{minAppVersion}+ (blocked from auto-download)",
+  "packUpdateActionNow": "Update Assets",
+  "packUpdateActionDetails": "Details",
+  "packUpdateActionUpgradeApp": "Check App Update",
+  "packUpdateCompatHint": "These asset packs are compatible with your current app version and can be updated incrementally (unchanged runtimes are reused locally):",
+  "packUpdateAppReqTitle": "Major updates blocked (app upgrade required)",
+  "packUpdateAppReqHint": "Upstream layout or options changed and cannot be deployed safely by this app version. Upgrade the app first:",
+  "packUpdateMinAppBadge": "Requires app v{version}+",
+  "packUpdateDeltaSummary": "Download {download} (reusing {reused} locally)",
+  "packUpdateDownloading": "Updating {name}…",
+  "packUpdateInstalled": "{name} updated to {version} (downloaded {download}, reused {reused}).",
+  "packUpdateLater": "Later"
 }

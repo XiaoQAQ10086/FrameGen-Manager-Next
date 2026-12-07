@@ -135,6 +135,34 @@ fn write_junk(root: &Path, app_id: &str, name: &str, install_dir: &str) {
     sparse(&game_dir.join("thing.exe"), 3 * 1024 * 1024);
 }
 
+#[test]
+fn excludes_common_non_game_tools_and_launchers() {
+    let dir = TestDir::new("steam-tools");
+    let steam = dir.path().join("Steam");
+    fs::create_dir_all(steam.join("steamapps")).unwrap();
+    fs::write(
+        steam.join("steamapps").join("libraryfolders.vdf"),
+        format!(
+            "\"libraryfolders\"\n{{\n  \"0\" {{ \"path\" \"{}\" }}\n}}\n",
+            escape(&steam)
+        ),
+    )
+    .unwrap();
+    write_junk(&steam, "1905180", "OBS Studio", "OBS Studio");
+    write_junk(&steam, "431960", "Wallpaper Engine", "wallpaper_engine");
+    write_junk(&steam, "993090", "Lossless Scaling", "Lossless Scaling");
+
+    let games = SteamGameScanner::scan(&steam);
+    assert!(games.is_empty());
+
+    assert!(fgm_infra::library::GameDirProbe::is_ignored_path(
+        Path::new(r"D:\Games\暴雪战网\Battle.net Launcher.exe")
+    ));
+    assert!(fgm_infra::library::GameDirProbe::is_ignored_path(
+        Path::new(r"D:\Programs\Battle.net\Battle.net.exe")
+    ));
+}
+
 fn escape(path: &Path) -> String {
     path.display().to_string().replace('\\', "\\\\")
 }

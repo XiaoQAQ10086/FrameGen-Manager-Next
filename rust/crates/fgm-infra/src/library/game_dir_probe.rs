@@ -7,7 +7,7 @@ use crate::pe::PeImports;
 
 use super::graphics_api_detector::GraphicsApiDetector;
 
-const IGNORED_PATH_SEGMENTS: [&str; 29] = [
+const IGNORED_PATH_SEGMENTS: [&str; 33] = [
     "\\windows\\",
     "\\$recycle.bin\\",
     "\\system volume information\\",
@@ -32,6 +32,10 @@ const IGNORED_PATH_SEGMENTS: [&str; 29] = [
     "\\wechat\\",
     "\\dingtalk\\",
     "\\obs-studio\\",
+    "\\battle.net\\",
+    "\\暴雪战网\\",
+    "\\wallpaper_engine\\",
+    "\\lossless scaling\\",
     "\\blender",
     "\\jianyingpro",
     "\\msi afterburner",
@@ -39,7 +43,7 @@ const IGNORED_PATH_SEGMENTS: [&str; 29] = [
     "\\antigravity",
 ];
 
-const NON_GAME_EXE_STEMS: [&str; 39] = [
+const NON_GAME_EXE_STEMS: [&str; 44] = [
     "steam",
     "epicgameslauncher",
     "upc",
@@ -47,6 +51,8 @@ const NON_GAME_EXE_STEMS: [&str; 39] = [
     "eadesktop",
     "origin",
     "battle.net",
+    "battle.net launcher",
+    "blizzardbrowser",
     "gog galaxy",
     "galaxyclient",
     "riotclientservices",
@@ -79,6 +85,9 @@ const NON_GAME_EXE_STEMS: [&str; 39] = [
     "ffmpeg",
     "blender",
     "furmark",
+    "losslessscaling",
+    "wallpaper32",
+    "wallpaper64",
 ];
 
 const GAME_MARKERS: [&str; 17] = [

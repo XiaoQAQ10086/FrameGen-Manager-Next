@@ -22,7 +22,10 @@ jobs:
 
       - name: Install Rust toolchain
         shell: pwsh
-        run: rustup toolchain install nightly-2026-11-21 --profile minimal --component rustfmt --component clippy
+        run: |
+          $toml = Get-Content rust/rust-toolchain.toml -Raw
+          $channel = ([regex]::Match($toml, 'channel\s*=\s*"([^"]+)"')).Groups[1].Value
+          rustup toolchain install $channel --profile minimal --component rustfmt --component clippy
 
       - name: Set up Node
         uses: actions/setup-node@v7
@@ -37,4 +40,9 @@ jobs:
 
       - name: Verify
         shell: pwsh
-        run: ./build/verify-rust-electron.ps1
+        run: |
+          ./build/verify-rust-electron.ps1
+          Get-ChildItem packs -Directory | ForEach-Object {
+            cargo run --manifest-path rust/Cargo.toml -p fgm-cli -- pack validate $_.FullName --schema-only
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

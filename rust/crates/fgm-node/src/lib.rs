@@ -2,7 +2,7 @@
 
 use napi::bindgen_prelude::{AsyncTask, Task};
 use napi_derive::napi;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Returns the product version embedded in the Rust crates.
 #[napi]
@@ -55,15 +55,4 @@ impl Task for InvokeTask {
     fn resolve(&mut self, _env: napi::Env, output: Self::Output) -> napi::Result<Self::JsValue> {
         Ok(output)
     }
-}
-
-/// Small helper for diagnostics from the main process.
-#[napi]
-pub fn command_names() -> Vec<String> {
-    vec!["version".to_string(), "library.list".to_string()]
-}
-
-#[allow(dead_code)]
-fn _unused() -> Value {
-    json!({})
 }

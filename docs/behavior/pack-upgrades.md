@@ -76,17 +76,14 @@
 4. **打包前跑 payload 校验**。`fgm-next pack validate` 必须检查存在性、大小、SHA-256、INI 模板和安装器哈希。
 5. **同一版本内不改哈希**。修 bug 时递增 patch 版本，例如 `6.8.0` → `6.8.1`。当上游 tag 带 `-bugfix` / `-hotfix` / `-fix` 等修补后缀（如 `dlssg_for_sm86` `0.4.3-bugfix`、`0.4.3-bugfix2`）时，资产包 `version` 可直接使用该 tag；`AssetUpdateService::is_newer_pack` 将 `-bugfix[N]` / `-hotfix[N]` / `-fix[N]` 视为高于同核心版本的修补版本并按数字比较修订序号（`0.4.3-bugfix2 > 0.4.3-bugfix > 0.4.3`），而常规 prerelease（`-alpha` / `-beta` / `-rc`）仍低于正式版。同时 `framegen.sm86` 在升级/还原无冲突时清理 `dlssg_sm86` 下的运行时日志与 JIT 缓存目录（含缺少 `ownedDirectories` 的 C# 2.x 遗留 manifest）。
 
-## 后续演进（下载资产 / 多版本并存）
+## 在线增量更新（`packs.json` 已实现）
 
-首版资产随程序分发，升级路径已经闭环。引入在线资产后按以下策略扩展：
-
-1. 数据目录使用 `packs/<pack-id>/<version>/`，同时保留当前版本和上一版本。
-2. Release 发布 `packs.json` 索引：pack id、version、minAppVersion、schemaVersion、URL、SHA-256、大小、发布时间、是否强制。
-3. 下载到 staging 目录，校验通过后再原子移动到版本目录；下载失败不影响现有部署。
-4. `PackRepository` 继续按“最高兼容版本”选取，因此已下载的新版本会自然生效。
-5. 部署仍由用户确认；强制更新只改变提示强度，不在启动时静默写游戏目录。
-6. 只允许 `trust=bundled` 的 pack 执行安装器；远程 pack 永远不能运行 EXE。
-7. 索引和 pack 都带哈希；后续可加签名，但首版先保证 HTTPS + SHA-256。
+1. 数据目录使用 `packs/<pack-id>/<version>/`，保留当前版本和上一版本，供安全回退。
+2. 仓库根目录维护 `packs.json` 索引：含 `schemaVersion`、`id`、`version`、`minAppVersion`、`notes`、`manifestUrl`/`manifestSha256`、`files[]`（文件级增量）或 `archive`（整包兜底）。
+3. **文件级增量复用**：下载到 `cache/pack-staging/` 时，凡本地激活资产包中已存在且 SHA-256 一致的文件（如 `framegen.sm86` 中 161 MB 未变动的 NVIDIA 运行库）直接本地复用，只从镜像竞速下载变更文件；全部通过 schema 与全量 SHA-256 校验后再原子移入版本目录，并失效 `assets-fingerprint.json`。
+4. **跨版本大更新安全拦截**：当 `schemaVersion != 1`、`minAppVersion > 当前软件版本` 或声明 `requiresInstaller` / 包含 `runInstaller` 步骤时，`PackUpdateService` 在检查阶段归入 `requiresAppUpdate`，并在安装接口中硬性拒绝（返回 `Unsupported`/`PackInvalid`，绝不下载或覆盖）。
+5. **`PackLocator` 最高兼容版本选取**：同时扫描 `<exe>/packs` 与 `<data>/packs/<id>/<version>/`，过滤掉不兼容或校验失败的目录，按 `is_newer_pack` 选取版本最高的一份；软件升级自带更新内置包时自然覆盖旧下载缓存。
+6. **启动后弹窗 + 顶部横幅引导**：启动异步调用 `packs.check`（带 6 小时结果缓存），检出可增量更新或需升级软件的大更新时，顶部常驻提示横幅并弹出一次启动弹窗；用户确认增量更新后自动执行 `assets.reconcile` 清理旧部署并刷新界面；若为跨版本大更新则明确提示已拦截下载并引导点击「检查软件更新」。
 
 ## 为什么不在启动时清空全部部署
 
