@@ -478,3 +478,122 @@ fn uninstall_without_a_manifest_removes_matching_pack_files() {
         }
     }
 }
+
+#[test]
+fn uninstall_succeeds_cleanly_when_created_reshade_ini_was_modified_at_runtime() {
+    let fixture = Fixture::new("dlss5-runtime-ini");
+    fixture.install().unwrap();
+    let paths = fixture.paths();
+    let pack = PackJson::load(&fixture.pack.join("pack.json")).unwrap();
+
+    // ReShade modifies a newly created ReShade.ini during gameplay.
+    fs::write(
+        fixture.target.join("ReShade.ini"),
+        "[GENERAL]\r\nTutorialProgress=4\r\n",
+    )
+    .unwrap();
+
+    let report = fixture.uninstall().unwrap();
+
+    assert!(report.conflicts.is_empty());
+    assert!(!fixture.target.join("ReShade.ini").exists());
+    assert!(!fixture.target.join("dxgi.dll").exists());
+    let inspection = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+    assert_eq!(inspection.state, DeploymentState::NotDeployed);
+    assert!(!inspection.has_manifest);
+}
+
+#[test]
+fn unmanaged_uninstall_removes_older_gitc_addon_and_clears_state_despite_custom_shader() {
+    let _lock = ENV_LOCK.lock().unwrap();
+    let fixture = Fixture::new("dlss5-unmanaged-gitc-old");
+    let packs = fixture.root.join("packs");
+    let staged = packs.join("dlss5.reshade-gitc");
+    fs::create_dir_all(staged.join("reshade-shaders/Shaders")).unwrap();
+    fs::copy(fixture.pack.join("setup.exe"), staged.join("setup.exe")).unwrap();
+    fs::write(staged.join("gitc-uplift.addon64"), b"addon-7.0.0").unwrap();
+    fs::write(
+        staged.join("reshade-shaders/Shaders/Deband.fx"),
+        b"stock-deband",
+    )
+    .unwrap();
+    let addon_hash = FileHasher::sha256_file(&staged.join("gitc-uplift.addon64")).unwrap();
+    let shader_hash =
+        FileHasher::sha256_file(&staged.join("reshade-shaders/Shaders/Deband.fx")).unwrap();
+    let manifest_json = serde_json::json!({
+        "schemaVersion": 1,
+        "id": "dlss5.reshade-gitc",
+        "version": "7.0.0",
+        "displayName": "DLSS5 GITC test",
+        "minAppVersion": "2.0.0",
+        "gpuRoutes": ["Sm86"],
+        "files": [
+            {
+                "source": "gitc-uplift.addon64",
+                "target": "gitc-uplift.addon64",
+                "role": "addon",
+                "required": true,
+                "proxySlot": false,
+                "sha256": addon_hash,
+                "size": 11
+            },
+            {
+                "source": "reshade-shaders/Shaders/Deband.fx",
+                "target": "reshade-shaders/Shaders/Deband.fx",
+                "role": "shader",
+                "required": true,
+                "proxySlot": false,
+                "sha256": shader_hash,
+                "size": 12
+            }
+        ],
+        "trust": "bundled"
+    });
+    fs::write(
+        staged.join("pack.json"),
+        serde_json::to_vec_pretty(&manifest_json).unwrap(),
+    )
+    .unwrap();
+
+    let previous = std::env::var_os("FGM_PACKS_DIR");
+    unsafe { std::env::set_var("FGM_PACKS_DIR", &packs) };
+    let paths = fixture.paths();
+    let pack = PackJson::load(&staged.join("pack.json")).unwrap();
+
+    // Simulate older GITC addon (different hash) + user-customized ReShade shader.
+    fs::write(fixture.target.join("gitc-uplift.addon64"), b"old-addon-2.0").unwrap();
+    fs::create_dir_all(fixture.target.join("reshade-shaders/Shaders")).unwrap();
+    fs::write(
+        fixture.target.join("reshade-shaders/Shaders/Deband.fx"),
+        b"user-custom-deband",
+    )
+    .unwrap();
+
+    let before = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+    assert_eq!(before.state, DeploymentState::InstalledWithoutManifest);
+
+    let report = Dlss5Service::uninstall(&fixture.target, &paths).unwrap();
+    assert_eq!(report.removed_files, 1);
+    assert_eq!(
+        report.conflicts,
+        vec!["reshade-shaders/Shaders/Deband.fx".to_string()]
+    );
+    assert!(!fixture.target.join("gitc-uplift.addon64").exists());
+    assert!(
+        fixture
+            .target
+            .join("reshade-shaders/Shaders/Deband.fx")
+            .is_file()
+    );
+
+    // Remaining customized generic ReShade shader must not lock DLSS5 as deployed.
+    let after = Dlss5Service::inspect(&fixture.target, Some(&pack), &paths).unwrap();
+    assert_eq!(after.state, DeploymentState::NotDeployed);
+
+    unsafe {
+        match previous {
+            Some(value) => std::env::set_var("FGM_PACKS_DIR", value),
+            None => std::env::remove_var("FGM_PACKS_DIR"),
+        }
+    }
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+
+- 修复部分用户部署 DLSS5 后执行还原仍提示“已部署”并无法重新部署的问题：无清单卸载增加对旧版 GITC 专属文件（`gitc-uplift*`、`Uplift.fx`、`UpliftMask.fx`）的清理；对工具新建且在游戏运行期被 ReShade 改写的 `ReShade.ini` 卸载后不再保留 `Partial` 清单；状态探测在包定义含 GITC 专属条目时不再因剩余用户自定义 ReShade shader 误报 `InstalledWithoutManifest`；前端仅在 `installed` 状态锁定安装按钮。
+
 ## 2.6.0
 
 - 跟进上游 `dlssg_for_sm86` **0.4.3-bugfix2** 内置帧生成资产包更新（修复 `0.4.3-bugfix` 导入库符号回归问题，详见 https://github.com/sdli1995/dlssg_for_sm86 ）。

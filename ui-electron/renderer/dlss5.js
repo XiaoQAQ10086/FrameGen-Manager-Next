@@ -130,6 +130,17 @@ function deployed(reply) {
   return reply && ['installed', 'outdated', 'partial', 'conflict', 'installedWithoutManifest'].includes(reply.state);
 }
 
+function tileStateTag(reply) {
+  const map = {
+    installed: ['ok', t('dlss5Deployed')],
+    outdated: ['warn', t('dlss5StateOutdated')],
+    partial: ['warn', t('dlss5StatePartial')],
+    conflict: ['warn', t('dlss5StateConflict')],
+    installedWithoutManifest: ['warn', t('dlss5StateNoManifest')],
+  };
+  return map[reply?.state] || ['', t('dlss5NotDeployed')];
+}
+
 function renderWall(root) {
   if (state.section !== 'dlss5') return;
   const wall = $('[data-role="games"]', root);
@@ -152,7 +163,7 @@ function renderWall(root) {
           <span class="meta">
             <span class="name" title="${esc(game.name)}">${esc(game.name)}</span>
             <span class="tag">${esc(t('dlss5ApiLabel', { api: apiLabel(game.graphicsApi) }))}</span>
-            <span class="tag ${deployed(reply) ? 'ok' : ''}">${esc(deployed(reply) ? t('dlss5Deployed') : t('dlss5NotDeployed'))}</span>
+            <span class="tag ${tileStateTag(reply)[0]}">${esc(tileStateTag(reply)[1])}</span>
           </span>
         </div>`;
     })
@@ -265,8 +276,9 @@ function openDetail(root, game) {
   detailProxy = 'auto';
   const occupiedProxies = new Set();
   const reply = inspections[game.id] || {};
-  const locked = reply.state === 'installed' || reply.state === 'installedWithoutManifest';
+  const locked = reply.state === 'installed';
   const update = reply.state === 'outdated';
+  const redeploy = ['partial', 'conflict', 'installedWithoutManifest'].includes(reply.state);
   detail?.remove();
   detail = document.createElement('div');
   detail.className = 'overlay';
@@ -306,7 +318,7 @@ function openDetail(root, game) {
         <div class="foot-actions">
           <button class="btn" data-action="open-folder" type="button">${t('openFolder')}</button>
           <button class="btn danger" data-action="uninstall" type="button" ${deployed(reply) ? '' : 'disabled'}>${t('dlss5Uninstall')}</button>
-          <button class="btn success" data-action="install" type="button" ${locked || reply.modelPresent === false ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : (reply.modelPresent === false ? `title="${esc(t('dlss5ModelWarning'))}"` : '')}>${update ? t('dlss5Update') : t('dlss5Install')}</button>
+          <button class="btn success" data-action="install" type="button" ${locked || reply.modelPresent === false ? 'disabled' : ''} ${locked ? `title="${esc(t('dlss5Deployed'))}"` : (reply.modelPresent === false ? `title="${esc(t('dlss5ModelWarning'))}"` : '')}>${update ? t('dlss5Update') : (redeploy ? t('dlss5DeployAgain') : t('dlss5Install'))}</button>
         </div>
       </footer>
     </section>`;

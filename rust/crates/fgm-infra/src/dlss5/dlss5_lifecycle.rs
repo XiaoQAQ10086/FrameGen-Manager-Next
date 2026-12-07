@@ -69,12 +69,29 @@ impl Dlss5Service {
                     .find(|game| path_key(&game.target_directory) == target)
                     .and_then(|game| game.render_exe)
             });
-        let mut report = DeploymentEngine::restore(
-            Self::FAMILY,
-            target_directory,
-            &paths.backups(),
-            &paths.state().join("locks"),
-        )?;
+        let owned_ini = previous.as_ref().is_some_and(|manifest| {
+            manifest.files.iter().any(|file| {
+                file.relative_path.eq_ignore_ascii_case("ReShade.ini") && !file.existed_before
+            })
+        });
+        let mut report = if owned_ini {
+            // ReShade mutates its own newly-created INI during gameplay; remove
+            // it alongside the pack rather than leaving a `Partial` conflict.
+            DeploymentEngine::restore_keeping(
+                Self::FAMILY,
+                target_directory,
+                &paths.backups(),
+                &paths.state().join("locks"),
+                &["config"],
+            )?
+        } else {
+            DeploymentEngine::restore(
+                Self::FAMILY,
+                target_directory,
+                &paths.backups(),
+                &paths.state().join("locks"),
+            )?
+        };
         // C# 2.x manifests only track pack files. Its ReShade proxy and INI are
         // untracked, so a plain manifest restore leaves them behind; verify by
         // hash and remove them like the asset-update path does.
@@ -83,14 +100,17 @@ impl Dlss5Service {
         {
             cleanup_csharp_reshade(target_directory, manifest, paths, &mut report);
         }
-        let owned_ini = previous.as_ref().is_some_and(|manifest| {
-            manifest.files.iter().any(|file| {
-                file.relative_path.eq_ignore_ascii_case("ReShade.ini") && !file.existed_before
-            })
-        });
         if owned_ini {
             for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
                 let _ = std::fs::remove_file(target_directory.join(name));
+            }
+            if report.conflicts.is_empty() {
+                if let Ok(manifest_path) = store.manifest_path(Self::FAMILY, target_directory) {
+                    let _ = std::fs::remove_file(manifest_path);
+                }
+                if let Ok(directory) = store.directory(Self::FAMILY, target_directory) {
+                    let _ = std::fs::remove_dir(directory);
+                }
             }
         }
         if vulkan {
@@ -136,10 +156,11 @@ impl Dlss5Service {
             if !target.is_file() {
                 continue;
             }
-            let ours = file.sha256.as_deref().is_some_and(|expected| {
-                FileHasher::sha256_file(&target)
-                    .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
-            });
+            let ours = super::dlss5_service::is_gitc_exclusive_target(&file.target)
+                || file.sha256.as_deref().is_some_and(|expected| {
+                    FileHasher::sha256_file(&target)
+                        .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+                });
             if ours {
                 if std::fs::remove_file(&target).is_ok() {
                     report.removed_files += 1;

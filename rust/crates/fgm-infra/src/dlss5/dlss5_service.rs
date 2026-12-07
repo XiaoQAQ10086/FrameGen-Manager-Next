@@ -262,20 +262,10 @@ impl Dlss5Service {
         // offers uninstall/redeploy instead of showing "not deployed".
         if state == fgm_domain::deployment::DeploymentState::NotDeployed
             && let Some(pack) = pack
+            && has_unmanaged_dlss5_payload(target_directory, pack)
         {
-            let present = pack
-                .files
-                .iter()
-                .flatten()
-                .filter(|file| {
-                    TargetPath::combine(target_directory, &file.target)
-                        .is_ok_and(|path| path.is_file())
-                })
-                .count();
-            if present > 0 {
-                state = fgm_domain::deployment::DeploymentState::InstalledWithoutManifest;
-                details.push("DLSS5 pack files are present without a usable manifest".to_string());
-            }
+            state = fgm_domain::deployment::DeploymentState::InstalledWithoutManifest;
+            details.push("DLSS5 pack files are present without a usable manifest".to_string());
         }
         let proxy_module = inspection
             .options
@@ -423,6 +413,37 @@ fn legacy_residue(target_directory: &Path) -> Vec<String> {
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
     names
+}
+
+pub(super) fn is_gitc_exclusive_target(relative: &str) -> bool {
+    let normalized = relative.replace('\\', "/").to_ascii_lowercase();
+    matches!(
+        normalized.as_str(),
+        "gitc-uplift.addon64" | "gitc-uplift.addon32" | "gitc-uplift-helper64.exe"
+    ) || normalized.starts_with("gitc-uplift/")
+        || normalized.starts_with("reshade-shaders/shaders/gitc-uplift/")
+}
+
+fn has_unmanaged_dlss5_payload(target_directory: &Path, pack: &AssetPack) -> bool {
+    let has_gitc_entries = pack
+        .files
+        .iter()
+        .flatten()
+        .any(|file| is_gitc_exclusive_target(&file.target));
+    pack.files.iter().flatten().any(|file| {
+        let Ok(path) = TargetPath::combine(target_directory, &file.target) else {
+            return false;
+        };
+        if !path.is_file() {
+            return false;
+        }
+        if !has_gitc_entries || is_gitc_exclusive_target(&file.target) {
+            return true;
+        }
+        file.sha256.as_deref().is_some_and(|expected| {
+            FileHasher::sha256_file(&path).is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+        })
+    })
 }
 
 pub(super) fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String> {
