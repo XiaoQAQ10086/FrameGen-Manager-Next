@@ -51,15 +51,19 @@ fn write_framegen_pack(directory: &Path, version: &str, payload: &[u8]) {
 #[test]
 fn pack_version_ordering_treats_bugfix_as_newer_than_base_release() {
     assert!(is_newer_pack("0.4.3-bugfix", "0.4.3"));
+    assert!(is_newer_pack("0.4.3-bugfix2", "0.4.3-bugfix"));
+    assert!(is_newer_pack("0.4.3-bugfix2", "0.4.3"));
+    assert!(is_newer_pack("0.4.3-bugfix10", "0.4.3-bugfix2"));
     assert!(is_newer_pack("0.4.3-bugfix", "0.4.2"));
-    assert!(!is_newer_pack("0.4.3-bugfix", "0.4.3-bugfix"));
+    assert!(!is_newer_pack("0.4.3-bugfix2", "0.4.3-bugfix2"));
+    assert!(!is_newer_pack("0.4.3-bugfix", "0.4.3-bugfix2"));
     assert!(!is_newer_pack("0.4.3", "0.4.3-bugfix"));
-    assert!(is_newer_pack("0.4.4", "0.4.3-bugfix"));
+    assert!(is_newer_pack("0.4.4", "0.4.3-bugfix2"));
     assert!(!is_newer_pack("0.4.3-alpha", "0.4.3"));
 }
 
 #[test]
-fn framegen_043_deployment_with_jit_and_logs_clears_cleanly_for_043_bugfix() {
+fn framegen_043_bugfix_deployment_with_jit_and_logs_clears_cleanly_for_bugfix2() {
     let _lock = PACK_ENV_LOCK.lock().unwrap();
     let paths = paths();
     paths.ensure_created().unwrap();
@@ -74,25 +78,29 @@ fn framegen_043_deployment_with_jit_and_logs_clears_cleanly_for_043_bugfix() {
         &paths,
         "framegen.sm86",
         "framegen.sm86",
-        "0.4.3",
+        "0.4.3-bugfix",
         &[
-            ("version.dll", b"fg-043", "proxy"),
-            ("dlssg_sm86/backend/sm86_backend.dll", b"be-043", "runtime"),
+            ("version.dll", b"fg-bugfix", "proxy"),
+            (
+                "dlssg_sm86/backend/sm86_backend.dll",
+                b"be-bugfix",
+                "runtime",
+            ),
             ("dlssg_sm86.ini", b"[General]\nEnabled=1\n", "config"),
         ],
     );
 
-    // Simulate cached fingerprint from 0.4.3 before app update ships 0.4.3-bugfix.
+    // Simulate cached fingerprint from 0.4.3-bugfix before app update ships 0.4.3-bugfix2.
     let packs = paths.root().join("packs");
-    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3", b"fg-043");
+    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3-bugfix", b"fg-bugfix");
     {
         let _env = PackRootEnv::set(&packs);
-        let initial = AssetUpdateService::reconcile(&paths, "2.5.3");
+        let initial = AssetUpdateService::reconcile(&paths, "2.5.4");
         assert!(initial.cleared.is_empty());
         assert!(initial.failed.is_empty());
     }
 
-    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3-bugfix", b"fg-bugfix");
+    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3-bugfix2", b"fg-bugfix2");
     let report = {
         let _env = PackRootEnv::set(&packs);
         AssetUpdateService::reconcile(&paths, "2.5.4")
@@ -100,8 +108,8 @@ fn framegen_043_deployment_with_jit_and_logs_clears_cleanly_for_043_bugfix() {
 
     assert_eq!(report.cleared.len(), 1);
     assert_eq!(report.cleared[0].family, "framegen.sm86");
-    assert_eq!(report.cleared[0].old_version, "0.4.3");
-    assert_eq!(report.cleared[0].new_version, "0.4.3-bugfix");
+    assert_eq!(report.cleared[0].old_version, "0.4.3-bugfix");
+    assert_eq!(report.cleared[0].new_version, "0.4.3-bugfix2");
     assert!(report.failed.is_empty());
     assert!(!target.join("version.dll").exists());
     assert!(!target.join("dlssg_sm86.ini").exists());
@@ -154,7 +162,7 @@ fn csharp_legacy_framegen_manifest_clears_runtime_directories_without_owned_dirs
     );
 
     let packs = paths.root().join("packs");
-    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3-bugfix", b"fg-bugfix");
+    write_framegen_pack(&packs.join("framegen.sm86"), "0.4.3-bugfix2", b"fg-bugfix2");
     let report = {
         let _env = PackRootEnv::set(&packs);
         AssetUpdateService::reconcile(&paths, "2.5.4")

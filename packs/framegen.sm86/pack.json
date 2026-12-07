@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "id":  "framegen.sm86",
-    "version":  "0.4.3-bugfix",
-    "displayName":  "FrameGen SM86 (assets 0.4.3-bugfix, runtime 310.9.16)",
+    "version":  "0.4.3-bugfix2",
+    "displayName":  "FrameGen SM86 (assets 0.4.3-bugfix2, runtime 310.9.16)",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
                       "Sm86",
@@ -16,7 +16,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "46104fb1a84b3e98a00c2592164e545420b6c8b3fb88a26e2515de822f8b60cd",
+                      "sha256":  "898190fe1521027cd6b3a2a881a2558a993be7dbf9c94ec90c6128e36f634a56",
                       "size":  881952
                   },
                   {
@@ -25,7 +25,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "970326238fb39a356ad4a842a01579f090b61b1e5c8296044560e2c16318d032",
+                      "sha256":  "9cf203b93f44aa7284754da158478a936159108649a12dadacac5d5253d6633a",
                       "size":  892704
                   },
                   {
@@ -34,7 +34,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "b86bf1ea5d031c87dad4c8ab7e8b420ef64e84aea88d9adcf6b97143f7ab2ff9",
+                      "sha256":  "2cba23e57ae093ce75fcbf481f0f5728d68ed4f6f403d35767f431b157e73e11",
                       "size":  899360
                   },
                   {
@@ -43,7 +43,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "bdaa384fde4933726b5324eb1c86bc493f8bf16db6860dff798fc2f0deea779d",
+                      "sha256":  "680c1e79d975fca26d69f3bd70df3566e2a3147cb15dfcd14a9742288d29a1f6",
                       "size":  880928
                   },
                   {
@@ -52,7 +52,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "6ff80c232ea72b516ac584586e12d82531a1ef3fa4706a1179b156bb920b07cf",
+                      "sha256":  "ad285fb517531015a03d3bcd3db259bc55dba5b5a88e76ae73c7649300aeba32",
                       "size":  882464
                   },
                   {
@@ -61,7 +61,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "ef28533f4229be9e8a246efa70e145d2d8b961c62b72332f4aab859fb549ad4e",
+                      "sha256":  "7536016434951d8d32ebbea1d206b3369fadb0cfdd93b75dc9227037db0994cc",
                       "size":  882464
                   },
                   {
@@ -70,7 +70,7 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "484eff9962bf530bbf86090c8a54dabc0e5e3849618c78772b27adb7cadec9c0",
+                      "sha256":  "2e73ff16db16cf75bd9aecfdbe918520c112db4595572602bab0be311e472fdb",
                       "size":  2794784
                   },
                   {
@@ -79,7 +79,7 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "e45559ce81282a0d6bde0bd8771d401f6472b1fc353a99aaa87925e75f7ca949",
+                      "sha256":  "1b98a185873edefbfac0fbc2874b1da85289b84c963d340f87c7cc5e7eaff7b3",
                       "size":  19995936
                   },
                   {
@@ -97,7 +97,7 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "508c030ac92d6ea689103e0742515cd8d1559a2f6197b3c4d58f230bc6d5530a",
+                      "sha256":  "66450c1e516c8341323adb95eb4b872b8165ee6bec0edc0c7919368c94d4cc7a",
                       "size":  7882528
                   },
                   {
@@ -124,7 +124,7 @@
                       "role":  "sr",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "42f7caf09beb6e014c87ca3b20e9d9344aebc951a145c16252dc6dd65849ba8f",
+                      "sha256":  "da77fb2ee39137145545511b68a179c85942b32615ddc615dcc4807a9c48801c",
                       "size":  24449824
                   },
                   {
@@ -133,7 +133,7 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "08b93b93446e6ccb43ed1bf0fc4b243ee90db26ed896fdf631e9a1585943ef44",
+                      "sha256":  "00bf4d9a07ba9e855c9af2cdf76037c55ed14ab42a19e7f78917413ca846e73f",
                       "size":  24363296
                   }
               ],

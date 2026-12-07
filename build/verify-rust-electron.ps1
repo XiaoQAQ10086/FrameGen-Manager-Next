@@ -50,10 +50,23 @@ Get-ChildItem -Path $electronRoot -Recurse -File -Include *.js, *.css | Where-Ob
         Write-Host "WARN: ${rel} has ${count} lines (soft limit 400)" -ForegroundColor Yellow
     }
 }
+Get-ChildItem -Path (Join-Path $root "rust\crates") -Recurse -File -Filter *.rs | Where-Object {
+    $_.FullName -match '\\src\\' -and
+    $_.FullName -notmatch '\\(tests|target)\\' -and
+    $_.Name -notmatch 'tests.*\.rs$'
+} | ForEach-Object {
+    $count = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    $rel = $_.FullName.Replace("$root\", "")
+    if ($count -gt 500) {
+        $overHard += "${rel} (${count} lines)"
+    } elseif ($count -gt 400) {
+        Write-Host "WARN: ${rel} has ${count} lines (soft limit 400)" -ForegroundColor Yellow
+    }
+}
 if ($overHard.Count -gt 0) {
-    throw "Electron file(s) exceed 500-line hard limit: $($overHard -join ', ')"
+    throw "Source file(s) exceed 500-line hard limit: $($overHard -join ', ')"
 }
 
 Write-Host ""
-Write-Host "File limits OK (Electron tree)" -ForegroundColor Green
+Write-Host "File limits OK (Rust src + Electron tree)" -ForegroundColor Green
 Write-Host "Rust + Electron gate passed." -ForegroundColor Green

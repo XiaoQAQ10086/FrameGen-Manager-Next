@@ -16,10 +16,10 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
 }
 
-# dlssg_for_sm86 0.4.3-bugfix (dlssg-release-0.4.3-bugfix-x64.zip,
-# sha256 e36771be0c5e49b63cd54532d6adcc99b285c1f8ab30cdcc8c2265f7e357aa44),
+# dlssg_for_sm86 0.4.3-bugfix2 (dlssg-release-0.4.3-bugfix2-x64.zip,
+# sha256 032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860),
 # extracted here with the default version.dll and alternatives\ layout.
-$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3-bugfix\extracted'
+$fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3-bugfix2\extracted'
 $requiredRoots = @($fgRoot)
 if (-not $FrameGenOnly) {
     $smRoot = Join-Path $OldRoot 'bundled-sm'
@@ -262,7 +262,7 @@ Write-Host 'Generating FrameGen pack...' -ForegroundColor Cyan
 $workspace = New-PackWorkspace -Id 'framegen.sm86'
 $files = [System.Collections.Generic.List[object]]::new()
 
-# 0.4.3-bugfix keeps the default proxy at the package root and moves the five
+# 0.4.3-bugfix2 keeps the default proxy at the package root and moves the five
 # alternatives under alternatives\; the deployed layout is unchanged.
 $proxySources = [ordered]@{
     'version.dll' = 'version.dll'
@@ -301,8 +301,8 @@ $ini = New-IniBlock `
 
 Write-PackManifest `
     -Id 'framegen.sm86' `
-    -Version '0.4.3-bugfix' `
-    -DisplayName 'FrameGen SM86 (assets 0.4.3-bugfix, runtime 310.9.16)' `
+    -Version '0.4.3-bugfix2' `
+    -DisplayName 'FrameGen SM86 (assets 0.4.3-bugfix2, runtime 310.9.16)' `
     -GpuRoutes @('Sm86', 'Sm75', 'NotNeeded') `
     -OwnedDirectories @('dlssg_sm86') `
     -Files $files `

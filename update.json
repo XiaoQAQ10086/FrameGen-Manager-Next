@@ -1,16 +1,16 @@
 {
-    "version":  "2.5.4",
-    "notes":  "【更新】\r\n1.跟进上游sm86帧生成v0.4.3-bugfix的内置资产文件更新\r\n详细的上游更新日志请参见：https://github.com/sdli1995/dlssg_for_sm86",
-    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.5.4",
+    "version":  "2.6.0",
+    "notes":  "【更新】\r\n1.跟进上游sm86帧生成v0.4.3-bugfix2的内置资产文件更新\r\n详细的上游更新日志请参见：https://github.com/sdli1995/dlssg_for_sm86\r\n2.现在扫描游戏库也可以扫描除Epic与Steam平台外的其他游戏，例如鸣潮",
+    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.0",
     "installer":  {
-                      "name":  "FrameGenManagerNext-2.5.4-win-Setup.exe",
-                      "size":  232295573,
-                      "sha256":  "18213BF04649385288E0BA9B78176CB8B07581BE4BD9FC036C09CFCDD9EA260A",
+                      "name":  "FrameGenManagerNext-2.6.0-win-Setup.exe",
+                      "size":  232310469,
+                      "sha256":  "86A13535B8346731D9A957F4A5037B809A2B415A0870FF2CD034F1B58E5C40F8",
                       "urls":  [
-                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.4/FrameGenManagerNext-2.5.4-win-Setup.exe",
-                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.4/FrameGenManagerNext-2.5.4-win-Setup.exe",
-                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.4/FrameGenManagerNext-2.5.4-win-Setup.exe",
-                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.5.4/FrameGenManagerNext-2.5.4-win-Setup.exe"
+                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.0/FrameGenManagerNext-2.6.0-win-Setup.exe",
+                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.0/FrameGenManagerNext-2.6.0-win-Setup.exe",
+                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.0/FrameGenManagerNext-2.6.0-win-Setup.exe",
+                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.0/FrameGenManagerNext-2.6.0-win-Setup.exe"
                                ]
                   }
 }

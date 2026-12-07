@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.0
+
+- 跟进上游 `dlssg_for_sm86` **0.4.3-bugfix2** 内置帧生成资产包更新（修复 `0.4.3-bugfix` 导入库符号回归问题，详见 https://github.com/sdli1995/dlssg_for_sm86 ）。
+- 修复多编号修补后缀（`-bugfix2`、`-hotfixN`）版本排序问题，确保 `0.4.3-bugfix` / `0.4.3` 及更早版本用户启动自动触发升级清理并保留原有备份。
+- 新增源码侧 500 行 CI 硬上限门禁（`build/verify-rust-electron.ps1`）。
+
 ## 2.5.4
 
 - 跟进上游 `dlssg_for_sm86` **0.4.3-bugfix** 内置帧生成资产包更新（详见 https://github.com/sdli1995/dlssg_for_sm86 ）。

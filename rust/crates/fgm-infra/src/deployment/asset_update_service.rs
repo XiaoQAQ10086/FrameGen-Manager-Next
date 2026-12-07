@@ -334,8 +334,9 @@ fn first_reason(error: &AppError) -> String {
         .map_or_else(|| format!("{:?}", error.code), |(_, value)| value.clone())
 }
 
-/// Compares pack versions while treating `-bugfix` / `-hotfix` / `-fix`
-/// post-release tags (such as `0.4.3-bugfix`) as newer than the bare release.
+/// Compares pack versions while treating `-bugfix[N]` / `-hotfix[N]` / `-fix[N]`
+/// post-release tags (such as `0.4.3-bugfix` and `0.4.3-bugfix2`) as newer than
+/// the bare release and ordering numbered fixes numerically.
 pub(crate) fn is_newer_pack(candidate: &str, current: &str) -> bool {
     let Some(candidate) = parse_pack_version(candidate) else {
         return false;
@@ -346,7 +347,7 @@ pub(crate) fn is_newer_pack(candidate: &str, current: &str) -> bool {
     candidate > current
 }
 
-fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, String)> {
+fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, u64, String)> {
     let trimmed = value.trim().trim_start_matches(['v', 'V']);
     let without_build = trimmed.split('+').next()?;
     let (core_raw, suffix_raw) = match without_build.split_once('-') {
@@ -360,17 +361,15 @@ fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, String)> {
     if core.is_empty() {
         return None;
     }
-    let (rank, suffix) = match suffix_raw {
-        None => (0, String::new()),
+    let (rank, fix_num, suffix) = match suffix_raw {
+        None => (0, 0, String::new()),
         Some(raw) => {
             let lower = raw.to_ascii_lowercase();
-            let is_post_fix = ["bugfix", "hotfix", "fix"].iter().any(|prefix| {
-                lower == *prefix
-                    || lower
-                        .strip_prefix(prefix)
-                        .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('-'))
-            });
-            (if is_post_fix { 1 } else { -1 }, lower)
+            if let Some(rev) = parse_post_fix_revision(&lower) {
+                (1, rev, String::new())
+            } else {
+                (-1, 0, lower)
+            }
         }
     };
     Some((
@@ -378,8 +377,25 @@ fn parse_pack_version(value: &str) -> Option<(u64, u64, u64, i8, String)> {
         *core.get(1).unwrap_or(&0),
         *core.get(2).unwrap_or(&0),
         rank,
+        fix_num,
         suffix,
     ))
+}
+
+fn parse_post_fix_revision(lower: &str) -> Option<u64> {
+    for prefix in ["bugfix", "hotfix", "fix"] {
+        let Some(rest) = lower.strip_prefix(prefix) else {
+            continue;
+        };
+        if rest.is_empty() {
+            return Some(1);
+        }
+        let digits = rest.strip_prefix(['.', '-']).unwrap_or(rest);
+        if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return digits.parse::<u64>().ok();
+        }
+    }
+    None
 }
 
 #[cfg(test)]
