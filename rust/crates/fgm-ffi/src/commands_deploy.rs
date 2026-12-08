@@ -220,15 +220,17 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
 
     let family = request.family.unwrap_or_else(|| pack.id.clone());
 
-    if let Some(executable) = game_executable.as_deref() {
+    let reframework_installed = if let Some(executable) = game_executable.as_deref() {
         ReframeworkService::install_before_deploy(
             executable,
             &target_directory,
             &app_version,
             &paths,
             plan.proxy_slot.as_deref(),
-        )?;
-    }
+        )?
+    } else {
+        false
+    };
 
     let operation = super::commands_operation::begin("deploy");
     let report = DeploymentEngine::apply(
@@ -265,6 +267,11 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
     let target = target_directory.display().to_string();
     let backed_up = report.files_backed_up.to_string();
     let warnings = report.warnings.len().to_string();
+    let reframework_str = if reframework_installed {
+        "true"
+    } else {
+        "false"
+    };
     log_event(
         &paths,
         "info",
@@ -280,6 +287,7 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
             ("warnings", &warnings),
             ("engine", engine),
             ("preset", preset),
+            ("reframeworkInstalled", reframework_str),
         ],
     );
     Ok(json!({

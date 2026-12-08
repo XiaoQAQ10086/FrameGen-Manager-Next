@@ -6,6 +6,7 @@
 
 - Electron 主进程持有唯一窗口；Rust 核心通过 `fgm-node`（napi-rs）以 `.node` 插件加载。
 - 渲染进程是 `ui-electron/renderer/` 下的静态 HTML/CSS/JS；`contextIsolation=true`、`nodeIntegration=false`、`sandbox=true`。
+- 默认调用 `app.disableHardwareAcceleration()` 走纯软件合成（可用 `FGM_GPU=1` 临时覆盖）：界面无 WebGL/3D/视频，规避 NVIDIA 驱动全局锐化/MFAA/FXAA 与 Windows MPO 局部重绘导致的窗口渐进花屏，同时消除 Chromium GPU 子进程的内存与显存占用、避免干扰运行中的游戏。
 - `preload.js` 只暴露 `window.fgm.call(name, payload)` 与 `openUrl(url)`；渲染进程不接触 Node、文件系统或原生模块。
 - 不使用 sidecar、本地 HTTP、WebSocket 或 JSON 行协议。
 - 数据目录：开发时 `ui-electron/data`（可用 `FGM_DATA_DIR` 覆盖）；打包后为 exe 同目录 `userdata`。资产包目录：开发时仓库 `packs/`，打包后 exe 同目录 `packs/`。

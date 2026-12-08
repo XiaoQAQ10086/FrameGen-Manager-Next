@@ -1,8 +1,10 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use fgm_domain::library::{GameEntry, GraphicsApi, LibrarySource};
 use serde::{Deserialize, Serialize};
+
+use crate::platform::normalize_display_path_cached;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -24,7 +26,45 @@ impl LibraryCache {
     pub(crate) fn from_legacy_bytes(bytes: &[u8]) -> Option<Self> {
         let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
         let legacy: CSharpLibrary = serde_json::from_slice(bytes).ok()?;
-        Some(legacy.into_cache())
+        let mut cache = legacy.into_cache();
+        cache.normalize_paths();
+        Some(cache)
+    }
+
+    /// Normalizes separators and on-disk casing for every stored path in place.
+    /// Returns `true` if any game or override path changed.
+    pub(crate) fn normalize_paths(&mut self) -> bool {
+        let mut path_cache = HashMap::new();
+        let mut changed = false;
+        for game in &mut self.games {
+            let install = normalize_display_path_cached(&game.install_directory, &mut path_cache);
+            if install != game.install_directory {
+                game.install_directory = install;
+                changed = true;
+            }
+            let target = normalize_display_path_cached(&game.target_directory, &mut path_cache);
+            if target != game.target_directory {
+                game.target_directory = target;
+                changed = true;
+            }
+            if let Some(exe) = game.render_exe.as_ref() {
+                let normalized = normalize_display_path_cached(exe, &mut path_cache);
+                if &normalized != exe {
+                    game.render_exe = Some(normalized);
+                    changed = true;
+                }
+            }
+        }
+        for value in self.target_overrides.values_mut() {
+            let normalized = normalize_display_path_cached(Path::new(value), &mut path_cache)
+                .to_string_lossy()
+                .into_owned();
+            if normalized != *value {
+                *value = normalized;
+                changed = true;
+            }
+        }
+        changed
     }
 }
 

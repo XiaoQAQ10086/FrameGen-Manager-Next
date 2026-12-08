@@ -4,13 +4,12 @@ use std::sync::atomic::AtomicBool;
 
 use fgm_domain::error::AppError;
 
-use crate::deployment::{BackupStore, DeploymentEngine, DeploymentSummary, PackDeploymentPlanner};
+use crate::deployment::{BackupStore, DeploymentEngine, PackDeploymentPlanner};
 use crate::library::{EngineDetector, GameEngine, LibraryService, path_key};
 use crate::pack_json::PackJson;
-use crate::packs::PackLocator;
+use crate::packs::{PackLocator, is_newer_pack};
 use crate::paths::AppPaths;
 use crate::settings::SettingsStore;
-use crate::updates::update_checker::is_newer;
 
 /// Optional REFramework deployment for RE Engine games.
 pub struct ReframeworkService;
@@ -52,25 +51,40 @@ impl ReframeworkService {
                     "REFramework will use dinput8.dll; choose another proxy",
                 ));
         }
-        if target_directory.join("reframework_revision.txt").is_file() {
-            return Ok(false);
-        }
-        if DeploymentSummary::state("reframework", target_directory, &paths.backups(), None)?
-            != fgm_domain::deployment::DeploymentState::NotDeployed
-        {
-            return Ok(false);
-        }
+        // Only treat REFramework as already present when `dinput8.dll` actually
+        // exists on disk. A leftover `reframework_revision.txt` or an older
+        // backup manifest (e.g. after manually deleting `dinput8.dll` or
+        // reinstalling the game) must not block re-adding `dinput8.dll`.
         if target_directory.join("dinput8.dll").is_file() {
             return Ok(false);
         }
         let Some(pack_directory) = PackLocator::find(Self::PACK_ID) else {
             return Ok(false);
         };
+        Self::install_before_deploy_from(
+            &pack_directory,
+            game_exe,
+            target_directory,
+            app_version,
+            paths,
+        )
+    }
+
+    pub(crate) fn install_before_deploy_from(
+        pack_directory: &Path,
+        game_exe: &Path,
+        target_directory: &Path,
+        app_version: &str,
+        paths: &AppPaths,
+    ) -> Result<bool, AppError> {
+        if target_directory.join("dinput8.dll").is_file() {
+            return Ok(false);
+        }
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
         let options = BTreeMap::new();
         let plan = PackDeploymentPlanner::plan(
             &pack,
-            &pack_directory,
+            pack_directory,
             target_directory,
             &options,
             &[],
@@ -121,7 +135,8 @@ impl ReframeworkService {
                     .with("family", Self::FAMILY)
             })?;
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
-        if previous.pack_version.is_empty() || !is_newer(&pack.version, &previous.pack_version) {
+        if previous.pack_version.is_empty() || !is_newer_pack(&pack.version, &previous.pack_version)
+        {
             return Ok(false);
         }
         let options = BTreeMap::new();
@@ -372,6 +387,120 @@ mod tests {
             )
             .unwrap();
         assert_eq!(std::fs::read(backup).unwrap(), original);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reinstalls_after_manual_dinput8_deletion_or_game_redownload() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("fgm-ref-reinstall-{stamp}"));
+        let target = root.join("game");
+        let pack = root.join("pack");
+        let paths = AppPaths::new(root.join("data"), false).unwrap();
+        paths.ensure_created().unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        let executable = target.join("dd2.exe");
+        std::fs::write(&executable, b"not-a-pe").unwrap();
+        std::fs::write(target.join("re_chunk_000.pak"), b"pak").unwrap();
+
+        write_pack_files(
+            &pack,
+            "1.2.0",
+            &[
+                ("dinput8.dll", b"ref-dll"),
+                ("reframework_revision.txt", b"rev-120"),
+            ],
+        );
+
+        // Initial install writes both files and creates the backup manifest.
+        assert!(
+            ReframeworkService::install_before_deploy_from(
+                &pack,
+                &executable,
+                &target,
+                "2.6.2",
+                &paths
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            std::fs::read(target.join("dinput8.dll")).unwrap(),
+            b"ref-dll"
+        );
+
+        // While dinput8.dll is still present, a repeat deploy skips cleanly.
+        assert!(
+            !ReframeworkService::install_before_deploy_from(
+                &pack,
+                &executable,
+                &target,
+                "2.6.2",
+                &paths
+            )
+            .unwrap()
+        );
+
+        // Case 1: User manually deletes dinput8.dll, leaving reframework_revision.txt
+        // and the backup manifest behind.
+        std::fs::remove_file(target.join("dinput8.dll")).unwrap();
+        assert!(target.join("reframework_revision.txt").is_file());
+        assert!(
+            ReframeworkService::install_before_deploy_from(
+                &pack,
+                &executable,
+                &target,
+                "2.6.2",
+                &paths
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            std::fs::read(target.join("dinput8.dll")).unwrap(),
+            b"ref-dll"
+        );
+
+        // Case 2: Game is deleted and redownloaded (both files gone, manifest remains).
+        std::fs::remove_file(target.join("dinput8.dll")).unwrap();
+        std::fs::remove_file(target.join("reframework_revision.txt")).unwrap();
+        assert!(
+            ReframeworkService::install_before_deploy_from(
+                &pack,
+                &executable,
+                &target,
+                "2.6.2",
+                &paths
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            std::fs::read(target.join("dinput8.dll")).unwrap(),
+            b"ref-dll"
+        );
+        assert_eq!(
+            std::fs::read(target.join("reframework_revision.txt")).unwrap(),
+            b"rev-120"
+        );
+
+        // Case 3: Third-party dinput8.dll already on disk is never overwritten.
+        std::fs::write(target.join("dinput8.dll"), b"custom-mod").unwrap();
+        assert!(
+            !ReframeworkService::install_before_deploy_from(
+                &pack,
+                &executable,
+                &target,
+                "2.6.2",
+                &paths
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            std::fs::read(target.join("dinput8.dll")).unwrap(),
+            b"custom-mod"
+        );
+
         let _ = std::fs::remove_dir_all(root);
     }
 }

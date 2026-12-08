@@ -1,7 +1,7 @@
 {
     "schemaVersion": 1,
     "id": "reframework",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "displayName": "REFramework nightly (RE Engine)",
     "minAppVersion": "2.0.0",
     "gpuRoutes": [
@@ -14,8 +14,8 @@
             "role": "runtime",
             "required": true,
             "proxySlot": false,
-            "sha256": "4cfd11cbbf83ef7e0d3dd204dafc8c488f945ad609ae8a9e331f522186dcfbf8",
-            "size": 22435840
+            "sha256": "0a0ed1d20f3b71d9810cdb3103f9d94d456ff29abdc14cec737c64ad71506261",
+            "size": 22421504
         },
         {
             "source": "reframework_revision.txt",
@@ -23,7 +23,7 @@
             "role": "config",
             "required": true,
             "proxySlot": false,
-            "sha256": "681bba25b8ca45343bc0b04c1c89c346381775653652c3403e516ee471f21a9a",
+            "sha256": "6401d3011d328129575f14a35ef92b3d862cb2e4e335deaebf979610fcc43852",
             "size": 42
         }
     ],

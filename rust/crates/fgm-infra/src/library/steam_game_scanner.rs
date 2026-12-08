@@ -1,7 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use fgm_domain::library::{GameEntry, GraphicsApi, LibrarySource};
+
+use crate::platform::normalize_display_path_cached;
 
 use super::graphics_api_detector::GraphicsApiDetector;
 use super::render_exe_selector::RenderExeSelector;
@@ -130,9 +132,10 @@ impl SteamGameScanner {
 fn libraries(steam_root: &Path) -> Vec<PathBuf> {
     let mut libraries = Vec::new();
     let mut seen = HashSet::new();
+    let mut path_cache = HashMap::new();
     let mut push_lib = |path: PathBuf| {
         if path.is_dir() && seen.insert(super::path_key(&path)) {
-            libraries.push(path);
+            libraries.push(normalize_display_path_cached(&path, &mut path_cache));
         }
     };
     push_lib(steam_root.to_path_buf());

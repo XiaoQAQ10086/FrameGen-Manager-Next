@@ -46,7 +46,15 @@ export function fitText(root, selector, min = 9) {
 }
 
 export const prettyPath = (value) => {
-  const text = String(value ?? '');
+  let text = String(value ?? '').replace(/\//g, '\\');
+  if (text.startsWith('\\\\')) {
+    text = `\\\\${text.slice(2).replace(/\\{2,}/g, '\\')}`;
+  } else {
+    text = text.replace(/\\{2,}/g, '\\');
+  }
+  if (text.length > 3 && text.endsWith('\\')) {
+    text = text.replace(/\\+$/, '');
+  }
   return text.length > 1 && text[1] === ':' ? text[0].toUpperCase() + text.slice(1) : text;
 };
 

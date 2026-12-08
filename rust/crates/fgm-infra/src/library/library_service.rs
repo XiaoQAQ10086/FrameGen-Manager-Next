@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use fgm_domain::deployment::DeploymentState;
@@ -10,8 +12,8 @@ use fgm_domain::library::{GameEntry, LibrarySource};
 use crate::deployment::DeploymentSummary;
 use crate::hashing::sha256_hex;
 use crate::paths::AppPaths;
-use crate::platform::DriveRoots;
 use crate::platform::file_version::product_name;
+use crate::platform::{DriveRoots, normalize_display_path};
 use crate::process::{GameProcessProbe, ProcessLauncher};
 
 use super::graphics_api_detector::GraphicsApiDetector;
@@ -62,13 +64,15 @@ impl LibraryService {
         let mut games = merge(manual, scanned);
         apply_overrides(&mut games, &cache.target_overrides);
         cache.games = games;
+        cache.normalize_paths();
         store.save(&cache)?;
+        mark_paths_normalized(store.path());
         Ok(visible(&cache))
     }
 
     pub fn list(paths: &AppPaths) -> Vec<GameEntry> {
         let store = Self::store(paths);
-        let mut cache = store.load().unwrap_or_default();
+        let mut cache = load_normalized(&store);
         // C# applied per-game target overrides when listing; keep that behavior
         // so a corrected render executable is used immediately.
         apply_overrides(&mut cache.games, &cache.target_overrides);
@@ -78,7 +82,7 @@ impl LibraryService {
     /// Games the user removed from the library but whose records are kept.
     pub fn removed(paths: &AppPaths) -> Vec<GameEntry> {
         let store = Self::store(paths);
-        let cache = store.load().unwrap_or_else(|_| LibraryCache::default());
+        let cache = load_normalized(&store);
         cache
             .games
             .into_iter()
@@ -115,11 +119,12 @@ impl LibraryService {
     }
 
     pub fn add_manual(paths: &AppPaths, executable: &Path) -> Result<GameEntry, AppError> {
-        let executable = std::path::absolute(executable).map_err(|error| {
-            AppError::new(ErrorCode::InvalidPath)
-                .with("path", executable.display().to_string())
-                .with("reason", error.to_string())
-        })?;
+        let executable =
+            normalize_display_path(&std::path::absolute(executable).map_err(|error| {
+                AppError::new(ErrorCode::InvalidPath)
+                    .with("path", executable.display().to_string())
+                    .with("reason", error.to_string())
+            })?);
         if !executable.is_file() {
             return Err(AppError::new(ErrorCode::FileNotFound)
                 .with("path", executable.display().to_string())
@@ -180,11 +185,12 @@ impl LibraryService {
         game_id: &str,
         executable: &Path,
     ) -> Result<GameEntry, AppError> {
-        let executable = std::path::absolute(executable).map_err(|error| {
-            AppError::new(ErrorCode::InvalidPath)
-                .with("path", executable.display().to_string())
-                .with("reason", error.to_string())
-        })?;
+        let executable =
+            normalize_display_path(&std::path::absolute(executable).map_err(|error| {
+                AppError::new(ErrorCode::InvalidPath)
+                    .with("path", executable.display().to_string())
+                    .with("reason", error.to_string())
+            })?);
         if !executable.is_file() {
             return Err(AppError::new(ErrorCode::FileNotFound)
                 .with("path", executable.display().to_string())
@@ -339,7 +345,35 @@ fn apply_steam_identity(entry: &mut GameEntry) {
     };
     entry.source = LibrarySource::Steam;
     entry.app_id = Some(app.app_id);
-    entry.install_directory = app.install_directory;
+    entry.install_directory = normalize_display_path(&app.install_directory);
+}
+
+fn normalized_stores() -> &'static Mutex<HashSet<PathBuf>> {
+    static STORES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    STORES.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn mark_paths_normalized(path: &Path) {
+    if let Ok(mut set) = normalized_stores().lock() {
+        set.insert(path.to_path_buf());
+    }
+}
+
+/// Normalizes persisted game paths once per process so existing caches written
+/// by older builds (e.g. `d:/steam\steamapps\...`) self-heal on first launch
+/// without re-probing disk on every `list()` call.
+fn load_normalized(store: &LibraryStore) -> LibraryCache {
+    let mut cache = store.load().unwrap_or_default();
+    let already_done = normalized_stores()
+        .lock()
+        .is_ok_and(|set| set.contains(store.path()));
+    if !already_done {
+        if cache.normalize_paths() {
+            let _ = store.save(&cache);
+        }
+        mark_paths_normalized(store.path());
+    }
+    cache
 }
 
 /// Moving a target while files are deployed would orphan the old deployment.

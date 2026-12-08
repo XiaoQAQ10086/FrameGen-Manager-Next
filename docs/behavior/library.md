@@ -183,3 +183,7 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
 7. **防误报与目录精度（`GameDirProbe` + `RenderExeSelector`）**：
    - 嘈杂入口（Uninstall、快捷方式、二级/盘符直扫、NVIDIA 索引）均须通过 `GameDirProbe::has_game_evidence`（UE/Unity/DLSS/XeSS/FSR/商店 SDK 等结构特征或 PE 3D API 导入，且排除 `Qt`/`app.asar`/`libcef` 纯桌面软件与启动器本身）。
    - `RenderExeSelector` 新增不依赖 EXE stem 的 `Binaries\Win64` 加权、PE 3D API 导入（`d3d12`/`vulkan-1`/`d3d11`/`dxgi`）与同目录引擎 DLL 加权，以及对无 3D 导入的 `.NET`/`CEF` 壳程序降权。
+8. **路径分隔符与磁盘真实大小写规范化（2026-12-08）**：
+   - Steam 注册表 `HKCU\Software\Valve\Steam\SteamPath` 及部分第三方启动器（Ubisoft/Riot/Epic 等）会返回带正斜杠 `/` 或全小写盘符/目录名（如 `d:/steam`），直接拼接会导致列表显示混用斜杠且大小写与磁盘不一致（如 `D:/steam\steamapps\common\...`）。
+   - `fgm-infra/src/platform/path_casing.rs` 统一将路径分隔符规范为 `\`、大写盘符，并通过 Win32 `FindFirstFileW` 逐段解析磁盘真实大小写（带公共前缀缓存、不解析符号链接/NTFS 联接点，保持 `DeploymentKey` 稳定；离线盘或无权限目录自动回退）。
+   - 扫描器聚合（`SteamLocator`、`SteamGameScanner`、`LibraryScanner`）、手动添加与目标覆盖（`LibraryService`）及 C# 迁移均统一规范化；对于旧版已持久化的 `library.json`，进程首次 `LibraryService::list`/`removed` 时自动批量规范化一次并写回，无需用户重新扫描即可修复显示；前端 `prettyPath` 也同步将 `/` 规范为 `\` 做兜底。

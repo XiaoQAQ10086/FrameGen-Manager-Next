@@ -295,9 +295,9 @@ html[data-theme="dark"] .model-warning { color: #ff8f8f; }
 .update-versions b { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: var(--text-lg); }
 .update-versions b.update-new { color: #157a33; }
 .update-notes-title { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-md); }
-.update-notes { margin: 0; max-height: min(46vh, 360px); overflow: auto; overscroll-behavior: contain; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: rgba(24, 39, 75, .05); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+.update-notes { margin: 0; max-height: min(48vh, 400px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: rgba(24, 39, 75, .05); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
   font-size: var(--text-sm);
-  line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere;
+  line-height: 1.65; overflow-wrap: anywhere;
   scrollbar-width: thin; scrollbar-color: rgba(96, 107, 125, .42) transparent; }
 .update-notes::-webkit-scrollbar { width: 8px; }
 .update-notes::-webkit-scrollbar-track { background: transparent; }

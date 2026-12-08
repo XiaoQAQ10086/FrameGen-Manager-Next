@@ -8,6 +8,13 @@ const { performance } = require('node:perf_hooks');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-features', 'Autofill,Translate,MediaRouter');
+// Pure 2D desktop shell (webgl is already disabled). Disabling Chromium GPU
+// compositing avoids NVIDIA driver post-processing (NIS/MFAA/FXAA) and MPO
+// partial-swap feedback loops that progressively corrupt the window surface,
+// while also eliminating the Chromium GPU child process memory/VRAM overhead.
+if (process.env.FGM_GPU !== '1') {
+  app.disableHardwareAcceleration();
+}
 
 const packaged = app.isPackaged;
 if (!packaged) app.commandLine.appendSwitch('force-renderer-accessibility');

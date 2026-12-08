@@ -169,6 +169,69 @@ fn target_override_refuses_to_orphan_an_existing_deployment() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn list_self_heals_cached_paths_with_mixed_slashes_and_wrong_casing() {
+    let root = unique_dir("library-path-heal");
+    let game_dir = root
+        .join("Steam")
+        .join("steamapps")
+        .join("common")
+        .join("Dragons Dogma 2");
+    let exe = game_dir.join("DD2.exe");
+    fs::create_dir_all(&game_dir).unwrap();
+    fs::write(&exe, b"not-a-pe").unwrap();
+
+    let mangled_dir = game_dir
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .replace('\\', "/");
+    let mangled_exe = format!("{mangled_dir}\\dd2.exe");
+
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    let store = LibraryStore::new(paths.library().join("library.json"));
+    let mut cache = LibraryCache::default();
+    cache.games.push(GameEntry {
+        id: "steam:2054970".to_string(),
+        name: "Dragon's Dogma 2".to_string(),
+        source: LibrarySource::Steam,
+        install_directory: PathBuf::from(&mangled_dir),
+        render_exe: Some(PathBuf::from(&mangled_exe)),
+        target_directory: PathBuf::from(&mangled_dir),
+        graphics_api: GraphicsApi::Dx12,
+        app_id: Some("2054970".to_string()),
+        is_manual: false,
+    });
+    store.save(&cache).unwrap();
+
+    let games = LibraryService::list(&paths);
+    assert_eq!(games.len(), 1);
+    let target = games[0].target_directory.to_string_lossy();
+    let render = games[0].render_exe.as_ref().unwrap().to_string_lossy();
+    assert!(
+        !target.contains('/'),
+        "unexpected forward slash in {target}"
+    );
+    assert!(
+        target.ends_with(r"\Steam\steamapps\common\Dragons Dogma 2"),
+        "expected exact on-disk casing, got {target}"
+    );
+    assert!(
+        render.ends_with(r"\Steam\steamapps\common\Dragons Dogma 2\DD2.exe"),
+        "expected exact exe casing, got {render}"
+    );
+    assert!(target.chars().next().unwrap().is_ascii_uppercase());
+
+    // Self-healed paths are persisted back to library.json.
+    let reloaded = store.load().unwrap();
+    assert_eq!(
+        reloaded.games[0].target_directory,
+        games[0].target_directory
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
 fn unique_dir(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

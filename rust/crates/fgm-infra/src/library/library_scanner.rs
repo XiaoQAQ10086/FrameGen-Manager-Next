@@ -1,8 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use fgm_domain::library::GameEntry;
+
+use crate::platform::normalize_display_path_cached;
 
 use super::epic_game_scanner::EpicGameScanner;
 use super::epic_locator::EpicLocator;
@@ -176,7 +178,15 @@ fn append(
     seen_exes: &mut HashSet<String>,
     entries: Vec<GameEntry>,
 ) {
-    for entry in entries {
+    let mut path_cache = HashMap::new();
+    for mut entry in entries {
+        entry.install_directory =
+            normalize_display_path_cached(&entry.install_directory, &mut path_cache);
+        entry.target_directory =
+            normalize_display_path_cached(&entry.target_directory, &mut path_cache);
+        entry.render_exe = entry
+            .render_exe
+            .map(|exe| normalize_display_path_cached(&exe, &mut path_cache));
         let dir_key = super::path_key(&entry.install_directory);
         let exe_key = entry.render_exe.as_deref().map(super::path_key);
         if seen_dirs.contains(&dir_key)

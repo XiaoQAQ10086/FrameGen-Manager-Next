@@ -52,12 +52,12 @@ fn refuses_dinput8_when_reframework_is_enabled() {
 }
 
 #[test]
-fn skips_an_existing_reframework_revision_file() {
-    let root = unique_dir("reframework-revision");
+fn skips_when_dinput8_already_exists() {
+    let root = unique_dir("reframework-existing");
     let game = root.join("game");
     fs::create_dir_all(&game).unwrap();
     fs::write(game.join("re_chunk_000.pak"), b"pak").unwrap();
-    fs::write(game.join("reframework_revision.txt"), b"existing").unwrap();
+    fs::write(game.join("dinput8.dll"), b"existing").unwrap();
     let executable = game.join("game.exe");
     fs::write(&executable, b"not-a-pe").unwrap();
     let paths = AppPaths::new(root.join("data"), false).unwrap();
@@ -68,6 +68,7 @@ fn skips_an_existing_reframework_revision_file() {
             .unwrap();
 
     assert!(!installed);
+    assert_eq!(fs::read(game.join("dinput8.dll")).unwrap(), b"existing");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::platform::normalize_display_path;
 use crate::platform::registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, read_string};
 
 /// Locates the Steam installation directory from the registry and common paths.
@@ -30,10 +31,13 @@ impl SteamLocator {
             }
         }
 
-        candidates.into_iter().find(|path| {
-            path.join("steamapps").join("libraryfolders.vdf").is_file()
-                || path.join("steam.exe").is_file()
-                || path.join("steamapps").is_dir()
-        })
+        candidates
+            .into_iter()
+            .find(|path| {
+                path.join("steamapps").join("libraryfolders.vdf").is_file()
+                    || path.join("steam.exe").is_file()
+                    || path.join("steamapps").is_dir()
+            })
+            .map(|path| normalize_display_path(&path))
     }
 }

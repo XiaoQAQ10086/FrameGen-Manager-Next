@@ -1,16 +1,16 @@
 {
-    "version":  "2.6.2",
-    "notes":  "## ✨ 新增功能\r\n- **在线增量资产包更新引擎（`packs.json`）**\r\n  - 支持对 **帧生成（`framegen.sm86`）**、**Smooth Motion（RTX 30 / RTX 20）** 及 **REFramework** 资产包进行在线版本检测与**文件级差量下载**。\r\n  - 下载时按 SHA-256 自动复用本地未变更文件（无需重复下载大体积未改动运行库），在暂存目录通过完整 `pack.json` Schema 与全量 SHA-256 校验后原子切换生效，并自动清理过期旧包、联动触发游戏库启动对账。\r\n  - 复用多源回退与 32 KB/s 低速熔断换源机制，兼顾下载速度与完整性。\r\n- **跨版本大更新安全门控与双通道引导**\r\n  - 当上游资产包存在结构性大更新（要求更高主程序版本 `minAppVersion`、不兼容 `schemaVersion` 或包含远程可执行安装器 `runInstaller`）时，软件将**严格拒绝下载（零落盘）**，避免错误部署破坏游戏目录。\r\n  - 提供 **启动后弹窗 + 顶部常驻横幅** 提醒：兼容小更新可直接一键增量更新并自动对账；跨版本大更新明确展示所需最低软件版本，一键跳转检查并升级主程序。\r\n#\r\n## ⚡ 性能优化与体验改进\r\n- **游戏库扫描过滤增强**：在 Steam 与本地目录扫描中自动排除常见非游戏工具/启动器（如 OBS Studio、Wallpaper Engine、Lossless Scaling、Battle.net / 暴雪战网等），减少误识别。\r\n- **DLSS5 页面批量检测（`dlss5.inspectMany`）**：将逐游戏多次 IPC 检测合并为单次批量快照，降低页面切换与冷启动开销，并补充诊断包信息与卸载冲突样本日志。\r\n#\r\n## 🐛 问题修复与稳定性\r\n- **游戏封面失败缓存修复**：修正离线或网络异常时封面失败缓存 TTL 未正确生效的问题，网络恢复后按 24 小时周期正常重试拉取。\r\n- **并发日志保护**：为结构化操作日志写入增加并发互斥锁，避免高频并行任务下的日志行交错。",
-    "pageUrl":  "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.2",
-    "installer":  {
-                      "name":  "FrameGenManagerNext-2.6.2-win-Setup.exe",
-                      "size":  232357292,
-                      "sha256":  "B5EA876B838CEE34F83D15722817CE6500423C4B01ED5158D5D49B37D4C844AC",
-                      "urls":  [
-                                   "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
-                                   "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
-                                   "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe",
-                                   "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.2/FrameGenManagerNext-2.6.2-win-Setup.exe"
-                               ]
-                  }
+  "version": "2.6.3",
+  "notes": "## 🐛 问题修复\r\n\r\n- **修复软件界面渐进花屏问题**：Electron 主进程默认关闭 GPU 硬件加速并改走纯软件合成（可用 `FGM_GPU=1` 调试覆盖），彻底解决部分 NVIDIA 显卡在开启全局锐化 / MFAA / FXAA 或 Windows MPO 局部重绘时出现“静止或移动鼠标后界面逐渐变花”的现象，同时消除 Chromium GPU 子进程的额外内存与显存占用\r\n- **修复 RE Engine（卡普空）游戏删除 `dinput8.dll` 后无法自动补装的问题**：调整 REFramework 自动安装判定逻辑为检查目标目录磁盘上 `dinput8.dll` 是否实际存在。手动删除 `dinput8.dll` 或卸载重下游戏后再次部署时会自动重新安装，不再受残留 `reframework_revision.txt` 或旧备份清单阻塞；已有 `dinput8.dll` 仍保持跳过不覆盖\r\n- **修复游戏列表路径斜杠混用与大小写不一致问题**：新增基于 Win32 `FindFirstFileW` 的路径规范化机制，统一使用 `\\` 分隔符、大写盘符并按磁盘真实目录名还原大小写（不展开 8.3 短名、不跟随符号链接，确保既有部署备份键不变）；旧版已缓存的 `library.json` 会在升级后首次启动时自动自愈写回，无需手动重新扫描\r\n\r\n## ✨ 体验与内置资产更新\r\n\r\n- **更新弹窗支持 GitHub 风格 Markdown 排版**：重写更新说明渲染为防 XSS 的 GitHub 风格 Markdown，正确展示标题、多级列表、加粗/斜体/删除线、行内代码、代码块、引用、分隔线及安全 `https://` 外链；超长更新日志在弹窗内独立平滑滚动，绝不截断\r\n- **升级内置 REFramework 至最新每夜版 `nightly-01466`（pack `1.3.0`）**：跟进 `praydog/REFramework-nightly` 最新构建（revision `898a2848404dd38e103099e07f9bd23300672d5d`），已部署游戏升级后启动自动原位更新并保留原始备份；同步完善在线增量更新对上游归档包配合远端 `pack.json` 的支持",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.3",
+  "installer": {
+    "name": "FrameGenManagerNext-2.6.3-win-Setup.exe",
+    "size": 232422738,
+    "sha256": "70EFEB3B7337E41C9D4E4951A1098FAA2114B625CF9A4FB1E6B613A32EA7B537",
+    "urls": [
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe"
+    ]
+  }
 }

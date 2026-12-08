@@ -1,5 +1,6 @@
 import { $, call, esc, toast } from './core.js';
 import { t } from './l10n.js';
+import { renderMarkdown } from './markdown.js';
 import { openModal } from './modal.js';
 
 const QUARK_URL = 'https://pan.quark.cn/s/adea7ed4f2b2';
@@ -77,7 +78,7 @@ export function showUpdateDialog(info) {
         <div><span>${t('updateLatestVersion')}</span><b class="update-new">v${esc(info.version || '')}</b></div>
       </div>
       <h3 class="update-notes-title">${t('updateNotes')}</h3>
-      <pre class="update-notes">${esc((info.notes || '').trim() || t('updateNoNotes'))}</pre>
+      <div class="update-notes md-body">${renderMarkdown((info.notes || '').trim() || t('updateNoNotes'))}</div>
       <div class="update-progress hidden" data-role="update-progress">
         <div class="update-bar"><i data-role="update-bar"></i></div>
         <div class="update-meta">
@@ -189,6 +190,15 @@ export function showUpdateDialog(info) {
   };
   quarkButton.addEventListener('click', () => openNetdisk(QUARK_URL));
   baiduButton.addEventListener('click', () => openNetdisk(BAIDU_URL));
+  const notesBox = $('.update-notes', overlay);
+  if (notesBox) {
+    notesBox.addEventListener('click', (event) => {
+      const link = event.target.closest?.('a[data-external-url]');
+      if (!link) return;
+      event.preventDefault();
+      openNetdisk(link.dataset.externalUrl);
+    });
+  }
 
   cancelButton.addEventListener('click', async () => {
     if (downloading) {

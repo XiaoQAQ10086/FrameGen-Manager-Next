@@ -82,6 +82,9 @@ impl PackUpdateService {
                 continue;
             }
 
+            if entry.files.is_empty() && entry.archive.is_none() {
+                continue;
+            }
             let (reused_files, reused_bytes, download_files, download_bytes, total_bytes) =
                 estimate_delta(entry, local_pack.as_ref());
             report.updates.push(PackUpdateCandidate {
@@ -317,6 +320,17 @@ fn stage_and_validate(
             let bytes = std::fs::read(&zip_path).map_err(|error| io_error(&zip_path, error))?;
             ZipArchive::extract_to(&bytes, staging)?;
             let _ = std::fs::remove_file(&zip_path);
+            if !staging.join("pack.json").is_file()
+                && let Some(manifest_url) = entry.manifest_url.as_deref()
+            {
+                download_verified(
+                    &[manifest_url.to_string()],
+                    &staging.join("pack.json"),
+                    entry.manifest_sha256.as_deref(),
+                    cancelled,
+                    &mut |_| {},
+                )?;
+            }
             (0, 0, 1, archive.size)
         } else {
             return Err(AppError::new(ErrorCode::PackInvalid).with(
