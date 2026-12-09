@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.6.4
+
+### 修复与安全加固
+
+- **修复 ANR 帧生成部署后无法还原的问题**：ANR 还原改为采用受控强制还原策略并校验 `OptiScaler` 运行期产物，解决游戏运行后因 `OptiScaler.ini` 发生改写而导致还原陷入 `Partial` 状态死循环的问题；补充还原前游戏进程运行检测、冲突/警告详情弹窗反馈以及 `nr_fg-*.log` / `anr-vkloader.dll` / 自有空目录清理，同时修正前端 `partial` / `conflict` / `outdated` 状态标签展示。
+- **加固 DLSS 帧生成还原流程与错误诊断**：帧生成还原前增加渲染进程运行中校验（拦截运行中直接删写引发的权限报错与半残状态），补全 Windows 文件共享锁定错误码（`os error 32 / 33` → `FileLocked`）映射，并为 `GameRunning`、`FileLocked`、`ManifestMissing` 及非微软商店目录的 `AccessDenied` 补充包含具体文件路径的本地化错误提示。
+- **改进游戏库扫描的渲染 EXE 与目录识别**：扩充启动器、反作弊引导、崩溃上报及内嵌浏览器进程排除规则（覆盖 `start_protected_game`、`vconsole`、`bootstrap`、`dowser`、`crashhandler`、`crashpad`、`bugsplat`、`zfgamebrowser`、`qtwebengineprocess`、`touchup`、`cleanup` 及 `__Installer` / `Launcher` / `CrashPad` 等目录）；为 `bin\x64`、`x64`、`win_x64` 等目录加权，对全量候选项检查 PE 导入表并显著降低非 3D 导入 GUI 启动器与小于 2 MiB 根引导程序的权重，避免误将启动器 EXE 识别为游戏主程序（已缓存游戏可通过“扫描游戏”刷新）。
+- **完善代理入口识别逻辑与一致性**：`ProxyStatus` 与 ANR 后端统一复用微软模块判定并补充 `040904E4`、`04090000`、`000004B0` 等版本信息回退代码页；补全无清单场景下对 `REFramework` 与 `anr-fg/current.json` 的代理识别；现代 Rust `dlss5` 清单已明确记录代理槽时，不再将同目录第三方 ReShade 模块误归属为 `DLSS5`；调整英文界面 `proxyOwnerOther` 文案为 `Other program`。
+- **显卡名称伪装注册表写入安全加固**：通过 `AclGuard` 与 `WritableKey` 的 RAII 生命周期管理，在修改 `HKLM` 显卡注册表键前快照原始 `Owner`、`DACL` 与 `SE_DACL_PROTECTED` 保护位，写入关闭句柄后自动恢复原始 DACL 并通过 `SeRestorePrivilege` 将所有者还原为 `NT AUTHORITY\SYSTEM`；`Control\Class` 与 `Control\Video` 辅助键值改为只更新已存在的支持类型（`REG_SZ` / `REG_EXPAND_SZ` / `REG_BINARY`）并严格保留原值类型。
+
+### 文档与界面更新
+
+- 同步更新中英文 `README` 文档与模式说明，替换过时的功能列表、资产版本号、游戏库支持范围及上游致谢信息。
+- 更新 `docs/images` 下的实机界面截图（含帧生成、Smooth Motion、DLSS5 / ReShade、ANR 帧生成与关于页）。
+
 ## 2.6.3
 
 - **修复界面渐进花屏问题**：Electron 主进程默认关闭 GPU 硬件加速改走纯软件合成（可用 `FGM_GPU=1` 覆盖），根治 NVIDIA 驱动全局锐化/MFAA/FXAA 与 Windows MPO 局部重绘导致的界面“不动鼠标或动鼠标慢慢变花”问题，同时消除 Chromium GPU 子进程的内存/显存开销。

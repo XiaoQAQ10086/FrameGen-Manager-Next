@@ -1,16 +1,16 @@
 {
-  "version": "2.6.3",
-  "notes": "## 🐛 问题修复\r\n\r\n- **修复软件界面渐进花屏问题**：Electron 主进程默认关闭 GPU 硬件加速并改走纯软件合成（可用 `FGM_GPU=1` 调试覆盖），彻底解决部分 NVIDIA 显卡在开启全局锐化 / MFAA / FXAA 或 Windows MPO 局部重绘时出现“静止或移动鼠标后界面逐渐变花”的现象，同时消除 Chromium GPU 子进程的额外内存与显存占用\r\n- **修复 RE Engine（卡普空）游戏删除 `dinput8.dll` 后无法自动补装的问题**：调整 REFramework 自动安装判定逻辑为检查目标目录磁盘上 `dinput8.dll` 是否实际存在。手动删除 `dinput8.dll` 或卸载重下游戏后再次部署时会自动重新安装，不再受残留 `reframework_revision.txt` 或旧备份清单阻塞；已有 `dinput8.dll` 仍保持跳过不覆盖\r\n- **修复游戏列表路径斜杠混用与大小写不一致问题**：新增基于 Win32 `FindFirstFileW` 的路径规范化机制，统一使用 `\\` 分隔符、大写盘符并按磁盘真实目录名还原大小写（不展开 8.3 短名、不跟随符号链接，确保既有部署备份键不变）；旧版已缓存的 `library.json` 会在升级后首次启动时自动自愈写回，无需手动重新扫描\r\n\r\n## ✨ 体验与内置资产更新\r\n\r\n- **更新弹窗支持 GitHub 风格 Markdown 排版**：重写更新说明渲染为防 XSS 的 GitHub 风格 Markdown，正确展示标题、多级列表、加粗/斜体/删除线、行内代码、代码块、引用、分隔线及安全 `https://` 外链；超长更新日志在弹窗内独立平滑滚动，绝不截断\r\n- **升级内置 REFramework 至最新每夜版 `nightly-01466`（pack `1.3.0`）**：跟进 `praydog/REFramework-nightly` 最新构建（revision `898a2848404dd38e103099e07f9bd23300672d5d`），已部署游戏升级后启动自动原位更新并保留原始备份；同步完善在线增量更新对上游归档包配合远端 `pack.json` 的支持",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.3",
+  "version": "2.6.4",
+  "notes": "### 修复与安全加固\r\n\r\n- **修复 ANR 帧生成部署后无法还原的问题**：ANR 还原改为采用受控强制还原策略并校验 `OptiScaler` 运行期产物，解决游戏运行后因 `OptiScaler.ini` 发生改写而导致还原陷入 `Partial` 状态死循环的问题；补充还原前游戏进程运行检测、冲突/警告详情弹窗反馈以及 `nr_fg-*.log` / `anr-vkloader.dll` / 自有空目录清理，同时修正前端 `partial` / `conflict` / `outdated` 状态标签展示。\r\n- **加固 DLSS 帧生成还原流程与错误诊断**：帧生成还原前增加渲染进程运行中校验（拦截运行中直接删写引发的权限报错与半残状态），补全 Windows 文件共享锁定错误码（`os error 32 / 33` → `FileLocked`）映射，并为 `GameRunning`、`FileLocked`、`ManifestMissing` 及非微软商店目录的 `AccessDenied` 补充包含具体文件路径的本地化错误提示。\r\n- **改进游戏库扫描的渲染 EXE 与目录识别**：扩充启动器、反作弊引导、崩溃上报及内嵌浏览器进程排除规则（覆盖 `start_protected_game`、`vconsole`、`bootstrap`、`dowser`、`crashhandler`、`crashpad`、`bugsplat`、`zfgamebrowser`、`qtwebengineprocess`、`touchup`、`cleanup` 及 `__Installer` / `Launcher` / `CrashPad` 等目录）；为 `bin\\x64`、`x64`、`win_x64` 等目录加权，对全量候选项检查 PE 导入表并显著降低非 3D 导入 GUI 启动器与小于 2 MiB 根引导程序的权重，避免误将启动器 EXE 识别为游戏主程序（已缓存游戏可通过“扫描游戏”刷新）。\r\n- **完善代理入口识别逻辑与一致性**：`ProxyStatus` 与 ANR 后端统一复用微软模块判定并补充 `040904E4`、`04090000`、`000004B0` 等版本信息回退代码页；补全无清单场景下对 `REFramework` 与 `anr-fg/current.json` 的代理识别；现代 Rust `dlss5` 清单已明确记录代理槽时，不再将同目录第三方 ReShade 模块误归属为 `DLSS5`；调整英文界面 `proxyOwnerOther` 文案为 `Other program`。\r\n- **显卡名称伪装注册表写入安全加固**：通过 `AclGuard` 与 `WritableKey` 的 RAII 生命周期管理，在修改 `HKLM` 显卡注册表键前快照原始 `Owner`、`DACL` 与 `SE_DACL_PROTECTED` 保护位，写入关闭句柄后自动恢复原始 DACL 并通过 `SeRestorePrivilege` 将所有者还原为 `NT AUTHORITY\\SYSTEM`；`Control\\Class` 与 `Control\\Video` 辅助键值改为只更新已存在的支持类型（`REG_SZ` / `REG_EXPAND_SZ` / `REG_BINARY`）并严格保留原值类型。\r\n\r\n### 文档与界面更新\r\n\r\n- 同步更新中英文 `README` 文档与模式说明，替换过时的功能列表、资产版本号、游戏库支持范围及上游致谢信息。\r\n- 更新 `docs/images` 下的实机界面截图（含帧生成、Smooth Motion、DLSS5 / ReShade、ANR 帧生成与关于页）。",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.4",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.3-win-Setup.exe",
-    "size": 232422738,
-    "sha256": "70EFEB3B7337E41C9D4E4951A1098FAA2114B625CF9A4FB1E6B613A32EA7B537",
+    "name": "FrameGenManagerNext-2.6.4-win-Setup.exe",
+    "size": 232398576,
+    "sha256": "8035B1A9A003B07B7A9255182E4833FA02248C88555C8AB62535C56B83EC43C8",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.3/FrameGenManagerNext-2.6.3-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.4/FrameGenManagerNext-2.6.4-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.4/FrameGenManagerNext-2.6.4-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.4/FrameGenManagerNext-2.6.4-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.4/FrameGenManagerNext-2.6.4-win-Setup.exe"
     ]
   }
 }
