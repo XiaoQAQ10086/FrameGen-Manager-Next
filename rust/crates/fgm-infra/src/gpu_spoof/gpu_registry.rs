@@ -1,12 +1,14 @@
 use std::ffi::c_void;
 
-type Hkey = isize;
+pub(crate) type Hkey = isize;
 
-const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002_u32 as isize;
+pub(crate) const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002_u32 as isize;
 const KEY_READ: u32 = 0x0002_0019 | 0x0100;
 const KEY_WRITE: u32 = 0x0000_0002 | 0x0000_0001 | 0x0100;
 const ERROR_ACCESS_DENIED: i32 = 5;
-const REG_SZ: u32 = 1;
+pub(crate) const REG_SZ: u32 = 1;
+pub(crate) const REG_EXPAND_SZ: u32 = 2;
+pub(crate) const REG_BINARY: u32 = 3;
 const MAX_QUERY_LENGTH: u32 = 16 * 1024;
 
 #[link(name = "advapi32")]
@@ -47,12 +49,32 @@ unsafe extern "system" {
     fn RegCloseKey(key: Hkey) -> i32;
 }
 
+/// Closes the registry key handle before dropping the optional [`AclGuard`],
+/// guaranteeing the write handle is closed before the key's ACL/owner reverts.
+struct WritableKey {
+    handle: Hkey,
+    _acl_guard: Option<super::registry_acl::AclGuard>,
+}
+
+impl Drop for WritableKey {
+    fn drop(&mut self) {
+        if self.handle != 0 {
+            unsafe { RegCloseKey(self.handle) };
+            self.handle = 0;
+        }
+    }
+}
+
 pub(crate) fn is_admin() -> bool {
     crate::platform::is_elevated()
 }
 
 pub(crate) fn read_string(sub_key: &str, value_name: &str) -> Option<String> {
-    let key = open(sub_key, KEY_READ)?;
+    read_string_in(HKEY_LOCAL_MACHINE, sub_key, value_name)
+}
+
+pub(crate) fn read_string_in(root: Hkey, sub_key: &str, value_name: &str) -> Option<String> {
+    let key = open_in(root, sub_key, KEY_READ)?;
     let name = wide(value_name);
     let mut kind = 0_u32;
     let mut length = 0_u32;
@@ -89,7 +111,7 @@ pub(crate) fn read_string(sub_key: &str, value_name: &str) -> Option<String> {
 }
 
 pub(crate) fn read_dword(sub_key: &str, value_name: &str) -> Option<u32> {
-    let key = open(sub_key, KEY_READ)?;
+    let key = open_in(HKEY_LOCAL_MACHINE, sub_key, KEY_READ)?;
     let name = wide(value_name);
     let mut kind = 0_u32;
     let mut data = 0_u32;
@@ -112,8 +134,85 @@ pub(crate) fn read_dword(sub_key: &str, value_name: &str) -> Option<u32> {
 }
 
 pub(crate) fn write_string(sub_key: &str, value_name: &str, value: &str) -> Result<(), String> {
-    let key = open_for_write(sub_key)?;
+    write_string_in(HKEY_LOCAL_MACHINE, sub_key, value_name, value)
+}
+
+pub(crate) fn write_string_in(
+    root: Hkey,
+    sub_key: &str,
+    value_name: &str,
+    value: &str,
+) -> Result<(), String> {
+    let key = open_for_write_in(root, sub_key)?;
     let name = wide(value_name);
+    let kind = query_value_kind(key.handle, &name)
+        .filter(|existing| is_supported_string_kind(*existing))
+        .unwrap_or(REG_SZ);
+    set_utf16z_value(key.handle, &name, kind, value)
+}
+
+/// Updates only already-existing values whose registry type is `REG_SZ`,
+/// `REG_EXPAND_SZ`, or `REG_BINARY`, preserving each value's original type and
+/// avoiding ACL changes when no target value exists.
+pub(crate) fn write_existing_values(
+    sub_key: &str,
+    entries: &[(&str, &str)],
+) -> Result<usize, String> {
+    write_existing_values_in(HKEY_LOCAL_MACHINE, sub_key, entries)
+}
+
+pub(crate) fn write_existing_values_in(
+    root: Hkey,
+    sub_key: &str,
+    entries: &[(&str, &str)],
+) -> Result<usize, String> {
+    let Some(read_key) = open_in(root, sub_key, KEY_READ) else {
+        return Ok(0);
+    };
+    let mut targets: Vec<(Vec<u16>, u32, &str)> = Vec::new();
+    for &(value_name, value) in entries {
+        let name = wide(value_name);
+        if let Some(kind) = query_value_kind(read_key, &name)
+            && is_supported_string_kind(kind)
+        {
+            targets.push((name, kind, value));
+        }
+    }
+    unsafe { RegCloseKey(read_key) };
+    if targets.is_empty() {
+        return Ok(0);
+    }
+
+    let key = open_for_write_in(root, sub_key)?;
+    let mut written = 0_usize;
+    for (name, kind, value) in targets {
+        set_utf16z_value(key.handle, &name, kind, value)?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+fn is_supported_string_kind(kind: u32) -> bool {
+    matches!(kind, REG_SZ | REG_EXPAND_SZ | REG_BINARY)
+}
+
+fn query_value_kind(key: Hkey, name: &[u16]) -> Option<u32> {
+    let mut kind = 0_u32;
+    let mut length = 0_u32;
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut kind,
+            std::ptr::null_mut(),
+            &mut length,
+        )
+    };
+    (status == 0).then_some(kind)
+}
+
+fn set_utf16z_value(key: Hkey, name: &[u16], kind: u32, value: &str) -> Result<(), String> {
     let encoded: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
     let bytes = encoded.len() * 2;
     let status = unsafe {
@@ -121,31 +220,36 @@ pub(crate) fn write_string(sub_key: &str, value_name: &str, value: &str) -> Resu
             key,
             name.as_ptr(),
             0,
-            REG_SZ,
+            kind,
             encoded.as_ptr().cast(),
             bytes as u32,
         )
     };
-    unsafe { RegCloseKey(key) };
     if status != 0 {
         return Err(format!("registry write failed with code {status}"));
     }
     Ok(())
 }
 
-fn open_for_write(sub_key: &str) -> Result<Hkey, String> {
-    match open_with_status(sub_key, KEY_WRITE) {
-        Ok(key) => Ok(key),
-        Err(ERROR_ACCESS_DENIED) if is_admin() => {
-            if let Err(acl_err) = super::registry_acl::grant_admin_write(sub_key) {
-                return Err(format!(
-                    "could not open the registry key for writing (code 5, acl {acl_err})"
-                ));
-            }
-            open_with_status(sub_key, KEY_WRITE).map_err(|code| {
+fn open_for_write_in(root: Hkey, sub_key: &str) -> Result<WritableKey, String> {
+    match open_with_status(root, sub_key, KEY_WRITE) {
+        Ok(handle) => Ok(WritableKey {
+            handle,
+            _acl_guard: None,
+        }),
+        Err(ERROR_ACCESS_DENIED) if is_admin() || root != HKEY_LOCAL_MACHINE => {
+            let guard =
+                super::registry_acl::grant_admin_write_in(root, sub_key).map_err(|err| {
+                    format!("could not open the registry key for writing (code 5, acl {err})")
+                })?;
+            let handle = open_with_status(root, sub_key, KEY_WRITE).map_err(|code| {
                 format!(
                     "could not open the registry key for writing after ACL update (code {code})"
                 )
+            })?;
+            Ok(WritableKey {
+                handle,
+                _acl_guard: Some(guard),
             })
         }
         Err(code) => Err(format!(
@@ -155,7 +259,7 @@ fn open_for_write(sub_key: &str) -> Result<Hkey, String> {
 }
 
 pub(crate) fn sub_keys(sub_key: &str) -> Vec<String> {
-    let Some(key) = open(sub_key, KEY_READ) else {
+    let Some(key) = open_in(HKEY_LOCAL_MACHINE, sub_key, KEY_READ) else {
         return Vec::new();
     };
     let mut names = Vec::new();
@@ -193,14 +297,14 @@ pub(crate) fn display_name(value: &str) -> String {
         .map_or_else(|| value.to_string(), |(_, name)| name.trim().to_string())
 }
 
-fn open(sub_key: &str, access: u32) -> Option<Hkey> {
-    open_with_status(sub_key, access).ok()
+fn open_in(root: Hkey, sub_key: &str, access: u32) -> Option<Hkey> {
+    open_with_status(root, sub_key, access).ok()
 }
 
-fn open_with_status(sub_key: &str, access: u32) -> Result<Hkey, i32> {
+fn open_with_status(root: Hkey, sub_key: &str, access: u32) -> Result<Hkey, i32> {
     let path = wide(sub_key);
     let mut key: Hkey = 0;
-    let status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, access, &mut key) };
+    let status = unsafe { RegOpenKeyExW(root, path.as_ptr(), 0, access, &mut key) };
     if status == 0 && key != 0 {
         Ok(key)
     } else {

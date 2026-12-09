@@ -1,7 +1,6 @@
 use std::ffi::c_void;
 use std::ptr;
 
-const HKEY_LOCAL_MACHINE: isize = 0x8000_0002_u32 as isize;
 const KEY_WOW64_64KEY: u32 = 0x0100;
 const KEY_ALL_ACCESS: u32 = 0x000F_003F;
 const READ_CONTROL: u32 = 0x0002_0000;
@@ -14,6 +13,9 @@ const WIN_BUILTIN_ADMINISTRATORS_SID: u32 = 26;
 const SE_REGISTRY_KEY: u32 = 4;
 const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
 const DACL_SECURITY_INFORMATION: u32 = 0x0000_0004;
+const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
+const SE_DACL_PROTECTED: u16 = 0x1000;
 const SET_ACCESS: u32 = 2;
 const NO_INHERITANCE: u32 = 0;
 const TRUSTEE_IS_SID: u32 = 0;
@@ -100,6 +102,11 @@ unsafe extern "system" {
         sacl: *mut *mut c_void,
         security_descriptor: *mut *mut c_void,
     ) -> u32;
+    fn GetSecurityDescriptorControl(
+        security_descriptor: *const c_void,
+        control: *mut u16,
+        revision: *mut u32,
+    ) -> i32;
     fn SetSecurityInfo(
         handle: *mut c_void,
         object_type: u32,
@@ -117,20 +124,87 @@ unsafe extern "system" {
     ) -> u32;
 }
 
-/// Grants `BUILTIN\Administrators` write permission on a `SYSTEM`-owned
-/// registry key (such as `Enum\PCI\<vendor>\<instance>`) while already running
-/// with administrator rights.
-pub(crate) fn grant_admin_write(sub_key: &str) -> Result<(), i32> {
-    enable_take_ownership();
+/// RAII guard that restores a registry key's original DACL and owner on drop,
+/// keeping security descriptors on `SYSTEM`-owned keys unchanged after writes.
+pub(crate) struct AclGuard {
+    root: isize,
+    wide_path: Vec<u16>,
+    original_sd: *mut c_void,
+    original_owner: *mut c_void,
+    original_dacl: *mut c_void,
+    dacl_protected: bool,
+    owner_changed: bool,
+    dacl_changed: bool,
+}
+
+impl Drop for AclGuard {
+    fn drop(&mut self) {
+        if self.dacl_changed || self.owner_changed {
+            let mut access = KEY_WOW64_64KEY;
+            if self.dacl_changed {
+                access |= WRITE_DAC;
+            }
+            if self.owner_changed {
+                access |= WRITE_OWNER;
+            }
+            let mut key = 0_isize;
+            let status =
+                unsafe { RegOpenKeyExW(self.root, self.wide_path.as_ptr(), 0, access, &mut key) };
+            if status == 0 && key != 0 {
+                // Restore DACL first while our handle holds WRITE_DAC and
+                // WRITE_OWNER, then hand ownership back to the original owner.
+                if self.dacl_changed {
+                    let dacl_flags = dacl_security_flags(self.dacl_protected, true);
+                    unsafe {
+                        SetSecurityInfo(
+                            key as *mut c_void,
+                            SE_REGISTRY_KEY,
+                            dacl_flags,
+                            ptr::null_mut(),
+                            ptr::null_mut(),
+                            self.original_dacl,
+                            ptr::null_mut(),
+                        );
+                    }
+                }
+                if self.owner_changed && !self.original_owner.is_null() {
+                    unsafe {
+                        SetSecurityInfo(
+                            key as *mut c_void,
+                            SE_REGISTRY_KEY,
+                            OWNER_SECURITY_INFORMATION,
+                            self.original_owner,
+                            ptr::null_mut(),
+                            ptr::null_mut(),
+                            ptr::null_mut(),
+                        );
+                    }
+                }
+                unsafe { RegCloseKey(key) };
+            }
+        }
+        if !self.original_sd.is_null() {
+            unsafe { LocalFree(self.original_sd) };
+            self.original_sd = ptr::null_mut();
+        }
+    }
+}
+
+/// Temporarily grants `BUILTIN\Administrators` write permission on a
+/// `SYSTEM`-owned registry key and restores the original owner and DACL
+/// when the returned [`AclGuard`] is dropped.
+pub(crate) fn grant_admin_write_in(root: isize, sub_key: &str) -> Result<AclGuard, i32> {
+    enable_security_privileges();
     let mut sid = administrators_sid()?;
     let wide_path: Vec<u16> = sub_key.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut guard = snapshot_security(root, wide_path)?;
 
-    // First take ownership if Administrators cannot already modify the DACL.
+    // Take ownership only if Administrators cannot already modify the DACL.
     let mut dac_key = 0_isize;
     let dac_status = unsafe {
         RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            wide_path.as_ptr(),
+            root,
+            guard.wide_path.as_ptr(),
             0,
             READ_CONTROL | WRITE_DAC | KEY_WOW64_64KEY,
             &mut dac_key,
@@ -140,8 +214,8 @@ pub(crate) fn grant_admin_write(sub_key: &str) -> Result<(), i32> {
         let mut owner_key = 0_isize;
         let owner_status = unsafe {
             RegOpenKeyExW(
-                HKEY_LOCAL_MACHINE,
-                wide_path.as_ptr(),
+                root,
+                guard.wide_path.as_ptr(),
                 0,
                 WRITE_OWNER | KEY_WOW64_64KEY,
                 &mut owner_key,
@@ -165,10 +239,11 @@ pub(crate) fn grant_admin_write(sub_key: &str) -> Result<(), i32> {
         if set_owner_status != 0 {
             return Err(set_owner_status as i32);
         }
+        guard.owner_changed = true;
         let reopen_status = unsafe {
             RegOpenKeyExW(
-                HKEY_LOCAL_MACHINE,
-                wide_path.as_ptr(),
+                root,
+                guard.wide_path.as_ptr(),
                 0,
                 READ_CONTROL | WRITE_DAC | KEY_WOW64_64KEY,
                 &mut dac_key,
@@ -179,30 +254,82 @@ pub(crate) fn grant_admin_write(sub_key: &str) -> Result<(), i32> {
         }
     }
 
-    let result = add_admin_ace(dac_key as *mut c_void, &mut sid);
+    let result = add_admin_ace(
+        dac_key as *mut c_void,
+        guard.original_dacl,
+        guard.dacl_protected,
+        &mut sid,
+    );
     unsafe { RegCloseKey(dac_key) };
-    result
+    result?;
+    guard.dacl_changed = true;
+    Ok(guard)
 }
 
-fn add_admin_ace(key_handle: *mut c_void, sid: &mut [u8]) -> Result<(), i32> {
-    let mut old_dacl: *mut c_void = ptr::null_mut();
-    let mut sd: *mut c_void = ptr::null_mut();
-    let get_status = unsafe {
-        GetSecurityInfo(
-            key_handle,
-            SE_REGISTRY_KEY,
-            DACL_SECURITY_INFORMATION,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            &mut old_dacl,
-            ptr::null_mut(),
-            &mut sd,
+fn snapshot_security(root: isize, wide_path: Vec<u16>) -> Result<AclGuard, i32> {
+    let mut read_key = 0_isize;
+    let status = unsafe {
+        RegOpenKeyExW(
+            root,
+            wide_path.as_ptr(),
+            0,
+            READ_CONTROL | KEY_WOW64_64KEY,
+            &mut read_key,
         )
     };
-    if get_status != 0 {
-        return Err(get_status as i32);
+    if status != 0 || read_key == 0 {
+        return Err(if status != 0 { status } else { 5 });
     }
+    let mut original_owner: *mut c_void = ptr::null_mut();
+    let mut original_dacl: *mut c_void = ptr::null_mut();
+    let mut original_sd: *mut c_void = ptr::null_mut();
+    let info_status = unsafe {
+        GetSecurityInfo(
+            read_key as *mut c_void,
+            SE_REGISTRY_KEY,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut original_owner,
+            ptr::null_mut(),
+            &mut original_dacl,
+            ptr::null_mut(),
+            &mut original_sd,
+        )
+    };
+    unsafe { RegCloseKey(read_key) };
+    if info_status != 0 || original_sd.is_null() {
+        if !original_sd.is_null() {
+            unsafe { LocalFree(original_sd) };
+        }
+        return Err(if info_status != 0 {
+            info_status as i32
+        } else {
+            5
+        });
+    }
+    let mut control = 0_u16;
+    let mut revision = 0_u32;
+    let dacl_protected = unsafe {
+        GetSecurityDescriptorControl(original_sd, &mut control, &mut revision) != 0
+            && (control & SE_DACL_PROTECTED) != 0
+    };
+    Ok(AclGuard {
+        root,
+        wide_path,
+        original_sd,
+        original_owner,
+        original_dacl,
+        dacl_protected,
+        owner_changed: false,
+        dacl_changed: false,
+    })
+}
 
+fn add_admin_ace(
+    key_handle: *mut c_void,
+    old_dacl: *mut c_void,
+    dacl_protected: bool,
+    sid: &mut [u8],
+) -> Result<(), i32> {
     let ea = ExplicitAccessW {
         grf_access_permissions: KEY_ALL_ACCESS,
         grf_access_mode: SET_ACCESS,
@@ -218,9 +345,6 @@ fn add_admin_ace(key_handle: *mut c_void, sid: &mut [u8]) -> Result<(), i32> {
     let mut new_dacl: *mut c_void = ptr::null_mut();
     let acl_status = unsafe { SetEntriesInAclW(1, &ea, old_dacl, &mut new_dacl) };
     if acl_status != 0 || new_dacl.is_null() {
-        if !sd.is_null() {
-            unsafe { LocalFree(sd) };
-        }
         return Err(if acl_status != 0 {
             acl_status as i32
         } else {
@@ -228,30 +352,36 @@ fn add_admin_ace(key_handle: *mut c_void, sid: &mut [u8]) -> Result<(), i32> {
         });
     }
 
+    let dacl_flags = dacl_security_flags(dacl_protected, false);
     let set_status = unsafe {
         SetSecurityInfo(
             key_handle,
             SE_REGISTRY_KEY,
-            DACL_SECURITY_INFORMATION,
+            dacl_flags,
             ptr::null_mut(),
             ptr::null_mut(),
             new_dacl,
             ptr::null_mut(),
         )
     };
-    unsafe {
-        LocalFree(new_dacl);
-        if !sd.is_null() {
-            LocalFree(sd);
-        }
-    }
+    unsafe { LocalFree(new_dacl) };
     if set_status != 0 {
         return Err(set_status as i32);
     }
     Ok(())
 }
 
-fn enable_take_ownership() {
+fn dacl_security_flags(dacl_protected: bool, restoring: bool) -> u32 {
+    if dacl_protected {
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION
+    } else if restoring {
+        DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION
+    } else {
+        DACL_SECURITY_INFORMATION
+    }
+}
+
+fn enable_security_privileges() {
     let mut token: *mut c_void = ptr::null_mut();
     let ok = unsafe {
         OpenProcessToken(
@@ -263,7 +393,15 @@ fn enable_take_ownership() {
     if ok == 0 || token.is_null() {
         return;
     }
-    let name: Vec<u16> = "SeTakeOwnershipPrivilege"
+    // SeTakeOwnershipPrivilege lets us take ownership when DACL blocks WRITE_DAC;
+    // SeRestorePrivilege lets AclGuard hand ownership back to NT AUTHORITY\SYSTEM.
+    enable_privilege(token, "SeTakeOwnershipPrivilege");
+    enable_privilege(token, "SeRestorePrivilege");
+    unsafe { CloseHandle(token) };
+}
+
+fn enable_privilege(token: *mut c_void, privilege_name: &str) {
+    let name: Vec<u16> = privilege_name
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
@@ -277,7 +415,6 @@ fn enable_take_ownership() {
             AdjustTokenPrivileges(token, 0, &tp, 0, ptr::null_mut(), ptr::null_mut());
         }
     }
-    unsafe { CloseHandle(token) };
 }
 
 fn administrators_sid() -> Result<Vec<u8>, i32> {

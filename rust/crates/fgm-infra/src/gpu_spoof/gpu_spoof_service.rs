@@ -9,7 +9,7 @@ use crate::paths::AppPaths;
 
 use super::display_adapter::DisplayAdapter;
 use super::gpu_registry::{
-    display_name, is_admin, read_dword, read_string, sub_keys, write_string,
+    display_name, is_admin, read_dword, read_string, sub_keys, write_existing_values, write_string,
 };
 use super::gpu_spoof_manifest::GpuSpoofManifest;
 use crate::platform::registry::{HKEY_LOCAL_MACHINE, read_multi_string};
@@ -111,12 +111,17 @@ impl GpuSpoofService {
         // reboot. Failure here is non-fatal because `DeviceDesc` already
         // changed and some drivers lock the class key.
         if let Some(class_key) = driver_class_key(&adapter.instance_path) {
-            let _ = write_string(&class_key, "DriverDesc", preset);
+            let _ = write_existing_values(&class_key, &[("DriverDesc", preset)]);
         }
         for video_key in display_video_keys(&adapter.instance_path) {
-            let _ = write_string(&video_key, "DriverDesc", preset);
-            let _ = write_string(&video_key, "HardwareInformation.AdapterString", preset);
-            let _ = write_string(&video_key, "HardwareInformation.ChipType", preset);
+            let _ = write_existing_values(
+                &video_key,
+                &[
+                    ("DriverDesc", preset),
+                    ("HardwareInformation.AdapterString", preset),
+                    ("HardwareInformation.ChipType", preset),
+                ],
+            );
         }
         crate::gpu::GpuDetector::invalidate_cache(paths);
         let mut updated = adapter.clone();
@@ -153,19 +158,16 @@ impl GpuSpoofService {
                 .with("reason", "the adapter name could not be restored"));
         }
         if let Some(class_key) = driver_class_key(&adapter.instance_path) {
-            let _ = write_string(&class_key, "DriverDesc", &manifest.driver_name);
+            let _ = write_existing_values(&class_key, &[("DriverDesc", &manifest.driver_name)]);
         }
         for video_key in display_video_keys(&adapter.instance_path) {
-            let _ = write_string(&video_key, "DriverDesc", &manifest.driver_name);
-            let _ = write_string(
+            let _ = write_existing_values(
                 &video_key,
-                "HardwareInformation.AdapterString",
-                &manifest.driver_name,
-            );
-            let _ = write_string(
-                &video_key,
-                "HardwareInformation.ChipType",
-                &manifest.driver_name,
+                &[
+                    ("DriverDesc", &manifest.driver_name),
+                    ("HardwareInformation.AdapterString", &manifest.driver_name),
+                    ("HardwareInformation.ChipType", &manifest.driver_name),
+                ],
             );
         }
         if mode == GpuRestoreMode::Backup {
