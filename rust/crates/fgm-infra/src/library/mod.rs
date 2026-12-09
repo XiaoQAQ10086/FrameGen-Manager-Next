@@ -45,6 +45,17 @@ pub use steam_locator::SteamLocator;
 pub use uninstall_game_scanner::{UninstallGameScanner, UninstallRecord};
 pub use xbox_game_scanner::XboxGameScanner;
 
+pub fn render_exe_for_target(
+    paths: &crate::paths::AppPaths,
+    target: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    let key = path_key(target);
+    LibraryService::list(paths)
+        .into_iter()
+        .find(|game| path_key(&game.target_directory) == key)
+        .and_then(|game| game.render_exe)
+}
+
 pub(crate) fn path_key(path: &std::path::Path) -> String {
     let mut value = path.to_string_lossy().replace('/', "\\").to_lowercase();
     while value.len() > 3 && value.ends_with('\\') {

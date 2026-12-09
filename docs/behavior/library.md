@@ -76,8 +76,8 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
   - 无效 PE 返回 `InvalidPe`；调用方按“没有导入证据”处理，不阻断游戏扫描。
 - `fgm-infra/src/library/render_exe_selector.rs`：渲染 EXE 选择。
   - 深度 ≤5、最多 30,000 条目、不跟随 reparse point。
-  - 跳过 `_CommonRedist`、`DirectX`、`vcredist`、`EasyAntiCheat`、`Engine` 等目录。
-  - 文件名排除、`-win64-shipping`/`-win32-shipping`、`Binaries/Win64`、安装目录名和文件大小评分。
+  - 跳过 `_CommonRedist`、`__Installer`、`DirectX`、`vcredist`、`EasyAntiCheat`、`Engine`、`Launcher`、`CrashPad` 等低价值/启动器目录。
+  - 文件名排除扩展至 `start_protected_game`、`bootstrap`、`dowser`、`crashhandler`、`crashpad`、`bugsplat`、`zfgamebrowser`、`qtwebengineprocess`、`touchup`、`cleanup` 等启动器/反作弊引导/崩溃上报进程；并同时为 `bin/x64`、`x64`、`win_x64` 等引擎二进制目录加分，对非 3D 导入的 `.NET`/`CEF`/`Qt`/`WebView2` 及小于 2 MiB 的无 3D 导入根壳程序降权。
   - 最高分 ≤0 返回 `None`，不猜。
 - `fgm-infra/src/library/graphics_api_detector.rs`：图形 API 检测。
   - 优先级：Vulkan wrapper DLL → EXE 文件名 token → PE 导入 → 同目录 runtime DLL → 引擎 DLL 导入 → `Unknown`。

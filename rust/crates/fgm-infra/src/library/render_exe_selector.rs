@@ -7,18 +7,29 @@ use super::render_exe::RenderExe;
 const MAX_DEPTH: usize = 5;
 const MAX_ENTRIES: usize = 30_000;
 const MIN_EXE_SIZE: u64 = 64 * 1024;
-const EXCLUDED_PARTS: [&str; 20] = [
+const EXCLUDED_PARTS: [&str; 39] = [
     "unins",
     "vcredist",
     "dxsetup",
     "dxwebsetup",
     "crashreport",
+    "crashhandler",
+    "crashsender",
+    "crashpad",
+    "bugsplat",
     "unitycrashhandler",
     "unrealcefsubprocess",
     "epicwebhelper",
+    "zfgamebrowser",
+    "qtwebengineprocess",
+    "cefsubprocess",
+    "cefprocess",
+    "webhelper",
     "eossdk",
     "easyanticheat",
     "eaclauncher",
+    "start_protected_game",
+    "eaanticheat",
     "beservice",
     "ace-service",
     "ace-setup",
@@ -28,6 +39,14 @@ const EXCLUDED_PARTS: [&str; 20] = [
     "subprocess",
     "helper",
     "launcher",
+    "bootstrap",
+    "dowser",
+    "touchup",
+    "cleanup",
+    "modengine",
+    "patcher",
+    "updater",
+    "vconsole",
 ];
 
 /// Scores a game directory's executables and picks the most likely render EXE.
@@ -143,15 +162,17 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
         score += 20;
     }
 
-    if parent == "win64" {
+    if matches!(parent.as_str(), "win64" | "x64" | "win_x64" | "x86_64") {
         score += 10;
-        if grandparent == "binaries" {
+        if matches!(grandparent.as_str(), "binaries" | "bin" | "retail") {
             score += 15;
             if great_grandparent == stem {
                 score += 15;
             }
         }
-    } else if parent == "win32" && grandparent == "binaries" {
+    } else if matches!(parent.as_str(), "win32" | "x86")
+        && matches!(grandparent.as_str(), "binaries" | "bin")
+    {
         score += 8;
     }
 
@@ -176,9 +197,6 @@ fn pe_and_sibling_bonus(path: &Path, size: u64) -> i32 {
     {
         bonus += 15;
     }
-    if size < 256 * 1024 {
-        return bonus;
-    }
     let Ok(imports) = PeImports::read_file(path) else {
         return bonus;
     };
@@ -199,33 +217,60 @@ fn pe_and_sibling_bonus(path: &Path, size: u64) -> i32 {
                 | "opengl32.dll"
         )
     });
+    let has_gui_launcher = lower.iter().any(|name| {
+        matches!(
+            name.as_str(),
+            "mscoree.dll"
+                | "libcef.dll"
+                | "chrome_elf.dll"
+                | "webview2loader.dll"
+                | "qt5core.dll"
+                | "qt6core.dll"
+                | "qt5gui.dll"
+                | "qt6gui.dll"
+                | "qt5widgets.dll"
+                | "qt6widgets.dll"
+                | "node.dll"
+                | "wpfgfx_cor3.dll"
+                | "presentationnative_cor3.dll"
+        )
+    });
     if has_3d {
         bonus += 25;
-    } else if lower.iter().any(|name| name == "dxgi.dll") {
+        if lower.iter().any(|name| {
+            name == "dxgi.dll"
+                || name.starts_with("xinput")
+                || name.starts_with("xaudio2")
+                || name.starts_with("dinput")
+                || name.starts_with("d3dcompiler")
+                || name == "dsound.dll"
+        }) {
+            bonus += 10;
+        }
+    } else if has_gui_launcher {
+        bonus -= 40;
+    } else if size >= 2 * 1024 * 1024 && lower.iter().any(|name| name == "dxgi.dll") {
         bonus += 8;
-    }
-    if !has_3d
-        && lower.iter().any(|name| {
-            matches!(
-                name.as_str(),
-                "mscoree.dll" | "libcef.dll" | "chrome_elf.dll"
-            )
-        })
-    {
-        bonus -= 30;
+    } else if size < 2 * 1024 * 1024 {
+        bonus -= 25;
     }
     bonus
 }
 
 fn has_sibling_game_runtime(dir: &Path) -> bool {
-    const RUNTIMES: [&str; 9] = [
+    const RUNTIMES: [&str; 14] = [
         "UnityPlayer.dll",
         "GameAssembly.dll",
         "nvngx_dlss.dll",
         "nvngx_dlssg.dll",
+        "nvngx_dlssd.dll",
         "libxess.dll",
+        "amd_fidelityfx_dx12.dll",
+        "amd_fidelityfx_vk.dll",
         "engine2.dll",
         "crysystem.dll",
+        "bink2w64.dll",
+        "fmodstudio.dll",
         "steam_api64.dll",
         "EOSSDK-Win64-Shipping.dll",
     ];
@@ -236,8 +281,12 @@ fn is_excluded_directory(name: &str) -> bool {
     matches!(
         name,
         "_commonredist"
+            | "__installer"
+            | "installer"
             | "directx"
             | "vcredist"
+            | "dotnet"
+            | "_redist"
             | "easyanticheat"
             | "anticheatexpert"
             | "battleye"
@@ -246,8 +295,21 @@ fn is_excluded_directory(name: &str) -> bool {
             | "wellbia"
             | "gameguard"
             | "redist"
+            | "redistributables"
             | "support"
             | "engine"
+            | "launcher"
+            | "launchers"
+            | "redprelauncher"
+            | "crashreporter"
+            | "crashpad"
+            | "bugsplat"
+            | "cef"
+            | "webhelper"
+            | "browser"
+            | "sdk"
+            | "tools"
+            | "dedicatedserver"
     )
 }
 

@@ -40,6 +40,35 @@ fn prefers_the_larger_file_on_a_score_tie() {
 }
 
 #[test]
+fn skips_protected_game_and_installer_directories() {
+    let dir = TestDir::new("render-protected-launcher");
+    let game = dir.path().join("MyGame");
+    write_sparse(&game.join("start_protected_game.exe"), 8 * 1024 * 1024);
+    write_sparse(&game.join("dowser.exe"), 8 * 1024 * 1024);
+    write_sparse(
+        &game.join("__Installer").join("Touchup.exe"),
+        8 * 1024 * 1024,
+    );
+
+    assert!(RenderExeSelector::select(&game).is_none());
+}
+
+#[test]
+fn prefers_bin_x64_binary_over_small_root_stub() {
+    let dir = TestDir::new("render-bin-x64");
+    let game = dir.path().join("MyGame");
+    let root_stub = game.join("MyGame.exe");
+    let real_exe = game.join("bin").join("x64").join("MyGame_DX12.exe");
+    write_sparse(&root_stub, 400 * 1024);
+    fs::write(game.join("steam_api64.dll"), b"stub").unwrap();
+    write_sparse(&real_exe, 20 * 1024 * 1024);
+
+    let selected = RenderExeSelector::select(&game).unwrap();
+
+    assert_eq!(selected.path, real_exe);
+}
+
+#[test]
 fn skips_crash_handlers_and_launchers() {
     let dir = TestDir::new("render-exclude");
     let game = dir.path().join("Game");

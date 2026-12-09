@@ -184,6 +184,17 @@ impl GameDirProbe {
             "installer",
             "helper",
             "updater",
+            "patcher",
+            "bootstrap",
+            "dowser",
+            "start_protected_game",
+            "crashhandler",
+            "crashsender",
+            "crashpad",
+            "bugsplat",
+            "touchup",
+            "cleanup",
+            "modengine",
         ]
         .iter()
         .any(|part| lower.contains(part))
