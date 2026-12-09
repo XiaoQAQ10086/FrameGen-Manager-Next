@@ -37,6 +37,8 @@ struct AnrDeployRequest {
 struct AnrRestoreRequest {
     target_dir: String,
     #[serde(default)]
+    exe_path: Option<String>,
+    #[serde(default)]
     data_dir: Option<String>,
 }
 
@@ -130,14 +132,38 @@ pub(crate) fn anr_restore(request: &str) -> Result<Value, AppError> {
     let target = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    AnrDeploymentService::restore(&target, &paths)?;
+    let executable = match request.exe_path.as_deref() {
+        Some(path) => Some(absolute(Path::new(path))?),
+        None => fgm_infra::library::render_exe_for_target(&paths, &target),
+    };
+    let report = AnrDeploymentService::restore_with_exe(&target, executable.as_deref(), &paths)?;
+    let conflict_sample = report
+        .conflicts
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
     super::commands::log_event(
         &paths,
         "info",
         "anr restore",
-        &[("target", &request.target_dir)],
+        &[
+            ("target", &request.target_dir),
+            ("restored", &report.restored_files.to_string()),
+            ("removed", &report.removed_files.to_string()),
+            ("conflicts", &report.conflicts.len().to_string()),
+            ("warnings", &report.warnings.len().to_string()),
+            ("conflict", &conflict_sample),
+        ],
     );
-    Ok(json!({ "ok": true }))
+    Ok(json!({
+        "ok": true,
+        "restoredFiles": report.restored_files,
+        "removedFiles": report.removed_files,
+        "conflicts": report.conflicts,
+        "warnings": report.warnings,
+    }))
 }
 
 #[derive(Deserialize)]

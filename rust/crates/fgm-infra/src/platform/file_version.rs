@@ -23,6 +23,12 @@ pub fn company_name(path: &Path) -> Option<String> {
     read_string(path, "CompanyName")
 }
 
+/// Returns true when a PE module declares Microsoft in its `CompanyName`
+/// version resource.
+pub fn is_microsoft_module(path: &Path) -> bool {
+    company_name(path).is_some_and(|company| company.to_ascii_lowercase().contains("microsoft"))
+}
+
 fn read_string(path: &Path, key: &str) -> Option<String> {
     let path = wide(&path.display().to_string());
     let mut handle = 0_u32;
@@ -37,10 +43,17 @@ fn read_string(path: &Path, key: &str) -> Option<String> {
         return None;
     }
 
-    for language in translations(&block)
-        .into_iter()
-        .chain(["040904B0".to_string()])
-    {
+    let mut candidates = translations(&block);
+    for fallback in ["040904B0", "040904E4", "04090000", "000004B0"] {
+        if !candidates
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(fallback))
+        {
+            candidates.push(fallback.to_string());
+        }
+    }
+
+    for language in candidates {
         let sub = wide(&format!("\\StringFileInfo\\{language}\\{key}"));
         let mut pointer: *mut c_void = std::ptr::null_mut();
         let mut length = 0_u32;

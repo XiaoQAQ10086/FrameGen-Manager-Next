@@ -104,10 +104,13 @@ pub(super) fn transient_backup_relative(relative_path: &str) -> String {
 }
 
 pub(super) fn io_error(path: &Path, error: std::io::Error) -> AppError {
-    let code = match error.kind() {
-        std::io::ErrorKind::NotFound => ErrorCode::FileNotFound,
-        std::io::ErrorKind::PermissionDenied => ErrorCode::AccessDenied,
-        _ => ErrorCode::Internal,
+    let code = match error.raw_os_error() {
+        Some(32 | 33) => ErrorCode::FileLocked,
+        _ => match error.kind() {
+            std::io::ErrorKind::NotFound => ErrorCode::FileNotFound,
+            std::io::ErrorKind::PermissionDenied => ErrorCode::AccessDenied,
+            _ => ErrorCode::Internal,
+        },
     };
     AppError::new(code)
         .with("path", path.display().to_string())

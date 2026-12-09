@@ -315,6 +315,31 @@ fn duplicate_targets_are_rejected() {
     assert_eq!(error.code, ErrorCode::Conflict);
 }
 
+#[test]
+fn restore_forced_restores_backup_and_removes_modified_deployed_files() {
+    let fixture = Fixture::new("engine-restore-forced");
+    fixture.apply(&fixture.files()).unwrap();
+    fs::write(fixture.target.join("version.dll"), b"runtime-modified").unwrap();
+    fs::write(fixture.target.join("runtime.dll"), b"runtime-modified").unwrap();
+
+    let report = DeploymentEngine::restore_forced(
+        "framegen.sm86",
+        &fixture.target,
+        &fixture.backups,
+        &fixture.locks,
+    )
+    .unwrap();
+
+    assert!(report.conflicts.is_empty());
+    assert_eq!(report.restored_files, 1);
+    assert_eq!(report.removed_files, 1);
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
+        "original"
+    );
+    assert!(!fixture.target.join("runtime.dll").exists());
+}
+
 struct Fixture {
     root: PathBuf,
     source: PathBuf,

@@ -3,6 +3,7 @@ use std::path::Path;
 use fgm_domain::deployment::DeploymentManifestState;
 use fgm_domain::error::AppError;
 
+use crate::anr::AnrPackageService;
 use crate::dlss5::ReShadeInstaller;
 use crate::hashing::FileHasher;
 use crate::pack_json::PackJson;
@@ -76,12 +77,24 @@ impl ProxyStatus {
                 loaded.push((family.to_string(), manifest));
             }
         }
-        Ok(Self::inspect_loaded_owned(target_directory, &loaded))
+        Ok(Self::inspect_loaded_owned(
+            target_directory,
+            &loaded,
+            backups_root.parent(),
+        ))
     }
 
     pub fn inspect_loaded(
         target_directory: &Path,
         manifests: &[(&str, &fgm_domain::deployment::DeploymentManifest)],
+    ) -> Vec<ProxyEntry> {
+        Self::inspect_loaded_with_data_root(target_directory, manifests, None)
+    }
+
+    pub fn inspect_loaded_with_data_root(
+        target_directory: &Path,
+        manifests: &[(&str, &fgm_domain::deployment::DeploymentManifest)],
+        data_root: Option<&Path>,
     ) -> Vec<ProxyEntry> {
         Self::inspect_loaded_owned(
             target_directory,
@@ -89,15 +102,18 @@ impl ProxyStatus {
                 .iter()
                 .map(|(family, manifest)| ((*family).to_string(), (*manifest).clone()))
                 .collect::<Vec<_>>(),
+            data_root,
         )
     }
 
     fn inspect_loaded_owned(
         target_directory: &Path,
         manifests: &[(String, fgm_domain::deployment::DeploymentManifest)],
+        data_root: Option<&Path>,
     ) -> Vec<ProxyEntry> {
         let mut owners: Vec<(String, ProxyOwner)> = Vec::new();
         let mut has_dlss5_manifest = false;
+        let mut has_explicit_dlss5_proxy = false;
         for (family, manifest) in manifests {
             if matches!(
                 manifest.state,
@@ -112,12 +128,23 @@ impl ProxyStatus {
             };
             if *owner == ProxyOwner::Dlss5 {
                 has_dlss5_manifest = true;
+                if manifest
+                    .files
+                    .iter()
+                    .any(|record| record.role.eq_ignore_ascii_case("proxy"))
+                    || manifest
+                        .options
+                        .get("proxySlot")
+                        .is_some_and(|slot| !slot.trim().is_empty())
+                {
+                    has_explicit_dlss5_proxy = true;
+                }
             }
             for record in &manifest.files {
                 let rel = record
                     .relative_path
+                    .replace('\\', "/")
                     .trim_start_matches("./")
-                    .trim_start_matches(".\\")
                     .to_ascii_lowercase();
                 owners.push((rel, *owner));
             }
@@ -132,10 +159,7 @@ impl ProxyStatus {
         let mut entries = Vec::new();
         for module in CANDIDATES {
             let path = target_directory.join(module);
-            if !path.is_file() {
-                continue;
-            }
-            if is_microsoft_file(&path) {
+            if !path.is_file() || crate::platform::is_microsoft_module(&path) {
                 continue;
             }
             let lower = module.to_ascii_lowercase();
@@ -147,8 +171,14 @@ impl ProxyStatus {
             // directory was reset (portable rebuild, wiped cache) or migrated
             // from C# 2.x without a proxy entry in the manifest.
             let owner = if owner == ProxyOwner::Other {
-                matches_known_proxy(target_directory, module, has_dlss5_manifest)
-                    .unwrap_or(ProxyOwner::Other)
+                matches_known_proxy(
+                    target_directory,
+                    module,
+                    data_root,
+                    has_dlss5_manifest,
+                    has_explicit_dlss5_proxy,
+                )
+                .unwrap_or(ProxyOwner::Other)
             } else {
                 owner
             };
@@ -162,31 +192,40 @@ impl ProxyStatus {
     }
 }
 
-fn is_microsoft_file(path: &Path) -> bool {
-    crate::platform::company_name(path)
-        .is_some_and(|company| company.to_ascii_lowercase().contains("microsoft"))
-}
-
 fn matches_known_proxy(
     target_directory: &Path,
     module: &str,
+    data_root: Option<&Path>,
     has_dlss5_manifest: bool,
+    has_explicit_dlss5_proxy: bool,
 ) -> Option<ProxyOwner> {
-    if let Some(owner) = [
-        ("framegen.sm86", ProxyOwner::Framegen),
-        ("smooth-motion.rtx30", ProxyOwner::SmoothMotion),
-        ("smooth-motion.rtx20", ProxyOwner::SmoothMotion),
-        ("anr", ProxyOwner::Anr),
-    ]
-    .into_iter()
-    .find_map(|(pack_id, owner)| {
-        matches_pack_proxy(target_directory, module, pack_id).then_some(owner)
-    }) {
-        return Some(owner);
+    let lower = module.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "version.dll" | "winmm.dll" | "dbghelp.dll" | "dinput8.dll" | "dxgi.dll" | "d3d12.dll"
+    ) && matches_pack_proxy(target_directory, module, "framegen.sm86")
+    {
+        return Some(ProxyOwner::Framegen);
+    }
+    if lower == "version.dll"
+        && (matches_pack_proxy(target_directory, module, "smooth-motion.rtx30")
+            || matches_pack_proxy(target_directory, module, "smooth-motion.rtx20"))
+    {
+        return Some(ProxyOwner::SmoothMotion);
+    }
+    if lower == "dinput8.dll" && matches_pack_proxy(target_directory, module, "reframework") {
+        return Some(ProxyOwner::Reframework);
+    }
+    if matches!(lower.as_str(), "dxgi.dll" | "winmm.dll" | "version.dll")
+        && let Some(root) = data_root
+        && matches_anr_proxy(target_directory, module, root)
+    {
+        return Some(ProxyOwner::Anr);
     }
 
     let path = target_directory.join(module);
-    if ReShadeInstaller::is_reshade_module(&path)
+    if !has_explicit_dlss5_proxy
+        && ReShadeInstaller::is_reshade_module(&path)
         && (has_dlss5_manifest
             || target_directory.join("GITC-Uplift").is_dir()
             || target_directory.join("Shaders").join("Uplift.fx").is_file()
@@ -199,6 +238,29 @@ fn matches_known_proxy(
         return Some(ProxyOwner::Dlss5);
     }
     None
+}
+
+fn matches_anr_proxy(target_directory: &Path, module: &str, data_root: &Path) -> bool {
+    let Some(package) = AnrPackageService::load_current(data_root) else {
+        return false;
+    };
+    let reference = package.payload_directory.join("dxgi.dll");
+    let target = target_directory.join(module);
+    let (Ok(ref_meta), Ok(target_meta)) =
+        (std::fs::metadata(&reference), std::fs::metadata(&target))
+    else {
+        return false;
+    };
+    if ref_meta.len() != target_meta.len() {
+        return false;
+    }
+    let (Ok(ref_hash), Ok(target_hash)) = (
+        FileHasher::sha256_file(&reference),
+        FileHasher::sha256_file(&target),
+    ) else {
+        return false;
+    };
+    ref_hash.eq_ignore_ascii_case(&target_hash)
 }
 
 fn matches_pack_proxy(target_directory: &Path, module: &str, pack_id: &str) -> bool {
@@ -235,68 +297,5 @@ fn matches_pack_proxy(target_directory: &Path, module: &str, pack_id: &str) -> b
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use fgm_domain::deployment::{DeployedFileRecord, DeploymentManifest};
-    use std::collections::BTreeMap;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    #[test]
-    fn recognizes_dlss5_proxy_from_manifest_files_and_proxy_slot_option() {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fgm-proxy-dlss5-{stamp}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("d3d12.dll"), b"reshade").unwrap();
-
-        let mut options = BTreeMap::new();
-        options.insert("proxySlot".to_string(), "d3d12.dll".to_string());
-        let manifest = DeploymentManifest {
-            family_id: "dlss5".to_string(),
-            state: DeploymentManifestState::Installed,
-            options,
-            files: vec![DeployedFileRecord {
-                relative_path: "./d3d12.dll".to_string(),
-                ..DeployedFileRecord::default()
-            }],
-            ..DeploymentManifest::default()
-        };
-
-        let proxies = ProxyStatus::inspect_loaded(&dir, &[("dlss5", &manifest)]);
-        let _ = std::fs::remove_dir_all(&dir);
-
-        assert_eq!(proxies.len(), 1);
-        assert_eq!(proxies[0].module, "d3d12.dll");
-        assert_eq!(proxies[0].owner, ProxyOwner::Dlss5);
-        assert!(!proxies[0].owned_by_framegen);
-    }
-
-    #[test]
-    fn ignores_restored_manifest_when_attributing_proxy_owner() {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fgm-proxy-restored-{stamp}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("dxgi.dll"), b"thirdparty").unwrap();
-
-        let manifest = DeploymentManifest {
-            family_id: "dlss5".to_string(),
-            state: DeploymentManifestState::Restored,
-            files: vec![DeployedFileRecord {
-                relative_path: "dxgi.dll".to_string(),
-                ..DeployedFileRecord::default()
-            }],
-            ..DeploymentManifest::default()
-        };
-
-        let proxies = ProxyStatus::inspect_loaded(&dir, &[("dlss5", &manifest)]);
-        let _ = std::fs::remove_dir_all(&dir);
-
-        assert_eq!(proxies.len(), 1);
-        assert_eq!(proxies[0].owner, ProxyOwner::Other);
-    }
-}
+#[path = "proxy_status_tests.rs"]
+mod tests;

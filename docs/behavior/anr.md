@@ -9,11 +9,10 @@
   - 导入 zip，识别 full（`game/dxgi.dll` + `game/OptiScaler.ini`）或 addon（`Apex Neural Rendering FG/dlssg/nvngx_dlssg.dll`）。
   - 读取 `nr_fg_package.json` 的 `version`；缓存到 `packs/anr-fg/<version>/payload/`，写 `current.json`。
 - `fgm-infra/src/anr/anr_deployment_service.rs`：
-  - full：按 `dxgi.dll` → `winmm.dll` → `version.dll` 选空闲代理，`dxgi.dll` 改名为代理槽，其余文件保持布局。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
-  - addon：要求已有 `OptiScaler.ini`；写入 `OptiScaler/custom/Apex Neural Rendering FG/` 并设置 `FGInput=nvngxfg`、`FGNvngxReplacement=Apex Neural Rendering FG`。
+  - full：按 `dxgi.dll` → `winmm.dll` → `version.dll` 选空闲代理（忽略带微软公司签名/版本信息的系统模块，与 `ProxyStatus` 保持一致），`dxgi.dll` 改名为代理槽，其余文件保持布局（`OptiScaler.ini` 标记为 `config`）。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
+  - addon：要求已有 `OptiScaler.ini`；写入 `OptiScaler/custom/Apex Neural Rendering FG/`（或 `custom/Apex Neural Rendering FG/`）并设置 `FGInput=nvngxfg`、`FGNvngxReplacement=Apex Neural Rendering FG`。
   - 在线下载：先走 GitHub API（带大小与 SHA-256）；API 失败（典型是未认证请求 60 次/小时 的 403 限流）时退回 `releases.atom` 取最新 tag，再从 `releases/expanded_assets/<tag>` 页面挑 `-full.zip`（其次 `-addon.zip`）直接下载。页面路径拿不到大小，进度条退化为不确定态。
-  - 游戏运行中返回 `GameRunning`；全部走统一部署引擎备份/写入/校验。
-  - 还原后清理本次 addon 的 custom 目录；有冲突时不清理。
+  - 游戏运行中返回 `GameRunning`（部署与还原均检查渲染 EXE）；还原使用 `DeploymentEngine::restore_forced`（避免因 OptiScaler 运行期改写 `OptiScaler.ini` 导致卡死在 `Partial`），返回 `RestoreReport`（并在界面复用冲突弹窗），仅在无冲突时清理 `custom/Apex Neural Rendering FG`、`OptiScaler.log`、`nr_fg-*.log`、`anr-vkloader.dll` 及已空的自有父目录。
 - 尚未迁移：版本检查、addon 已有自定义 provider 冲突的完整判定、OptiScaler 运行时日志清理。
 - 测试：`tests/anr_package.rs`、`tests/anr_deployment.rs`、`tests/zip_archive.rs`。
 

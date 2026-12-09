@@ -507,5 +507,9 @@
   "packUpdateDeltaSummary": "需下载 {download}（本地复用 {reused}）",
   "packUpdateDownloading": "正在增量更新 {name}…",
   "packUpdateInstalled": "{name} 已更新至 {version}（下载 {download}，本地复用 {reused}）。",
-  "packUpdateLater": "稍后再说"
+  "packUpdateLater": "稍后再说",
+  "errGameRunning": "游戏仍在运行，请先彻底关闭游戏后再重试。",
+  "errFileLocked": "文件正在被其他程序占用，无法修改或删除。",
+  "errManifestMissing": "未找到备份还原记录，无法自动还原。",
+  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}"
 }

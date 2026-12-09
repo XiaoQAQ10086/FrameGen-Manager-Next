@@ -53,7 +53,8 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
   - manifest 状态 `backingUp → writing → installed`
   - 逐文件原子复制并读回 SHA-256；已经等于目标哈希的文件跳过写入；任一步失败只回滚本次实际写入的文件
   - 回滚成功后恢复旧 manifest（旧版本号/文件表），保证下次对账仍按磁盘上的旧版本重试；没有旧 manifest 时标记 `rolledBack`，回滚自身失败标记 `partial`
-- `fgm-infra/src/deployment/deployment_restore.rs`：`DeploymentEngine::restore`
+- `fgm-infra/src/deployment/deployment_restore.rs`：`DeploymentEngine::restore`（含 `restore_forced` 给 ANR 等运行期必改配置的模式复用）
+  - 还原前 FFI 层（`restore` / `anr_restore`）按 `gameExe`（或从库内查同目录渲染 EXE）检测游戏进程运行，运行中直接返回 `GameRunning`；文件写入/删除遇到 Windows 共享锁定（`os error 32/33`）映射为 `FileLocked`。
   - 没有 manifest 返回 `ManifestMissing`
   - 只有当前哈希等于部署哈希才还原备份或删除；用户修改过的文件报告冲突并保留
   - 只有 `existedBefore=true` 的记录才还原备份；部署时新建的文件直接删除，不会把旧版 pack 文件当成“原件”留下
@@ -86,7 +87,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
    - 部署前若关于页开启“RE 引擎自动安装 REFramework”且检测到 RE Engine，会先安装 `reframework` pack 的 `dinput8.dll`；已有 REFramework 时跳过并弹窗说明。因此不能同时选择 `dinput8.dll` 作为帧生成代理。
    - 部署前检查目标目录里被 DLSS5/ReShade 占用的代理模块（`d3d11.dll`/`d3d12.dll`/`dxgi.dll` 等，按版本信息 ProductName=ReShade 识别）。若用户选中的槽正好被占用，界面会禁用该选项、自动切到其他槽并显示提示；后端也会返回 `Conflict`，避免覆盖 DLSS5 的代理入口。
    - 同时检查 REFramework 的 `dinput8.dll`：存在 REFramework manifest 时禁用/拒绝 `dinput8.dll` 代理槽，避免帧生成覆盖 REFramework。
-   - `proxy_status`（`fgm_proxy_status_json`）按各资产族 manifest 的代理记录列出目标目录里的代理归属（帧生成 / DLSS5 / ANR / REFramework / 其他）；帧生成部署弹窗据此在槽位旁显示归属并禁用已占用槽。只读，不修改文件。
+   - `proxy_status`（`fgm_proxy_status_json` / `DeploymentSnapshot::proxies`）按各资产族活动清单的代理记录列出目标目录里的代理归属（帧生成 / DLSS5 / ANR / Smooth Motion / REFramework / 其他程序）；无清单时按包哈希识别 `framegen.sm86`、`smooth-motion`、`reframework` 与 `anr-fg/current.json`，微软签名/版本信息模块（兼容 `040904B0`/`040904E4`/`04090000`/`000004B0` 代码页）直接跳过；若现代 Rust `dlss5` 清单已明确记录代理槽，目录内额外的第三方 ReShade 模块不会误归为 `DLSS5`。ANR 后端槽位空闲校验同样复用 `is_microsoft_module` 与 `ProxyStatus` 保持一致。只读，不修改文件。
 5. 获取跨进程文件锁（`state/locks/<family>-<targetHash>.lock`）。
 6. 对每个目标文件：
    - 目标是目录 → `Conflict`。

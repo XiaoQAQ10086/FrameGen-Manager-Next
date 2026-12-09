@@ -193,21 +193,32 @@ export async function call(name, payload) {
     error.code = reply.error?.code;
     error.context = reply.error?.context || null;
     error.command = name;
+    const contextValue = (key) => {
+      if (!Array.isArray(error.context)) return '';
+      const entry = error.context.find((item) => (Array.isArray(item) ? item[0] === key : item?.key === key));
+      return String(Array.isArray(entry) ? (entry[1] || '') : (entry?.value || ''));
+    };
     const isSpoof = name.startsWith('gpuSpoof.');
     if (error.code === 'ElevationCancelled') {
       error.message = t(isSpoof ? 'spoofElevationCancelled' : 'elevationCancelled');
     } else if (error.code === 'ElevationFailed') {
       error.message = t(isSpoof ? 'spoofElevationFailed' : 'elevationFailed');
+    } else if (error.code === 'GameRunning') {
+      error.message = t('errGameRunning');
+    } else if (error.code === 'FileLocked') {
+      const lockedPath = contextValue('path');
+      error.message = lockedPath ? `${t('errFileLocked')} (${prettyPath(lockedPath)})` : t('errFileLocked');
+    } else if (error.code === 'ManifestMissing') {
+      error.message = t('errManifestMissing');
     } else if (error.code === 'AccessDenied') {
-      const targetPath = String(
-        payload?.targetDir
-        || (Array.isArray(error.context) ? error.context.find((c) => c.key === 'path')?.value : '')
-        || '',
-      );
+      const errorPath = contextValue('path');
+      const targetPath = String(errorPath || payload?.targetDir || '');
       if (isSpoof) {
         error.message = t('gpuSpoofAccessDeniedHint');
       } else if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) {
         error.message = t('xboxAccessDeniedHint');
+      } else if (targetPath) {
+        error.message = t('errAccessDeniedPath', { path: prettyPath(targetPath) });
       }
     }
     throw error;

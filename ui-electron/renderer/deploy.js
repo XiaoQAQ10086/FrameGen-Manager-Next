@@ -6,7 +6,11 @@ import { t } from './l10n.js';
 export async function restoreGame(game, refresh) {
   showProgress(t('restore'));
   try {
-    const reply = await call('restore', { family: 'framegen.sm86', targetDir: game.targetDirectory });
+    const reply = await call('restore', {
+      family: 'framegen.sm86',
+      targetDir: game.targetDirectory,
+      gameExe: game.renderExe,
+    });
     await refresh();
     const conflicts = reply.conflicts || [];
     const warnings = reply.warnings || [];
@@ -22,7 +26,7 @@ export async function restoreGame(game, refresh) {
   }
 }
 
-function showRestoreIssues(game, conflicts, warnings) {
+export function showRestoreIssues(game, conflicts, warnings) {
   const issues = [
     ...conflicts.map((path) => `${t('restoreConflictFile')}: ${path}`),
     ...warnings.map((text) => `${t('restoreWarningFile')}: ${text}`),

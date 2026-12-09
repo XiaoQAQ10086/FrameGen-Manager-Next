@@ -49,6 +49,8 @@ struct RestoreRequest {
     target_dir: String,
     family: String,
     #[serde(default)]
+    game_exe: Option<String>,
+    #[serde(default)]
     data_dir: Option<String>,
 }
 
@@ -305,6 +307,18 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
     let target_directory = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
+
+    let game_executable = match request.game_exe.as_deref() {
+        Some(path) => Some(absolute(Path::new(path))?),
+        None => fgm_infra::library::render_exe_for_target(&paths, &target_directory),
+    };
+    if let Some(executable) = game_executable.as_deref()
+        && fgm_infra::process::GameProcessProbe::is_running(executable)
+    {
+        return Err(AppError::new(ErrorCode::GameRunning)
+            .with("path", executable.display().to_string())
+            .with("reason", "the game is still running"));
+    }
 
     let report = DeploymentEngine::restore(
         &request.family,

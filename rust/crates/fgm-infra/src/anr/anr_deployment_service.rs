@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::ini::IniDocument;
 
-use crate::deployment::{DeploymentEngine, DeploymentFile, DeploymentProgress};
+use crate::deployment::{DeploymentEngine, DeploymentFile, DeploymentProgress, RestoreReport};
 use crate::hashing::{FileHasher, sha256_hex};
 use crate::paths::AppPaths;
 
@@ -22,7 +22,7 @@ impl AnrDeploymentService {
     pub fn select_proxy(target_directory: &Path) -> Result<&'static str, AppError> {
         PROXY_CANDIDATES
             .iter()
-            .find(|candidate| !target_directory.join(candidate).is_file())
+            .find(|candidate| !is_slot_occupied(target_directory, candidate))
             .copied()
             .ok_or_else(|| {
                 AppError::new(ErrorCode::Conflict)
@@ -79,7 +79,7 @@ impl AnrDeploymentService {
                 AppError::new(ErrorCode::InvalidArgument).with("reason", "unknown proxy slot")
             );
         }
-        if target_directory.join(proxy).is_file() {
+        if is_slot_occupied(target_directory, proxy) {
             return Err(AppError::new(ErrorCode::Conflict)
                 .with("module", proxy)
                 .with("reason", "the chosen proxy slot is already occupied"));
@@ -87,32 +87,77 @@ impl AnrDeploymentService {
         Ok(proxy.to_string())
     }
 
-    pub fn restore(target_directory: &Path, paths: &AppPaths) -> Result<(), AppError> {
-        let _report = DeploymentEngine::restore(
+    pub fn restore(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
+        Self::restore_with_exe(target_directory, None, paths)
+    }
+
+    pub fn restore_with_exe(
+        target_directory: &Path,
+        game_exe: Option<&Path>,
+        paths: &AppPaths,
+    ) -> Result<RestoreReport, AppError> {
+        if game_exe.is_some_and(crate::process::GameProcessProbe::is_running) {
+            return Err(
+                AppError::new(ErrorCode::GameRunning).with("reason", "the game is still running")
+            );
+        }
+        let report = DeploymentEngine::restore_forced(
             "anr",
             target_directory,
             &paths.backups(),
             &paths.state().join("locks"),
         )?;
-        // ANR's custom provider and runtime log are owned by this deployment,
-        // even when a tracked file was modified and restore reported a conflict.
-        for relative in [
-            "OptiScaler/custom/Apex Neural Rendering FG",
-            "custom/Apex Neural Rendering FG",
-        ] {
-            let directory = target_directory.join(relative);
-            if directory.is_dir() {
-                let _ = std::fs::remove_dir_all(&directory);
-                if let Some(parent) = directory.parent()
-                    && parent.is_dir()
-                    && std::fs::read_dir(parent).is_ok_and(|mut entries| entries.next().is_none())
-                {
-                    let _ = std::fs::remove_dir(parent);
+        if report.conflicts.is_empty() {
+            cleanup_anr_runtime_artifacts(target_directory);
+        }
+        Ok(report)
+    }
+}
+
+fn cleanup_anr_runtime_artifacts(target_directory: &Path) {
+    // ANR's custom provider and runtime logs are owned by this deployment.
+    // Parent folders (OptiScaler / custom) are removed only when empty so user
+    // files are preserved.
+    for relative in [
+        "OptiScaler/custom/Apex Neural Rendering FG",
+        "custom/Apex Neural Rendering FG",
+    ] {
+        let directory = target_directory.join(relative);
+        if directory.is_dir() {
+            let _ = std::fs::remove_dir_all(&directory);
+            if let Some(parent) = directory.parent()
+                && parent.is_dir()
+                && std::fs::read_dir(parent).is_ok_and(|mut entries| entries.next().is_none())
+            {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
+    }
+    for relative in [
+        "OptiScaler.log",
+        "OptiScaler/anr-vkloader.dll",
+        "anr-vkloader.dll",
+    ] {
+        let _ = std::fs::remove_file(target_directory.join(relative));
+    }
+    for dir in [
+        target_directory.to_path_buf(),
+        target_directory.join("OptiScaler"),
+    ] {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.starts_with("nr_fg-") && name.ends_with(".log") {
+                    let _ = std::fs::remove_file(entry.path());
                 }
             }
         }
-        let _ = std::fs::remove_file(target_directory.join("OptiScaler.log"));
-        Ok(())
+        if dir != target_directory
+            && dir.is_dir()
+            && std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_none())
+        {
+            let _ = std::fs::remove_dir(&dir);
+        }
     }
 }
 
@@ -129,12 +174,19 @@ fn deploy_full(
     let files = collect_files(&package.payload_directory)?
         .into_iter()
         .map(|(relative, source)| {
+            let role = if relative.eq_ignore_ascii_case("OptiScaler.ini") {
+                "config"
+            } else if relative.eq_ignore_ascii_case("dxgi.dll") {
+                "proxy"
+            } else {
+                "runtime"
+            };
             let target = if relative.eq_ignore_ascii_case("dxgi.dll") {
                 proxy.clone()
             } else {
                 relative
             };
-            deployment_file(&source, &target, "runtime")
+            deployment_file(&source, &target, role)
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -231,6 +283,11 @@ fn deploy_addon(
         files_written: files.len(),
         proxy_module: None,
     })
+}
+
+fn is_slot_occupied(target_directory: &Path, candidate: &str) -> bool {
+    let path = target_directory.join(candidate);
+    path.is_file() && !crate::platform::is_microsoft_module(&path)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -358,6 +415,18 @@ mod tests {
         std::fs::write(directory.join("dxgi.dll"), b"original").unwrap();
         let proxy = AnrDeploymentService::select_proxy(&directory).unwrap();
         assert_eq!(proxy, "winmm.dll");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn allows_slot_containing_microsoft_dll() {
+        let directory = fixture("ms-allowed");
+        let system32 = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        std::fs::copy(system32.join("version.dll"), directory.join("dxgi.dll")).unwrap();
+
+        let proxy = AnrDeploymentService::resolve_proxy(&directory, Some("dxgi.dll")).unwrap();
+        assert_eq!(proxy, "dxgi.dll");
         let _ = std::fs::remove_dir_all(directory);
     }
 }

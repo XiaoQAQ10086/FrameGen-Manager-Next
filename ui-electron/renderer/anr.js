@@ -6,6 +6,7 @@ import {
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
+import { showRestoreIssues } from './deploy.js';
 import { showRemoved } from './removed.js';
 
 let packageInfo = null;
@@ -125,7 +126,7 @@ function cardMarkup(game, index) {
           <div class="badges">
             <span class="badge">${esc(sourceLabel(game.source))}</span>
             <span class="badge">${esc(apiLabel(game.graphicsApi))}</span>
-            ${deployed ? `<span class="badge ${anr === 'needsRepair' ? 'warn' : 'ok'}">${esc(`${anrLabel(anr)}${anrVersion ? ` ${t('assetVersionLabel')}：${anrVersion}` : ''}`)}</span>` : ''}
+            ${deployed ? `<span class="badge ${anr === 'installed' ? 'ok' : (anr === 'conflict' ? 'danger' : 'warn')}">${esc(`${anrLabel(anr)}${anrVersion ? ` ${t('assetVersionLabel')}：${anrVersion}` : ''}`)}</span>` : ''}
             ${framegenOn ? `<span class="badge danger">${esc(t('framegenConflict'))}</span>` : ''}
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
             ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
@@ -148,6 +149,9 @@ function cardMarkup(game, index) {
 function anrLabel(anr) {
   return {
     installed: t('anrStateDeployed'),
+    outdated: t('frameGenStateOutdated'),
+    partial: t('frameGenStatePartial'),
+    conflict: t('frameGenStateConflict'),
     needsRepair: t('anrStateNeedsRepair'),
   }[anr] || t('anrStateNotDeployed');
 }
@@ -240,10 +244,19 @@ function bind(root) {
       } else if (action === 'restore' && game) {
         showProgress(t('restore'));
         try {
-          await call('anr.restore', { targetDir: game.targetDirectory });
+          const reply = await call('anr.restore', {
+            targetDir: game.targetDirectory,
+            exePath: game.renderExe,
+          });
           await load();
           renderGames(root);
-          toast(t('anrRestored'));
+          const conflicts = reply.conflicts || [];
+          const warnings = reply.warnings || [];
+          if (conflicts.length || warnings.length) {
+            showRestoreIssues(game, conflicts, warnings);
+          } else {
+            toast(t('anrRestored'));
+          }
         } finally {
           hideProgress();
         }

@@ -152,6 +152,58 @@ fn refuses_a_proxy_slot_that_is_already_taken() {
     assert_eq!(error.code, fgm_domain::error::ErrorCode::Conflict);
 }
 
+#[test]
+fn restores_cleanly_even_when_optiscaler_ini_and_logs_were_modified_at_runtime() {
+    let fixture = Fixture::new("anr-runtime-edit-restore");
+    fs::create_dir_all(fixture.target.join("OptiScaler")).unwrap();
+    fs::write(
+        fixture.target.join("OptiScaler.ini"),
+        b"[FrameGen]\nFGInput=old\n",
+    )
+    .unwrap();
+    let zip = fixture.zip(
+        "addon.zip",
+        &[
+            (
+                "Apex Neural Rendering FG/dlssg/nvngx_dlssg.dll",
+                b"dll",
+                false,
+            ),
+            ("nr_fg_package.json", br#"{"version":"2.0.0"}"#, false),
+        ],
+    );
+    let package = AnrPackageService::import(&zip, &fixture.data).unwrap();
+
+    AnrDeploymentService::deploy(
+        &package,
+        &fixture.target,
+        None,
+        &fixture.paths(),
+        &std::sync::atomic::AtomicBool::new(false),
+        None,
+        None,
+    )
+    .unwrap();
+
+    // Simulate OptiScaler rewriting OptiScaler.ini at game exit + writing runtime logs.
+    fs::write(
+        fixture.target.join("OptiScaler.ini"),
+        b"[FrameGen]\nFGInput=nvngxfg\n[Menu]\nShortcutKey=45\n",
+    )
+    .unwrap();
+    fs::write(fixture.target.join("OptiScaler/nr_fg-123.log"), b"log").unwrap();
+    fs::write(fixture.target.join("OptiScaler.log"), b"opti-log").unwrap();
+
+    let report = AnrDeploymentService::restore(&fixture.target, &fixture.paths()).unwrap();
+    assert!(report.conflicts.is_empty());
+    assert!(!fixture.target.join("OptiScaler.log").exists());
+    assert!(!fixture.target.join("OptiScaler").exists());
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("OptiScaler.ini")).unwrap(),
+        "[FrameGen]\nFGInput=old\n"
+    );
+}
+
 struct Fixture {
     root: PathBuf,
     data: PathBuf,

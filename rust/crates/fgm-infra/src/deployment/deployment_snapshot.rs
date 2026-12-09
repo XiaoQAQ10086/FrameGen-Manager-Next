@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use fgm_domain::deployment::{DeploymentManifest, DeploymentManifestState, DeploymentState};
 
@@ -17,6 +17,7 @@ const FAMILIES: [&str; 5] = [
 /// Loads every deployment manifest for one game directory exactly once.
 pub struct DeploymentSnapshot {
     manifests: BTreeMap<&'static str, Option<DeploymentManifest>>,
+    data_root: Option<PathBuf>,
 }
 
 impl DeploymentSnapshot {
@@ -31,7 +32,10 @@ impl DeploymentSnapshot {
                 )
             })
             .collect();
-        Self { manifests }
+        Self {
+            manifests,
+            data_root: backups_root.parent().map(Path::to_path_buf),
+        }
     }
 
     pub fn state(&self, family: &str, current_pack_version: Option<&str>) -> DeploymentState {
@@ -87,7 +91,11 @@ impl DeploymentSnapshot {
             .iter()
             .filter_map(|(family, manifest)| manifest.as_ref().map(|manifest| (*family, manifest)))
             .collect::<Vec<_>>();
-        ProxyStatus::inspect_loaded(target_directory, &loaded)
+        ProxyStatus::inspect_loaded_with_data_root(
+            target_directory,
+            &loaded,
+            self.data_root.as_deref(),
+        )
     }
 }
 

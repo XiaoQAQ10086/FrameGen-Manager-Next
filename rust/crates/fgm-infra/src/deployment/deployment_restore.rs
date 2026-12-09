@@ -18,7 +18,34 @@ impl super::deployment_engine::DeploymentEngine {
         backups_root: &Path,
         lock_directory: &Path,
     ) -> Result<RestoreReport, AppError> {
-        Self::restore_keeping(family, target_directory, backups_root, lock_directory, &[])
+        Self::restore_impl(
+            family,
+            target_directory,
+            backups_root,
+            lock_directory,
+            &[],
+            false,
+        )
+    }
+
+    /// Restores a deployment where runtime edits to tracked files (such as
+    /// OptiScaler rewriting `OptiScaler.ini` at exit) should not leave the
+    /// manifest stuck in `Partial`. Original backups are still restored when
+    /// present, and unbacked user files without a backup are kept with a warning.
+    pub fn restore_forced(
+        family: &str,
+        target_directory: &Path,
+        backups_root: &Path,
+        lock_directory: &Path,
+    ) -> Result<RestoreReport, AppError> {
+        Self::restore_impl(
+            family,
+            target_directory,
+            backups_root,
+            lock_directory,
+            &[],
+            true,
+        )
     }
 
     /// Restores the deployment while leaving records whose role is listed in
@@ -29,6 +56,24 @@ impl super::deployment_engine::DeploymentEngine {
         backups_root: &Path,
         lock_directory: &Path,
         keep_roles: &[&str],
+    ) -> Result<RestoreReport, AppError> {
+        Self::restore_impl(
+            family,
+            target_directory,
+            backups_root,
+            lock_directory,
+            keep_roles,
+            false,
+        )
+    }
+
+    fn restore_impl(
+        family: &str,
+        target_directory: &Path,
+        backups_root: &Path,
+        lock_directory: &Path,
+        keep_roles: &[&str],
+        force: bool,
     ) -> Result<RestoreReport, AppError> {
         validate_target_directory(target_directory)?;
         let _lock = acquire_target_lock(lock_directory, family, target_directory)?;
@@ -83,9 +128,17 @@ impl super::deployment_engine::DeploymentEngine {
             };
 
             if target.is_file() {
-                let current = hash_file(&target)?;
-                if !current.eq_ignore_ascii_case(&record.sha256) {
-                    report.conflicts.push(record.relative_path.clone());
+                if !force {
+                    let current = hash_file(&target)?;
+                    if !current.eq_ignore_ascii_case(&record.sha256) {
+                        report.conflicts.push(record.relative_path.clone());
+                        continue;
+                    }
+                } else if record.existed_before && backup.is_none() {
+                    report.warnings.push(format!(
+                        "{}: deployed file backup is missing; original file was kept",
+                        record.relative_path
+                    ));
                     continue;
                 }
 

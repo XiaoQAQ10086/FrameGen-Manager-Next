@@ -505,7 +505,11 @@ const ZH = {
   "packUpdateDeltaSummary": "需下载 {download}（本地复用 {reused}）",
   "packUpdateDownloading": "正在增量更新 {name}…",
   "packUpdateInstalled": "{name} 已更新至 {version}（下载 {download}，本地复用 {reused}）。",
-  "packUpdateLater": "稍后再说"
+  "packUpdateLater": "稍后再说",
+  "errGameRunning": "游戏仍在运行，请先彻底关闭游戏后再重试。",
+  "errFileLocked": "文件正在被其他程序占用，无法修改或删除。",
+  "errManifestMissing": "未找到备份还原记录，无法自动还原。",
+  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}"
 };
 const EN = {
   "appTitle": "FrameGen Manager-Next",
@@ -617,7 +621,7 @@ const EN = {
   "proxyOwnerAnr": "ANR",
   "proxyOwnerSmoothMotion": "Smooth Motion",
   "proxyOwnerReframework": "REFramework",
-  "proxyOwnerOther": "Another mod",
+  "proxyOwnerOther": "Other program",
   "removeGame": "Remove game",
   "removedTitle": "Removed games",
   "removedHint": "These games are hidden from the library and can be restored.",
@@ -1013,7 +1017,11 @@ const EN = {
   "packUpdateDeltaSummary": "Download {download} (reusing {reused} locally)",
   "packUpdateDownloading": "Updating {name}…",
   "packUpdateInstalled": "{name} updated to {version} (downloaded {download}, reused {reused}).",
-  "packUpdateLater": "Later"
+  "packUpdateLater": "Later",
+  "errGameRunning": "The game is still running. Close it completely and try again.",
+  "errFileLocked": "The file is locked by another program and cannot be modified or deleted.",
+  "errManifestMissing": "No backup manifest was found for this directory, so it cannot be restored automatically.",
+  "errAccessDeniedPath": "Cannot modify or delete file (access denied or in use): {path}"
 };
 
 let current = 'zh';

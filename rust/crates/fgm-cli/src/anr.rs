@@ -167,8 +167,13 @@ fn run_restore(args: &[String]) -> i32 {
         Err(error) => return print_error(&error),
     };
     match AnrDeploymentService::restore(&target, &paths) {
-        Ok(()) => {
-            println!("OK restored");
+        Ok(report) => {
+            println!(
+                "OK restored={} removed={} conflicts={}",
+                report.restored_files,
+                report.removed_files,
+                report.conflicts.len()
+            );
             0
         }
         Err(error) => print_error(&error),
