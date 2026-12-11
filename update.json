@@ -1,6 +1,6 @@
 {
   "version": "2.6.5",
-  "notes": "### 性能与交互\r\n\r\n- **优化高刷显示器界面渲染与弹窗滚动流畅度**\r\n- **保留兼容渲染模式兜底开关**：在「关于 → 外观」中新增「兼容渲染模式（关闭硬件加速）」\r\n- **完善手动检查更新反馈并加速版本探测**\r\n\r\n### 游戏启动修复\r\n\r\n- **修复 Steam 游戏启动后仍重复弹出“正在启动游戏”窗口的问题**",
+  "notes": "1.殴打一些bug",
   "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.5",
   "installer": {
     "name": "FrameGenManagerNext-2.6.5-win-Setup.exe",
