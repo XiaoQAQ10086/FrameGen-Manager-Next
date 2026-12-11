@@ -94,54 +94,71 @@ impl GameProcessProbe {
         }
 
         let wanted = format!("{stem}.exe").to_lowercase();
-        let Some(full_path) = std::path::absolute(exe_path)
-            .ok()
-            .map(|path| path.to_string_lossy().to_lowercase())
-        else {
+        let Some(full_path) = normalized_path_key(exe_path) else {
             return false;
         };
 
-        unsafe {
-            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
-                return false;
-            }
-            let snapshot = Handle(snapshot);
+        for_each_process(|entry| {
+            let name = utf16z(&entry.exe_file).to_lowercase();
+            name == wanted && process_matches(entry.process_id, &full_path)
+        })
+    }
 
-            let mut entry = ProcessEntry32W {
-                size: std::mem::size_of::<ProcessEntry32W>() as u32,
-                usage: 0,
-                process_id: 0,
-                default_heap_id: 0,
-                module_id: 0,
-                thread_count: 0,
-                parent_process_id: 0,
-                priority_class_base: 0,
-                flags: 0,
-                exe_file: [0; 260],
-            };
-
-            let mut more = Process32FirstW(snapshot.0, &mut entry) != 0;
-            while more {
-                let name = utf16z(&entry.exe_file).to_lowercase();
-                if name == wanted && process_matches(entry.process_id, &full_path) {
-                    return true;
-                }
-
-                entry.size = std::mem::size_of::<ProcessEntry32W>() as u32;
-                more = Process32NextW(snapshot.0, &mut entry) != 0;
-            }
+    /// Returns true when any accessible running process originates inside `directory`.
+    pub fn is_directory_running(directory: &Path) -> bool {
+        if directory.as_os_str().is_empty() || directory.parent().is_none() {
+            return false;
+        }
+        let Some(mut prefix) = normalized_path_key(directory) else {
+            return false;
+        };
+        if !prefix.ends_with('\\') {
+            prefix.push('\\');
         }
 
-        false
+        for_each_process(|entry| {
+            query_process_path_key(entry.process_id).is_some_and(|path| path.starts_with(&prefix))
+        })
     }
 }
 
-unsafe fn process_matches(process_id: u32, full_path: &str) -> bool {
+fn for_each_process(mut predicate: impl FnMut(&ProcessEntry32W) -> bool) -> bool {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
+            return false;
+        }
+        let snapshot = Handle(snapshot);
+
+        let mut entry = ProcessEntry32W {
+            size: std::mem::size_of::<ProcessEntry32W>() as u32,
+            usage: 0,
+            process_id: 0,
+            default_heap_id: 0,
+            module_id: 0,
+            thread_count: 0,
+            parent_process_id: 0,
+            priority_class_base: 0,
+            flags: 0,
+            exe_file: [0; 260],
+        };
+
+        let mut more = Process32FirstW(snapshot.0, &mut entry) != 0;
+        while more {
+            if predicate(&entry) {
+                return true;
+            }
+            entry.size = std::mem::size_of::<ProcessEntry32W>() as u32;
+            more = Process32NextW(snapshot.0, &mut entry) != 0;
+        }
+    }
+    false
+}
+
+fn query_process_path_key(process_id: u32) -> Option<String> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
     if process.is_null() {
-        // The name matched; a protected process must not be assumed stopped.
-        return true;
+        return None;
     }
     let process = Handle(process);
 
@@ -149,11 +166,32 @@ unsafe fn process_matches(process_id: u32, full_path: &str) -> bool {
     let mut size = buffer.len() as u32;
     let ok = unsafe { QueryFullProcessImageNameW(process.0, 0, buffer.as_mut_ptr(), &mut size) };
     if ok == 0 {
-        return true;
+        return None;
     }
 
-    let path = utf16z(&buffer[..size as usize]).to_lowercase();
-    path == full_path
+    normalized_path_key(Path::new(&utf16z(&buffer[..size as usize])))
+}
+
+fn process_matches(process_id: u32, full_path: &str) -> bool {
+    // Only fall back to true on an inaccessible process because `name == wanted`
+    // already matched an entry with the target game's executable filename.
+    query_process_path_key(process_id).is_none_or(|path| path == full_path)
+}
+
+fn normalized_path_key(path: &Path) -> Option<String> {
+    let absolute = std::path::absolute(path).ok()?;
+    let mut text = absolute.to_string_lossy().replace('/', "\\");
+    let lower = text.to_ascii_lowercase();
+    if lower.starts_with("\\\\?\\unc\\") {
+        text = format!("\\\\{}", &text[8..]);
+    } else if lower.starts_with("\\\\?\\") {
+        text = text[4..].to_string();
+    }
+    let mut normalized = text.to_lowercase();
+    while normalized.len() > 3 && normalized.ends_with('\\') {
+        normalized.pop();
+    }
+    Some(normalized)
 }
 
 fn utf16z(units: &[u16]) -> String {
