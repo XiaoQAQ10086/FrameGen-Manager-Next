@@ -19,7 +19,7 @@
 
 - 新增动画必须引用上述变量，不直接写 `ms` 或自定义 `cubic-bezier`。
 - 进度轮询的 200ms 定时器属于业务节拍，不是动效。
-- 弹窗背景固定 `blur(6px) saturate(1.02)` + `rgba(16,24,40,.10)` 遮罩，只整体淡入，不逐帧改半径。
+- 弹窗背景使用纯半透明深色遮罩（禁用全屏 `backdrop-filter: blur`，避免软件合成模式下弹窗内滚动每帧触发全屏 CPU 高斯模糊掉帧），弹窗本体与内嵌滚动区保持实色不透明背景并启用 `contain: layout paint` / `contain: content`。
 - 卡片入场按 `animation-delay: min(index * 35ms, 350ms)` 错峰；侧栏面板 0/25/50/75ms。
 - `@media (prefers-reduced-motion: reduce)` 下所有动画/过渡压到 0.01ms。
 
@@ -28,7 +28,7 @@
 - 圆角：`--radius-sm:8px`（控件/下拉项）、`--radius-md:12px`（内嵌卡片/菜单）、`--radius-lg:16px`（主卡片/面板/弹窗）；胶囊/开关/进度条保留 999px。
 - 间距：`--space-1:4px` … `--space-8:32px`，所有 padding/margin/gap 均引用 token。
 - 状态色：success / danger / launch 各有语义 token；内容卡片使用 `--card` 实色，暗色下为深色面板。
-- 玻璃只用于 modal overlay（6px blur）；内容卡片、表单、日志、进度卡均为实色。
+- 禁用整屏 `backdrop-filter` 模糊；内容卡片、表单、弹窗、滚动区、日志、进度卡均为实色，保证软件合成下高刷流畅。
 
 ## 主题（2.4.9）
 

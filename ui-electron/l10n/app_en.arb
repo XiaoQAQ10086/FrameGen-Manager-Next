@@ -744,5 +744,8 @@
   "errGameRunning": "The game is still running. Close it completely and try again.",
   "errFileLocked": "The file is locked by another program and cannot be modified or deleted.",
   "errManifestMissing": "No backup manifest was found for this directory, so it cannot be restored automatically.",
-  "errAccessDeniedPath": "Cannot modify or delete file (access denied or in use): {path}"
+  "errAccessDeniedPath": "Cannot modify or delete file (access denied or in use): {path}",
+  "aboutSoftwareRendering": "Compatibility rendering (disable GPU acceleration)",
+  "aboutSoftwareRenderingHint": "GPU acceleration is enabled by default for high-refresh-rate scrolling. Enable and restart only if global NVIDIA sharpening/FXAA causes visual corruption.",
+  "settingsRestartRequired": "Settings saved. Restart the app to take effect."
 }

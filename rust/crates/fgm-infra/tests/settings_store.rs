@@ -28,6 +28,7 @@ fn settings_round_trip() {
         auto_install_reframework: false,
         local_covers_only: true,
         announcement_seen: "preview".to_string(),
+        software_rendering: true,
     };
 
     store.save(&settings).unwrap();
@@ -77,7 +78,9 @@ fn explicit_light_theme_is_kept_on_schema_four() {
     .unwrap();
     let store = SettingsStore::new(&path);
 
-    assert_eq!(store.load().unwrap().theme, "light");
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.theme, "light");
+    assert!(!loaded.software_rendering);
 }
 
 #[test]

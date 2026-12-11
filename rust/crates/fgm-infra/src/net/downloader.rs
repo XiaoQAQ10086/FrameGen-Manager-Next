@@ -32,6 +32,14 @@ impl Downloader {
         winhttp::download_to_fast(url, destination, &AtomicBool::new(false))
     }
 
+    pub fn download_fast_cancellable(
+        url: &str,
+        destination: &Path,
+        cancelled: &AtomicBool,
+    ) -> Result<u64, AppError> {
+        winhttp::download_to_fast(url, destination, cancelled)
+    }
+
     // WinINET follows the same proxy/TLS settings as the launcher UI.
     pub fn download_wininet(url: &str, destination: &Path) -> Result<u64, AppError> {
         if let Some(parent) = destination.parent() {

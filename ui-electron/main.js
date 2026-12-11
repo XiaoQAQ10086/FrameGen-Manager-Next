@@ -8,13 +8,6 @@ const { performance } = require('node:perf_hooks');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-features', 'Autofill,Translate,MediaRouter');
-// Pure 2D desktop shell (webgl is already disabled). Disabling Chromium GPU
-// compositing avoids NVIDIA driver post-processing (NIS/MFAA/FXAA) and MPO
-// partial-swap feedback loops that progressively corrupt the window surface,
-// while also eliminating the Chromium GPU child process memory/VRAM overhead.
-if (process.env.FGM_GPU !== '1') {
-  app.disableHardwareAcceleration();
-}
 
 const packaged = app.isPackaged;
 if (!packaged) app.commandLine.appendSwitch('force-renderer-accessibility');
@@ -55,18 +48,36 @@ process.env.FGM_DATA_DIR ||= packaged
   : path.join(__dirname, 'data');
 process.env.FGM_PACKS_DIR ||= path.join(appRoot, 'packs');
 
+function readAppSettings() {
+  try {
+    return JSON.parse(
+      fs.readFileSync(path.join(process.env.FGM_DATA_DIR, 'config', 'app.json'), 'utf8'),
+    );
+  } catch {
+    return {};
+  }
+}
+
+// Keep GPU compositing enabled by default for native high-refresh-rate scrolling.
+// Disable partial swap & MPO video overlays to break NVIDIA global FXAA/sharpening
+// feedback loops, while keeping software rendering available as an opt-in fallback.
+const bootSettings = readAppSettings();
+const useSoftwareRendering =
+  process.env.FGM_GPU !== '1'
+  && (process.env.FGM_SW_RENDER === '1' || bootSettings.softwareRendering === true);
+if (useSoftwareRendering) {
+  app.disableHardwareAcceleration();
+} else {
+  app.commandLine.appendSwitch('ui-disable-partial-swap');
+  app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
+}
+
 const LIGHT_WINDOW_BACKGROUND = '#F3F6FB';
 const DARK_WINDOW_BACKGROUND = '#0D141F';
 
 function settingsTheme() {
-  try {
-    const settings = JSON.parse(
-      fs.readFileSync(path.join(process.env.FGM_DATA_DIR, 'config', 'app.json'), 'utf8'),
-    );
-    return settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system';
-  } catch {
-    return 'system';
-  }
+  const settings = readAppSettings();
+  return settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system';
 }
 
 function themedWindowBackground(theme = settingsTheme()) {

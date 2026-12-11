@@ -509,7 +509,10 @@ const ZH = {
   "errGameRunning": "游戏仍在运行，请先彻底关闭游戏后再重试。",
   "errFileLocked": "文件正在被其他程序占用，无法修改或删除。",
   "errManifestMissing": "未找到备份还原记录，无法自动还原。",
-  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}"
+  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}",
+  "aboutSoftwareRendering": "兼容渲染模式（关闭硬件加速）",
+  "aboutSoftwareRenderingHint": "默认启用 GPU 硬件加速以获得高刷流畅滚动；若 NVIDIA 驱动全局锐化/FXAA 导致界面异常花屏，可开启此项并重启软件。",
+  "settingsRestartRequired": "设置已保存，重启软件后生效。"
 };
 const EN = {
   "appTitle": "FrameGen Manager-Next",
@@ -1021,7 +1024,10 @@ const EN = {
   "errGameRunning": "The game is still running. Close it completely and try again.",
   "errFileLocked": "The file is locked by another program and cannot be modified or deleted.",
   "errManifestMissing": "No backup manifest was found for this directory, so it cannot be restored automatically.",
-  "errAccessDeniedPath": "Cannot modify or delete file (access denied or in use): {path}"
+  "errAccessDeniedPath": "Cannot modify or delete file (access denied or in use): {path}",
+  "aboutSoftwareRendering": "Compatibility rendering (disable GPU acceleration)",
+  "aboutSoftwareRenderingHint": "GPU acceleration is enabled by default for high-refresh-rate scrolling. Enable and restart only if global NVIDIA sharpening/FXAA causes visual corruption.",
+  "settingsRestartRequired": "Settings saved. Restart the app to take effect."
 };
 
 let current = 'zh';

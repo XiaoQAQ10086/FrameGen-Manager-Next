@@ -2,14 +2,14 @@
 
 ## Rust 迁移状态（Phase 5）
 
-- `fgm-infra/src/updates/update_checker.rs`：按顺序尝试清单 URL，解析 `version/notes/pageUrl/installer`；版本比较忽略 `v` 前缀和构建元数据。
+- `fgm-infra/src/updates/update_checker.rs`：并发竞速全部清单 URL（`download_fast_cancellable`，任一线路率先返回合法 `UpdateManifest` 即取消其余请求并立即返回），解析 `version/notes/pageUrl/installer`；版本比较忽略 `v` 前缀和构建元数据；全部返回 404 时返回 `UpdateNotFound`。
 - `fgm-infra/src/updates/update_source.rs`：默认清单地址为 `https://raw.githubusercontent.com/XiaoQAQ10086/FrameGen-Manager-Next/main/update.json`，按 GitHub raw → `ghfast.top` → `gh-proxy.com` → `ghproxy.net` 顺序尝试；GitHub 下载链接自动展开同样的代理线路（代理优先、官方直连兜底）。
 - `fgm-infra/src/updates/update_downloader.rs`：按 `installer.urls` 逐条尝试（每条先展开镜像），写入 `%TEMP%\FrameGen-Manager-Next\updates\<version>\<name>.part`；大小和 SHA-256 都匹配才改名为最终文件，失败删除并换下一个镜像。
 - `fgm-infra/src/updates/update_launcher.rs`：只接受位于更新临时目录、扩展名 `.exe` 且文件名含 `Setup` 的文件，随后通过 `ProcessLauncher` 分离启动安装包。
 - `fgm-infra/src/process/process_launcher.rs`：`launch_detached` 启动安装包；`open_url` 只接受 http/https 并通过 `rundll32 url.dll,FileProtocolHandler` 打开系统浏览器。
 - 下载基于 `fgm-infra/src/net` 的 WinHTTP，支持重定向、取消和进度回调。
 - `fgm-ffi/src/commands_update.rs`：`fgm_update_check_json`、`fgm_update_download_json`（返回路径与 `portable`）、`fgm_update_install_json`、`fgm_update_open_json`。
-- Electron：关于页“更新”卡片手动检查（`force: true`）后打开更新弹窗，显示当前/最新版本、更新说明（由 `renderer/markdown.js` + `markdown.css` 按 GitHub 风格 Markdown 渲染标题、嵌套列表、粗体/斜体/删除线、行内代码、代码块、引用、分隔线与安全 `https://` 外链，先转义原始 HTML 防止 XSS；内容再长也不会截断，固定 `max-height: min(48vh, 400px)` 在弹窗内平滑滚动）、夸克网盘与百度网盘按钮；下载在弹窗内显示进度条、百分比与实时速度（500ms 轮询 `operation.progress`，防重入、窗口隐藏暂停），取消按钮立即请求 `operation.cancel` 并关闭弹窗，下载器随即删除 `.part` 临时文件。安装版下载完成后启动安装包，便携版只提示手动替换。
+- Electron：关于页“检查更新”点击后立即进入禁用加载态（旋转图标 + “检查中...”文案并弹出左下角进度条，防止重复点击），检查完成后弹窗（`force: true`）或提示已是最新；打开更新弹窗显示当前/最新版本、更新说明（由 `renderer/markdown.js` + `markdown.css` 按 GitHub 风格 Markdown 渲染标题、嵌套列表、粗体/斜体/删除线、行内代码、代码块、引用、分隔线与安全 `https://` 外链，先转义原始 HTML 防止 XSS；内容再长也不会截断，固定 `max-height: min(48vh, 400px)` 搭配不透明滚动区与 `contain: content` 在弹窗内高刷平滑滚动）、夸克网盘与百度网盘按钮；下载在弹窗内显示进度条、百分比与实时速度（500ms 轮询 `operation.progress`，防重入、窗口隐藏暂停），取消按钮立即请求 `operation.cancel` 并关闭弹窗，下载器随即删除 `.part` 临时文件。安装版下载完成后启动安装包，便携版只提示手动替换。
 - 自动检查结果在 `state/update-check.json` 缓存 24 小时；24 小时内启动不再联网，关于页手动检查始终强制刷新。缓存保存完整 manifest，下载时可直接复用，避免重复检查。缓存写入的 `current_version` 与当前运行版本不一致时直接失效：用户升级后不会继续复用旧版本留下的“有更新”结果。
 - 卸载时 Inno `[UninstallDelete]` 清理 `%TEMP%\FrameGen-Manager-Next`；`%LOCALAPPDATA%\FrameGen-Manager-Next` 由卸载结束时的确认框决定是否删除（静默卸载保留）。
 - 启动后延迟静默检查一次；结果按 24 小时缓存。`update.json` 由发布脚本生成。

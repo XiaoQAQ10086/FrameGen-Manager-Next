@@ -181,7 +181,7 @@ function renderImages(announcement) {
         .map(
           (image) => `
         <figure class="announcement-figure ${image.layout === 'portrait' ? 'portrait' : 'wide'}">
-          <img src="${esc(image.src)}" alt="${esc(text(image.alt))}" width="${Number(image.width) || ''}" height="${Number(image.height) || ''}" loading="lazy" />
+          <img src="${esc(image.src)}" alt="${esc(text(image.alt))}" width="${Number(image.width) || ''}" height="${Number(image.height) || ''}" loading="lazy" decoding="async" />
           ${text(image.caption) ? `<figcaption>${inline(text(image.caption))}</figcaption>` : ''}
         </figure>`,
         )

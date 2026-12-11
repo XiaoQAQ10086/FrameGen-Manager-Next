@@ -22,6 +22,9 @@ pub struct AppSettings {
     /// Last announcement id acknowledged by the user. Empty means none yet.
     #[serde(default)]
     pub announcement_seen: String,
+    /// Opt-in CPU software rendering for GPUs whose driver overrides (e.g. global FXAA/sharpening) corrupt GPU compositing.
+    #[serde(default)]
+    pub software_rendering: bool,
 }
 
 impl Default for AppSettings {
@@ -35,6 +38,7 @@ impl Default for AppSettings {
             auto_install_reframework: true,
             local_covers_only: false,
             announcement_seen: String::new(),
+            software_rendering: false,
         }
     }
 }

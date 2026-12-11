@@ -128,6 +128,8 @@ select { min-width: 160px; }
   animation: spin .75s linear infinite;
 }
 .spinner { width: 14px; height: 14px; flex: 0 0 auto; border: 2px solid rgba(0, 122, 255, .2); border-top-color: var(--accent); border-radius: 50%; animation: spin .75s linear infinite; }
+.btn.btn-loading { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: progress; }
+.btn-spinner { width: 13px; height: 13px; flex: 0 0 auto; border: 2px solid rgba(255, 255, 255, .42); border-top-color: currentColor; border-radius: 50%; animation: spin .75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .game-card:hover { transform: translateY(-2px); }
 .toast { animation: toastIn .26s cubic-bezier(.22, 1, .36, 1) both; }

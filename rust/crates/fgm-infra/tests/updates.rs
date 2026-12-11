@@ -58,6 +58,44 @@ fn checks_and_downloads_an_update() {
     let _ = fs::remove_dir_all(dir.path());
 }
 
+#[test]
+fn races_multiple_update_sources_and_returns_fastest_success() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0_u8; 1024];
+        let _ = stream.read(&mut request);
+        let body = format!(
+            r#"{{"version":"2.6.5","notes":"ok","installer":{{"name":"Setup.exe","size":5,"sha256":"{HELLO_SHA256}","urls":[]}}}}"#
+        );
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+
+    // Reserve a closed port so the first URL fails quickly while the second succeeds concurrently.
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead_port = closed.local_addr().unwrap().port();
+    drop(closed);
+
+    let info = UpdateChecker::check(
+        &[
+            format!("http://127.0.0.1:{dead_port}/update.json"),
+            format!("http://127.0.0.1:{port}/update.json"),
+        ],
+        "2.6.4",
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert!(info.available);
+    assert_eq!(info.manifest.version, "2.6.5");
+    let _ = server.join();
+}
+
 struct TestDir(PathBuf);
 
 impl TestDir {

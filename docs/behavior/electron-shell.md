@@ -6,7 +6,7 @@
 
 - Electron 主进程持有唯一窗口；Rust 核心通过 `fgm-node`（napi-rs）以 `.node` 插件加载。
 - 渲染进程是 `ui-electron/renderer/` 下的静态 HTML/CSS/JS；`contextIsolation=true`、`nodeIntegration=false`、`sandbox=true`。
-- 默认调用 `app.disableHardwareAcceleration()` 走纯软件合成（可用 `FGM_GPU=1` 临时覆盖）：界面无 WebGL/3D/视频，规避 NVIDIA 驱动全局锐化/MFAA/FXAA 与 Windows MPO 局部重绘导致的窗口渐进花屏，同时消除 Chromium GPU 子进程的内存与显存占用、避免干扰运行中的游戏。
+- 默认保持 GPU 硬件加速开启，确保 120Hz/144Hz/180Hz/240Hz 等高刷显示器上的滚动与合成流畅；同时通过 `--ui-disable-partial-swap` 与 `--disable-direct-composition-video-overlays` 规避 NVIDIA 驱动全局锐化/FXAA 与 Windows MPO 局部重绘导致的渐进花屏。若个别驱动环境仍有画面异常，可在「关于 → 外观」中开启 `softwareRendering`（兼容渲染模式，或通过环境变量 `FGM_SW_RENDER=1`）回退至 `app.disableHardwareAcceleration()`（重启生效）。
 - `preload.js` 只暴露 `window.fgm.call(name, payload)` 与 `openUrl(url)`；渲染进程不接触 Node、文件系统或原生模块。
 - 不使用 sidecar、本地 HTTP、WebSocket 或 JSON 行协议。
 - 数据目录：开发时 `ui-electron/data`（可用 `FGM_DATA_DIR` 覆盖）；打包后为 exe 同目录 `userdata`。资产包目录：开发时仓库 `packs/`，打包后 exe 同目录 `packs/`。
@@ -46,7 +46,7 @@
 - 下拉选择器使用旧版 `custom-select` 行为：隐藏原生 `<select>`，用胶囊按钮 + body 级浮层菜单；选中项用强调色浅底加粗，不再显示 ✓；点击外部/Esc/滚动关闭。
 - 帧生成页：列表头 + 340px 侧栏（GPU/HAGS、显卡型号伪装、资产文件夹、来源）+ 游戏卡片。
 - 游戏卡片：52×70 封面/首字母、名称、来源/API/状态徽章、盘符大写路径、部署/启动/打开目录/移除。
-- 部署弹窗：旧版样式（封面头部、左标签 + 右下拉）、背景 6px 模糊 + 10% 遮罩、淡入缩放；选项暂只把代理槽传给后端。
+- 部署/更新/公告弹窗：纯色暗化遮罩（无全屏 `backdrop-filter` 模糊）+ 不透明卡片主体 + 独立滚动层（`will-change: scroll-position`），保证高刷屏上下滚动流畅。
 - 动效：`motion.css` 统一提供页面/面板/卡片入场、导航滑动、按钮按压、弹窗、Toast、缩略图淡入；遵循 `prefers-reduced-motion`。
 
 ## 打包与体积

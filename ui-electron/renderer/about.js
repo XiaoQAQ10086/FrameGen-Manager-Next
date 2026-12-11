@@ -1,4 +1,4 @@
-import { $, call, esc, state, toast } from './core.js';
+import { $, call, esc, hideProgress, showProgress, state, toast } from './core.js';
 import { t } from './l10n.js';
 import { applyTheme } from './theme.js';
 import { showUpdateDialog } from './update.js';
@@ -6,6 +6,7 @@ import { showUpdateDialog } from './update.js';
 let settings = {};
 let paths = {};
 let version = '';
+let checkingUpdate = false;
 
 const BILIBILI_URL = 'https://space.bilibili.com/627382426?spm_id_from=333.1369.0.0';
 const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAA8FdJN02m2c0E7n6Hm-vAdyBus6OxreOePrDWQHucoq7c5pmkVqBzjCu09qdjFN0b?from_tab_name=main&vid=7713081765314036969';
@@ -56,6 +57,8 @@ export async function renderAbout(root) {
             ${themeChoice('dark', t('themeDark'))}
           </div>
           <p class="hint">${t('appearanceHint')}</p>
+          <div class="kv2"><span>${t('aboutSoftwareRendering')}<br><small class="muted">${t('aboutSoftwareRenderingHint')}</small></span>
+            <label class="switch"><input type="checkbox" data-setting="softwareRendering" ${settings.softwareRendering ? 'checked' : ''}><span></span></label></div>
         </section>
         <section class="panel">
           <div class="ctitle">${t('authorMediaTitle')}</div>
@@ -111,7 +114,7 @@ function bind(root) {
     };
     try {
       await call('settings.set', settings);
-      toast(t('settingsSaved'));
+      toast(input.dataset.setting === 'softwareRendering' ? t('settingsRestartRequired') : t('settingsSaved'));
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -146,6 +149,12 @@ function bind(root) {
       } else if (action === 'licenses') {
         await call('openFolder', { which: 'licenses' });
       } else if (action === 'update') {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        target.disabled = true;
+        target.classList.add('btn-loading');
+        target.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(t('updateChecking'))}</span>`;
+        showProgress(t('updateChecking'), false);
         try {
           const reply = await call('update.check', { force: true });
           if (!reply.available) {
@@ -155,6 +164,14 @@ function bind(root) {
           }
         } catch (error) {
           toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+        } finally {
+          checkingUpdate = false;
+          hideProgress();
+          if (target.isConnected) {
+            target.disabled = false;
+            target.classList.remove('btn-loading');
+            target.textContent = t('aboutCheckUpdates');
+          }
         }
       }
     } catch (error) {

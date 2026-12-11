@@ -511,5 +511,8 @@
   "errGameRunning": "游戏仍在运行，请先彻底关闭游戏后再重试。",
   "errFileLocked": "文件正在被其他程序占用，无法修改或删除。",
   "errManifestMissing": "未找到备份还原记录，无法自动还原。",
-  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}"
+  "errAccessDeniedPath": "无法修改或删除文件（权限不足或被占用）：{path}",
+  "aboutSoftwareRendering": "兼容渲染模式（关闭硬件加速）",
+  "aboutSoftwareRenderingHint": "默认启用 GPU 硬件加速以获得高刷流畅滚动；若 NVIDIA 驱动全局锐化/FXAA 导致界面异常花屏，可开启此项并重启软件。",
+  "settingsRestartRequired": "设置已保存，重启软件后生效。"
 }

@@ -116,6 +116,7 @@ impl DiagnosticsService {
                 "showCovers": settings.show_covers,
                 "localCoversOnly": settings.local_covers_only,
                 "autoInstallReframework": settings.auto_install_reframework,
+                "softwareRendering": settings.software_rendering,
             },
             "library": library,
         });
