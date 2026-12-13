@@ -94,12 +94,16 @@ impl Dlss5Service {
         } else {
             let expected = Self::proxy_for(api)?;
             let chosen = proxy_override.unwrap_or(expected);
-            if !proxy_allowed(api, chosen) {
-                return Err(
-                    AppError::new(ErrorCode::InvalidArgument).with("proxy", chosen.to_string())
-                );
-            }
-            Some(chosen)
+            let Some(canonical) = canonical_proxy(api, chosen) else {
+                return Err(AppError::new(ErrorCode::InvalidArgument)
+                    .with("api", api_key(api))
+                    .with("proxy", chosen.to_string())
+                    .with(
+                        "reason",
+                        "proxy module is not compatible with the selected graphics API",
+                    ));
+            };
+            Some(canonical)
         };
         let setup_source = installer_source(&pack.steps).ok_or_else(|| {
             AppError::new(ErrorCode::PackInvalid)
@@ -144,6 +148,7 @@ impl Dlss5Service {
                     .is_ok_and(|hash| hash.eq_ignore_ascii_case(&module_hash));
                 if !same_module {
                     return Err(AppError::new(ErrorCode::Conflict)
+                        .with("module", proxy_module)
                         .with("path", proxy_path.display().to_string())
                         .with("reason", "the target module belongs to another program"));
                 }
@@ -278,15 +283,19 @@ impl Dlss5Service {
     }
 }
 
-fn proxy_allowed(api: GraphicsApi, proxy: &str) -> bool {
-    match api {
-        GraphicsApi::Dx12 => proxy == "dxgi.dll" || proxy == "d3d12.dll",
-        GraphicsApi::Dx11 => proxy == "dxgi.dll" || proxy == "d3d11.dll",
-        GraphicsApi::Dx10 => proxy == "dxgi.dll" || proxy == "d3d10.dll",
-        GraphicsApi::Dx9 => proxy == "d3d9.dll",
-        GraphicsApi::OpenGl => proxy == "opengl32.dll",
-        GraphicsApi::Vulkan | GraphicsApi::Unknown => false,
-    }
+fn canonical_proxy(api: GraphicsApi, proxy: &str) -> Option<&'static str> {
+    let allowed: &[&'static str] = match api {
+        GraphicsApi::Dx12 => &["dxgi.dll", "d3d12.dll"],
+        GraphicsApi::Dx11 => &["dxgi.dll", "d3d11.dll"],
+        GraphicsApi::Dx10 => &["dxgi.dll", "d3d10.dll"],
+        GraphicsApi::Dx9 => &["d3d9.dll"],
+        GraphicsApi::OpenGl => &["opengl32.dll"],
+        GraphicsApi::Vulkan | GraphicsApi::Unknown => &[],
+    };
+    allowed
+        .iter()
+        .copied()
+        .find(|candidate| candidate.eq_ignore_ascii_case(proxy))
 }
 
 fn api_key(api: GraphicsApi) -> &'static str {
@@ -351,5 +360,46 @@ mod tests {
             "opengl32.dll"
         );
         assert!(Dlss5Service::proxy_for(GraphicsApi::Unknown).is_err());
+    }
+
+    #[test]
+    fn enforces_proxy_compatibility_per_api() {
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx12, "dxgi.dll"),
+            Some("dxgi.dll")
+        );
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx12, "D3D12.DLL"),
+            Some("d3d12.dll")
+        );
+        assert_eq!(canonical_proxy(GraphicsApi::Dx12, "d3d11.dll"), None);
+        assert_eq!(canonical_proxy(GraphicsApi::Dx12, "d3d9.dll"), None);
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx11, "dxgi.dll"),
+            Some("dxgi.dll")
+        );
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx11, "d3d11.dll"),
+            Some("d3d11.dll")
+        );
+        assert_eq!(canonical_proxy(GraphicsApi::Dx11, "d3d12.dll"), None);
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx10, "dxgi.dll"),
+            Some("dxgi.dll")
+        );
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx10, "d3d10.dll"),
+            Some("d3d10.dll")
+        );
+        assert_eq!(
+            canonical_proxy(GraphicsApi::Dx9, "d3d9.dll"),
+            Some("d3d9.dll")
+        );
+        assert_eq!(canonical_proxy(GraphicsApi::Dx9, "dxgi.dll"), None);
+        assert_eq!(
+            canonical_proxy(GraphicsApi::OpenGl, "opengl32.dll"),
+            Some("opengl32.dll")
+        );
+        assert_eq!(canonical_proxy(GraphicsApi::Vulkan, "dxgi.dll"), None);
     }
 }

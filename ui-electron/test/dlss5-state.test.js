@@ -41,13 +41,66 @@ test('tileStateTag distinguishes warning states from installed', async () => {
 });
 
 test('autoProxy avoids occupied slots and formats conflict summaries', async () => {
-  const { autoProxy, formatConflictSummary } = await import(stateUrl);
+  const { allowedProxiesForApi, autoProxy, formatConflictSummary } = await import(stateUrl);
+
+  assert.deepEqual(allowedProxiesForApi('dx12'), ['dxgi.dll', 'd3d12.dll']);
+  assert.deepEqual(allowedProxiesForApi('dx11'), ['dxgi.dll', 'd3d11.dll']);
+  assert.deepEqual(allowedProxiesForApi('dx10'), ['dxgi.dll', 'd3d10.dll']);
+  assert.deepEqual(allowedProxiesForApi('dx9'), ['d3d9.dll']);
+  assert.deepEqual(allowedProxiesForApi('opengl'), ['opengl32.dll']);
+  assert.deepEqual(allowedProxiesForApi('vulkan'), []);
 
   assert.equal(autoProxy('dx12', new Set(['dxgi.dll']), stubT), 'd3d12.dll');
   assert.equal(autoProxy('dx11', new Set(['dxgi.dll']), stubT), 'd3d11.dll');
+  assert.equal(autoProxy('dx12', new Map([['dxgi.dll', 'framegen'], ['d3d12.dll', 'other']]), stubT), '');
   assert.equal(autoProxy('vulkan', new Set(), stubT), 'optionOff');
 
   assert.equal(formatConflictSummary([], stubT), 'dlss5Uninstalled');
   const summary = formatConflictSummary(['a.fx', 'b.fx', 'c.fx', 'd.fx'], stubT);
   assert.ok(summary.includes('a.fx, b.fx, c.fx (+1)'));
+});
+
+test('buildProxySelectState filters proxies by API, disables occupied slots, and resets stale selection', async () => {
+  const { buildProxySelectState } = await import(stateUrl);
+  const ownerLabel = (owner) => `owner:${owner}`;
+
+  const dx12 = buildProxySelectState('dx12', new Map([['dxgi.dll', 'framegen']]), 'd3d12.dll', stubT, ownerLabel);
+  assert.equal(dx12.disabled, false);
+  assert.equal(dx12.allOccupied, false);
+  assert.equal(dx12.selectedValue, 'd3d12.dll');
+  assert.deepEqual(dx12.options.map((opt) => [opt.value, opt.disabled]), [
+    ['auto', false],
+    ['dxgi.dll', true],
+    ['d3d12.dll', false],
+  ]);
+  assert.ok(dx12.options[1].label.includes('owner:framegen'));
+
+  // Switching from DX12 (d3d12.dll) to DX11 drops d3d12.dll and resets selection to auto.
+  const dx11 = buildProxySelectState('dx11', new Map(), 'd3d12.dll', stubT, ownerLabel);
+  assert.equal(dx11.selectedValue, 'auto');
+  assert.deepEqual(dx11.options.map((opt) => opt.value), ['auto', 'dxgi.dll', 'd3d11.dll']);
+
+  // All compatible slots occupied flags allOccupied and disables every entry.
+  const allBusy = buildProxySelectState(
+    'dx12',
+    new Map([['dxgi.dll', 'framegen'], ['d3d12.dll', 'other']]),
+    'auto',
+    stubT,
+    ownerLabel,
+  );
+  assert.equal(allBusy.allOccupied, true);
+  assert.equal(allBusy.selectedValue, 'auto');
+  assert.ok(allBusy.options.every((opt) => opt.disabled));
+  assert.ok(allBusy.occupiedSummary.includes('dxgi.dll'));
+  assert.ok(allBusy.occupiedSummary.includes('d3d12.dll'));
+
+  // Vulkan and unknown APIs disable the proxy selector.
+  const vulkan = buildProxySelectState('vulkan', new Map(), 'dxgi.dll', stubT, ownerLabel);
+  assert.equal(vulkan.disabled, true);
+  assert.equal(vulkan.selectedValue, 'auto');
+  assert.equal(vulkan.options.length, 1);
+
+  const unknown = buildProxySelectState('', new Map(), 'dxgi.dll', stubT, ownerLabel);
+  assert.equal(unknown.disabled, true);
+  assert.equal(unknown.selectedValue, 'auto');
 });

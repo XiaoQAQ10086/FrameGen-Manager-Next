@@ -30,17 +30,91 @@ export function dlss5ActionMeta(reply, t) {
   };
 }
 
+const API_PROXIES = {
+  dx12: ['dxgi.dll', 'd3d12.dll'],
+  dx11: ['dxgi.dll', 'd3d11.dll'],
+  dx10: ['dxgi.dll', 'd3d10.dll'],
+  dx9: ['d3d9.dll'],
+  opengl: ['opengl32.dll'],
+};
+
+function toOccupiedMap(occupiedProxies) {
+  if (occupiedProxies instanceof Map) return occupiedProxies;
+  const map = new Map();
+  if (occupiedProxies && typeof occupiedProxies[Symbol.iterator] === 'function') {
+    for (const item of occupiedProxies) {
+      map.set(String(item).toLowerCase(), 'other');
+    }
+  }
+  return map;
+}
+
+export function allowedProxiesForApi(api) {
+  const key = String(api || '').toLowerCase();
+  return API_PROXIES[key] ? [...API_PROXIES[key]] : [];
+}
+
 export function autoProxy(api, occupiedProxies, t) {
-  if (!api) return '—';
-  if (api === 'vulkan') return t('optionOff');
-  const candidates = {
-    dx12: ['dxgi.dll', 'd3d12.dll'],
-    dx11: ['dxgi.dll', 'd3d11.dll'],
-    dx10: ['dxgi.dll', 'd3d10.dll'],
-    dx9: ['d3d9.dll'],
-    opengl: ['opengl32.dll'],
-  }[api] || ['dxgi.dll'];
-  return candidates.find((name) => !occupiedProxies.has(name)) || candidates[0];
+  const key = String(api || '').toLowerCase();
+  if (!key) return '—';
+  if (key === 'vulkan') return t('optionOff');
+  const candidates = API_PROXIES[key];
+  if (!candidates?.length) return '—';
+  const occupied = toOccupiedMap(occupiedProxies);
+  return candidates.find((name) => !occupied.has(name)) || '';
+}
+
+export function buildProxySelectState(api, occupiedProxies, currentValue, t, ownerLabel = (owner) => owner) {
+  const key = String(api || '').toLowerCase();
+  if (!key) {
+    return {
+      disabled: true,
+      allOccupied: false,
+      selectedValue: 'auto',
+      occupiedSummary: '',
+      options: [{ value: 'auto', label: '—', disabled: false }],
+    };
+  }
+  if (key === 'vulkan') {
+    return {
+      disabled: true,
+      allOccupied: false,
+      selectedValue: 'auto',
+      occupiedSummary: '',
+      options: [{ value: 'auto', label: t('dlss5ProxyVulkan'), disabled: false }],
+    };
+  }
+  const candidates = API_PROXIES[key] || [];
+  const occupied = toOccupiedMap(occupiedProxies);
+  const autoName = candidates.find((name) => !occupied.has(name)) || '';
+  const allOccupied = candidates.length > 0 && !autoName;
+  const options = [
+    {
+      value: 'auto',
+      label: allOccupied ? t('dlss5ProxyAllBusy') : t('dlss5ProxyAuto', { proxy: autoName }),
+      disabled: allOccupied,
+    },
+    ...candidates.map((name) => {
+      const owner = occupied.get(name);
+      return {
+        value: name,
+        label: owner ? `${name} · ${ownerLabel(owner)}` : name,
+        disabled: Boolean(owner),
+      };
+    }),
+  ];
+  const validCurrent = options.some((opt) => opt.value === currentValue && !opt.disabled);
+  const occupiedSummary = candidates
+    .filter((name) => occupied.has(name))
+    .map((name) => `${name} · ${ownerLabel(occupied.get(name))}`)
+    .join(', ');
+  return {
+    disabled: false,
+    allOccupied,
+    selectedValue: validCurrent ? currentValue : 'auto',
+    occupiedSummary,
+    options,
+  };
 }
 
 export function formatConflictSummary(conflicts, t) {

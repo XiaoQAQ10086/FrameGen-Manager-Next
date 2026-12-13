@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -8,11 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::AtomicFile;
 use crate::paths::AppPaths;
-use crate::platform::registry::{HKEY_LOCAL_MACHINE, read_string};
 use crate::process::ProcessRunner;
 
 use super::gpu_info::GpuInfo;
 use super::hags::{HagsProbe, HagsState};
+use super::live_adapter::{self, VENDOR_AMD, VENDOR_INTEL, VENDOR_NVIDIA};
 
 const MEMORY_TTL: Duration = Duration::from_secs(60);
 const DISK_TTL_SECONDS: u64 = 24 * 60 * 60;
@@ -82,34 +82,44 @@ impl GpuDetector {
     }
 
     pub fn detect() -> Option<GpuInfo> {
-        let result = ProcessRunner::run(
-            Path::new("nvidia-smi.exe"),
-            &[
-                "--query-gpu=name,driver_version".to_string(),
-                "--format=csv,noheader".to_string(),
-            ],
-            None,
-            Duration::from_secs(5),
-            &AtomicBool::new(false),
-        )
-        .ok()?;
-
-        if !result.timed_out && result.exit_code == 0 {
-            for line in result.standard_output.lines() {
-                if let Some(info) = Self::parse_line(line) {
-                    return Some(info);
-                }
-            }
+        let live = live_adapter::detect_primary_adapter();
+        if live
+            .as_ref()
+            .is_none_or(|adapter| adapter.vendor_id == VENDOR_NVIDIA)
+            && let Some(nvidia) = query_nvidia_smi()
+        {
+            return Some(nvidia);
         }
-        registry_adapter().map(|(name, driver)| Self::classify(&name, &driver))
+        live.map(|adapter| {
+            Self::classify_with_vendor(
+                Some(adapter.vendor_id),
+                &adapter.name,
+                &adapter.driver_version,
+            )
+        })
     }
 
     pub fn classify(name: &str, driver_version: &str) -> GpuInfo {
+        Self::classify_with_vendor(None, name, driver_version)
+    }
+
+    pub(crate) fn classify_with_vendor(
+        vendor_id: Option<u32>,
+        name: &str,
+        driver_version: &str,
+    ) -> GpuInfo {
         let upper = name.to_uppercase();
-        let route = if upper.contains("RTX 50") || upper.contains("RTX 40") {
-            GpuRoute::NotNeeded
-        } else if upper.contains("AMD") || upper.contains("RADEON") || upper.contains("INTEL") {
+        let non_nvidia_vendor = matches!(vendor_id, Some(VENDOR_AMD | VENDOR_INTEL));
+        let route = if non_nvidia_vendor
+            || upper.contains("AMD")
+            || upper.contains("RADEON")
+            || upper.contains("INTEL")
+            || upper.contains("ARC(")
+            || upper.contains("ARC ")
+        {
             GpuRoute::Unsupported
+        } else if upper.contains("RTX 50") || upper.contains("RTX 40") {
+            GpuRoute::NotNeeded
         } else if upper.contains("QUADRO RTX") {
             GpuRoute::Sm75
         } else if upper.contains("RTX A") || upper.contains("RTX 2050") || upper.contains("RTX 30")
@@ -200,78 +210,57 @@ fn save_disk(paths: &AppPaths, info: &GpuInfo, fingerprint: Option<&str>) {
     }
 }
 
-/// Cheap display-driver fingerprint from the registry, without spawning nvidia-smi.
+fn query_nvidia_smi() -> Option<GpuInfo> {
+    let exe = nvidia_smi_path();
+    let result = ProcessRunner::run(
+        &exe,
+        &[
+            "--query-gpu=name,driver_version".to_string(),
+            "--format=csv,noheader".to_string(),
+        ],
+        None,
+        Duration::from_secs(5),
+        &AtomicBool::new(false),
+    )
+    .ok()?;
+    if result.timed_out || result.exit_code != 0 {
+        return None;
+    }
+    result
+        .standard_output
+        .lines()
+        .find_map(GpuDetector::parse_line)
+}
+
+fn nvidia_smi_path() -> PathBuf {
+    if let Ok(system_root) = std::env::var("SystemRoot") {
+        let candidate = PathBuf::from(system_root)
+            .join("System32")
+            .join("nvidia-smi.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    if let Ok(program_files) = std::env::var("ProgramFiles") {
+        let candidate = PathBuf::from(program_files)
+            .join("NVIDIA Corporation")
+            .join("NVSMI")
+            .join("nvidia-smi.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from("nvidia-smi.exe")
+}
+
+/// Cheap display-driver fingerprint from the live primary adapter without spawning nvidia-smi.
 fn adapter_driver_fingerprint() -> Option<String> {
-    registry_adapter().map(|(_, driver)| driver)
-}
-
-fn registry_adapter() -> Option<(String, String)> {
-    const CLASS: &str =
-        r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-    let mut best: Option<(u8, String, String)> = None;
-    for index in 0..32 {
-        let key = format!(r"{CLASS}\{index:04}");
-        let Some(desc) = read_string(HKEY_LOCAL_MACHINE, &key, "DriverDesc") else {
-            continue;
-        };
-        if is_virtual_adapter(&desc) {
-            continue;
-        }
-        let Some(raw) = read_string(HKEY_LOCAL_MACHINE, &key, "DriverVersion") else {
-            continue;
-        };
-        let upper = desc.to_uppercase();
-        let score = if upper.contains("NVIDIA") {
-            4
-        } else if upper.contains("AMD") || upper.contains("RADEON") {
-            3
-        } else if upper.contains("INTEL") {
-            2
-        } else {
-            1
-        };
-        let driver = if upper.contains("NVIDIA") {
-            normalize_driver_version(&raw)
-        } else {
-            raw
-        };
-        if best
-            .as_ref()
-            .is_none_or(|(best_score, _, _)| score > *best_score)
-        {
-            best = Some((score, desc, driver));
-        }
-    }
-    best.map(|(_, name, driver)| (name, driver))
-}
-
-fn is_virtual_adapter(name: &str) -> bool {
-    let upper = name.to_uppercase();
-    [
-        "MICROSOFT BASIC",
-        "VIRTUAL",
-        "REMOTE",
-        "PARSEC",
-        "GAMEVIEWER",
-        "SUNSHINE",
-        "SPACEDESK",
-    ]
-    .iter()
-    .any(|marker| upper.contains(marker))
-}
-
-/// Converts the registry form `32.0.16.2124` to the nvidia-smi form `621.24`.
-fn normalize_driver_version(raw: &str) -> String {
-    let parts = raw
-        .split('.')
-        .filter_map(|part| part.parse::<u32>().ok())
-        .collect::<Vec<_>>();
-    if parts.len() != 4 {
-        return raw.to_string();
-    }
-    let major = parts[2].saturating_sub(10);
-    let build = parts[3];
-    format!("{}.{:02}", major * 100 + build / 100, build % 100)
+    live_adapter::detect_primary_adapter().map(|adapter| {
+        format!(
+            "{:04x}:{}|{}",
+            adapter.vendor_id, adapter.name, adapter.driver_version
+        )
+    })
 }
 
 fn driver_at_least(value: &str, major: u32, minor: u32) -> bool {
@@ -332,23 +321,46 @@ mod tests {
 
     #[test]
     fn skips_virtual_adapters() {
-        assert!(is_virtual_adapter("GameViewer Virtual Display Adapter"));
-        assert!(is_virtual_adapter("Microsoft Basic Display Adapter"));
-        assert!(!is_virtual_adapter("NVIDIA GeForce RTX 3070"));
-        assert!(!is_virtual_adapter("AMD Radeon RX 7900 XTX"));
+        assert!(live_adapter::is_virtual_adapter(
+            "GameViewer Virtual Display Adapter"
+        ));
+        assert!(live_adapter::is_virtual_adapter(
+            "Microsoft Basic Display Adapter"
+        ));
+        assert!(!live_adapter::is_virtual_adapter("NVIDIA GeForce RTX 3070"));
+        assert!(!live_adapter::is_virtual_adapter("AMD Radeon RX 7900 XTX"));
     }
 
     #[test]
     fn amd_and_intel_are_not_marked_driver_too_old() {
-        assert!(GpuDetector::classify("AMD Radeon RX 7900", "31.0.12027.9001").driver_supported);
-        assert!(GpuDetector::classify("Intel(R) Arc(TM) A770", "31.0.101.5333").driver_supported);
+        let amd = GpuDetector::classify("AMD Radeon RX 5500 XT", "31.0.24033.1003");
+        assert_eq!(amd.route, GpuRoute::Unsupported);
+        assert!(amd.driver_supported);
+
+        let intel = GpuDetector::classify("Intel(R) Arc(TM) A770", "31.0.101.5333");
+        assert_eq!(intel.route, GpuRoute::Unsupported);
+        assert!(intel.driver_supported);
+
+        let arc_by_vendor = GpuDetector::classify_with_vendor(
+            Some(VENDOR_INTEL),
+            "Arc(TM) B580 Graphics",
+            "32.0.101.6647",
+        );
+        assert_eq!(arc_by_vendor.route, GpuRoute::Unsupported);
+        assert!(arc_by_vendor.driver_supported);
     }
 
     #[test]
     fn normalizes_registry_driver_versions() {
-        assert_eq!(normalize_driver_version("32.0.16.2124"), "621.24");
-        assert_eq!(normalize_driver_version("32.0.15.6094"), "560.94");
-        assert_eq!(normalize_driver_version("unknown"), "unknown");
+        assert_eq!(
+            live_adapter::normalize_driver_version("32.0.16.2124"),
+            "621.24"
+        );
+        assert_eq!(
+            live_adapter::normalize_driver_version("32.0.15.6094"),
+            "560.94"
+        );
+        assert_eq!(live_adapter::normalize_driver_version("unknown"), "unknown");
     }
 
     #[test]

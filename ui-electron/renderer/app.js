@@ -236,9 +236,13 @@ async function boot() {
       .then((gpu) => {
         state.gpu = gpu.gpu;
         state.rtss = Boolean(gpu.rtss);
+        state.gpuLoaded = true;
         refreshGpuPanels();
       })
-      .catch(() => {});
+      .catch(() => {
+        state.gpuLoaded = true;
+        refreshGpuPanels();
+      });
     call('gpuSpoof.inspect')
       .then((spoof) => {
         state.spoof = spoof;

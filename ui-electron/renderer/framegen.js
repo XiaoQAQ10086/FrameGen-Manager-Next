@@ -96,7 +96,7 @@ function renderGpuPanel() {
   const gpu = state.gpu;
   const panel = $('[data-role="gpu"]');
   if (!gpu) {
-    panel.innerHTML = `<div class="ctitle">${t('gpuPanelTitle')}</div><div class="hint">${t('libraryStatusLoading')}</div>`;
+    panel.innerHTML = `<div class="ctitle">${t('gpuPanelTitle')}</div><div class="hint">${state.gpuLoaded ? t('gpuMissing') : t('libraryStatusLoading')}</div>`;
     return;
   }
   panel.innerHTML = `
@@ -114,21 +114,23 @@ function renderSpoofPanel() {
     panel.innerHTML = `<div class="ctitle">${t('gpuSpoofTitle')}</div><div class="hint">${t('libraryStatusLoading')}</div>`;
     return;
   }
-  const adapter = (spoof.adapters || [])[0] || {};
+  const adapters = spoof.adapters || [];
+  const adapter = adapters[0] || {};
   const applied = spoof.applied || null;
   const current = applied?.appliedName || spoof.liveName || adapter.displayName || '—';
   // Applying a spoof rewrites the display-class DriverDesc. The manifest keeps
   // the real driver record, so show that instead of the spoofed registry value.
   const driver = applied?.driverName || applied?.originalDeviceDesc || adapter.driverName || '—';
   const presets = spoof.presets || [];
+  const hasAdapter = adapters.length > 0;
   panel.innerHTML = `
     <div class="ctitle">${t('gpuSpoofTitle')}</div>
     <div class="kv2 spoof-name"><span>${t('gpuSpoofCurrent')}</span><b class="badge" title="${esc(current)}">${esc(current)}</b></div>
     <div class="kv2 spoof-name"><span>${t('gpuSpoofDriverRecord')}</span><b class="badge" title="${esc(driver)}">${esc(driver)}</b></div>
-    <p class="hint">${t('gpuSpoofAdminWarning')}</p>
+    <p class="hint">${hasAdapter ? t('gpuSpoofAdminWarning') : t('gpuSpoofNoAdapter')}</p>
     <div class="spoof-picker">
-      <select data-role="spoof-preset">${presets.map((preset) => `<option>${esc(preset)}</option>`).join('')}</select>
-      <button class="btn primary wide" data-action="spoof-apply" type="button">${t('gpuSpoofApply')}</button>
+      <select data-role="spoof-preset" ${hasAdapter ? '' : 'disabled'}>${presets.map((preset) => `<option>${esc(preset)}</option>`).join('')}</select>
+      <button class="btn primary wide" data-action="spoof-apply" type="button" ${hasAdapter ? '' : `disabled title="${esc(t('gpuSpoofNoAdapter'))}"`}>${t('gpuSpoofApply')}</button>
     </div>
     <button class="btn wide" data-action="spoof-restore" type="button" ${applied ? '' : 'disabled'}>${t('gpuSpoofRestoreDriver')}</button>`;
 }
@@ -364,6 +366,7 @@ export async function refresh() {
   ]);
   state.gpu = gpu.gpu;
   state.rtss = Boolean(gpu.rtss);
+  state.gpuLoaded = true;
   state.modes = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
   state.modesReady = true;
   state.modesDirty = false;

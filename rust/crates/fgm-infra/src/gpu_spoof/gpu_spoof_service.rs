@@ -196,9 +196,11 @@ pub(crate) fn enumerate() -> Result<Vec<DisplayAdapter>, AppError> {
             {
                 continue;
             }
-            // `CSConfigFlags = 1` marks a phantom adapter left behind by an old
-            // driver or a device that is no longer present.
-            if read_dword(&instance_path, "CSConfigFlags") == Some(1) {
+            // `CSConfigFlags = 1` or a missing DevNode marks a phantom adapter
+            // left behind by an old driver or a device that is no longer present.
+            if read_dword(&instance_path, "CSConfigFlags") == Some(1)
+                || !crate::gpu::live_adapter::is_pci_instance_active(&instance_path)
+            {
                 continue;
             }
             let Some(device_desc) = read_string(&instance_path, "DeviceDesc") else {

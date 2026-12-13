@@ -43,6 +43,12 @@ fn refuses_a_foreign_proxy_and_rolls_back_pack_files() {
     let error = fixture.install().unwrap_err();
 
     assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(
+        error
+            .context
+            .iter()
+            .any(|(key, value)| key == "module" && value == "dxgi.dll")
+    );
     assert_eq!(
         fs::read(fixture.target.join("dxgi.dll")).unwrap(),
         b"foreign"
@@ -596,4 +602,42 @@ fn unmanaged_uninstall_removes_older_gitc_addon_and_clears_state_despite_custom_
             None => std::env::remove_var("FGM_PACKS_DIR"),
         }
     }
+}
+
+#[test]
+fn rejects_incompatible_proxy_with_api_and_proxy_context() {
+    let fixture = Fixture::new("dlss5-invalid-proxy");
+    let error = fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("d3d11.dll"))
+        .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+    assert!(
+        error
+            .context
+            .iter()
+            .any(|(key, value)| key == "api" && value == "dx12")
+    );
+    assert!(
+        error
+            .context
+            .iter()
+            .any(|(key, value)| key == "proxy" && value == "d3d11.dll")
+    );
+    assert!(!fixture.target.join("d3d11.dll").exists());
+}
+
+#[test]
+fn installs_explicit_compatible_proxy_and_canonicalizes_case() {
+    let fixture = Fixture::new("dlss5-explicit-d3d12");
+    let report = fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("D3D12.DLL"))
+        .unwrap();
+
+    assert_eq!(report.proxy_module, "d3d12.dll");
+    assert_eq!(
+        fs::read(fixture.target.join("d3d12.dll")).unwrap(),
+        b"module"
+    );
+    assert!(!fixture.target.join("dxgi.dll").exists());
 }

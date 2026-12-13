@@ -1,4 +1,4 @@
-import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
+import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, proxyOwnerLabel, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRemoved } from './removed.js';
@@ -6,6 +6,7 @@ import { hotkeyLabel, startHotkeyRecording } from './dlss5-hotkey.js';
 import { modelPanelMarkup } from './dlss5-model.js';
 import {
   autoProxy,
+  buildProxySelectState,
   dlss5ActionMeta,
   formatConflictSummary,
   tileStateTag,
@@ -233,7 +234,7 @@ function openDetail(root, game) {
   const isUnknownApi = !knownApi || knownApi === 'unknown';
   detailApi = isUnknownApi ? '' : 'auto';
   detailProxy = 'auto';
-  const occupiedProxies = new Set();
+  const occupiedProxies = new Map();
   const reply = inspections[game.id] || {};
   const actionMeta = dlss5ActionMeta(reply, t);
   detail?.remove();
@@ -254,12 +255,7 @@ function openDetail(root, game) {
             <option value="dx12">DX12</option><option value="dx11">DX11</option><option value="dx10">DX10</option>
             <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
           </select></div></label>
-          <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-detail="proxy">
-            <option value="auto">${esc(t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies, t) }))}</option>
-            <option value="dxgi.dll">dxgi.dll</option><option value="d3d12.dll">d3d12.dll</option>
-            <option value="d3d11.dll">d3d11.dll</option><option value="d3d10.dll">d3d10.dll</option>
-            <option value="d3d9.dll">d3d9.dll</option><option value="opengl32.dll">opengl32.dll</option>
-          </select></div></label>
+          <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-detail="proxy"></select></div></label>
         </div>
         <div class="kv2 hotkey-row"><span>${t('dlss5OverlayKey')}</span>
           <div class="hotkey-controls">
@@ -267,6 +263,8 @@ function openDetail(root, game) {
             <button class="btn small" data-action="record-hotkey" type="button">${t('dlss5RecordHotkey')}</button>
           </div>
         </div>
+        <p class="hint hidden" data-role="vulkan-hint">${t('dlss5VulkanHint')}</p>
+        <p class="model-warning hidden" data-role="proxy-busy"></p>
         <p class="hint">${t('dlss5DetailSubtitle')}</p>
         ${reply.modelPresent === false ? `<p class="model-warning">${t('dlss5ModelWarning')}</p>` : ''}
       </div>
@@ -280,26 +278,42 @@ function openDetail(root, game) {
       </footer>
     </section>`;
   $('#modal-root').appendChild(detail);
-  const refreshProxyLabel = () => {
-    const autoOption = detail?.querySelector('[data-detail="proxy"] option[value="auto"]');
-    if (autoOption) {
-      autoOption.textContent = t('dlss5ProxyAuto', { proxy: autoProxy(resolveEffectiveApi(game), occupiedProxies, t) });
+  const syncProxyOptions = () => {
+    const effectiveApi = resolveEffectiveApi(game);
+    const proxyState = buildProxySelectState(effectiveApi, occupiedProxies, detailProxy, t, proxyOwnerLabel);
+    detailProxy = proxyState.selectedValue;
+    const proxySelect = detail?.querySelector('[data-detail="proxy"]');
+    if (proxySelect) {
+      proxySelect.innerHTML = proxyState.options
+        .map((opt) => `<option value="${esc(opt.value)}"${opt.disabled ? ' disabled' : ''}>${esc(opt.label)}</option>`)
+        .join('');
+      proxySelect.disabled = proxyState.disabled;
+      proxySelect.value = proxyState.selectedValue;
+    }
+    const vulkanHint = detail?.querySelector('[data-role="vulkan-hint"]');
+    if (vulkanHint) vulkanHint.classList.toggle('hidden', effectiveApi !== 'vulkan');
+    const busyHint = detail?.querySelector('[data-role="proxy-busy"]');
+    if (busyHint) {
+      busyHint.textContent = proxyState.allOccupied
+        ? t('dlss5ProxyAllBusyHint', { slots: proxyState.occupiedSummary })
+        : '';
+      busyHint.classList.toggle('hidden', !proxyState.allOccupied);
+    }
+    const installBtn = detail?.querySelector('[data-action="install"]');
+    if (installBtn) {
+      installBtn.disabled = actionMeta.disabled || proxyState.allOccupied;
+      installBtn.title = actionMeta.title || (proxyState.allOccupied ? t('dlss5ProxyAllBusy') : '');
     }
   };
+  syncProxyOptions();
   call('proxyStatus', { targetDir: game.targetDirectory })
     .then((status) => {
       for (const entry of status.proxies || []) {
         if (entry.owner && entry.owner !== 'dlss5') {
-          occupiedProxies.add(String(entry.module).toLowerCase());
+          occupiedProxies.set(String(entry.module).toLowerCase(), entry.owner);
         }
       }
-      const proxySelect = detail?.querySelector('[data-detail="proxy"]');
-      if (proxySelect) {
-        [...proxySelect.options].forEach((opt) => {
-          if (opt.value !== 'auto') opt.disabled = occupiedProxies.has(opt.value.toLowerCase());
-        });
-      }
-      refreshProxyLabel();
+      syncProxyOptions();
     })
     .catch(() => {});
   const close = () => {
@@ -315,7 +329,7 @@ function openDetail(root, game) {
   detail.onchange = (event) => {
     if (event.target.dataset.detail === 'api') {
       detailApi = event.target.value;
-      refreshProxyLabel();
+      syncProxyOptions();
     }
     if (event.target.dataset.detail === 'proxy') detailProxy = event.target.value;
   };
@@ -333,10 +347,17 @@ function resolveEffectiveApi(game) {
   return known === 'unknown' ? '' : known;
 }
 
-async function install(root, game, occupiedProxies = new Set()) {
+async function install(root, game, occupiedProxies = new Map()) {
   const api = resolveEffectiveApi(game);
   if (!api) {
     toast(t('dlss5ApiRequired'), 'warn');
+    return;
+  }
+  const proxy = api === 'vulkan'
+    ? undefined
+    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies, t) : detailProxy);
+  if (api !== 'vulkan' && !proxy) {
+    toast(t('dlss5ProxyAllBusy'), 'warn');
     return;
   }
   if (!(await confirmAction({
@@ -345,9 +366,6 @@ async function install(root, game, occupiedProxies = new Set()) {
     confirmLabel: t('dlss5Install'),
     cancelLabel: t('cancel'),
   }))) return;
-  const proxy = api === 'vulkan'
-    ? undefined
-    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies, t) : detailProxy);
   showProgress(t('dlss5Install'));
   try {
     if (api !== String(game.graphicsApi || '').toLowerCase()) {

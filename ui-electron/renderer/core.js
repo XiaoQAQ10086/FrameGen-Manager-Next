@@ -7,6 +7,7 @@ export const state = {
   modesReady: false,
   modesDirty: false,
   gpu: null,
+  gpuLoaded: false,
   rtss: false,
   spoof: null,
   paths: null,
@@ -210,6 +211,20 @@ export async function call(name, payload) {
       error.message = lockedPath ? `${t('errFileLocked')} (${prettyPath(lockedPath)})` : t('errFileLocked');
     } else if (error.code === 'ManifestMissing') {
       error.message = t('errManifestMissing');
+    } else if (error.code === 'InvalidArgument') {
+      const invalidProxy = contextValue('proxy');
+      const invalidApi = contextValue('api');
+      error.message = invalidProxy && invalidApi
+        ? t('errInvalidProxyForApi', { proxy: invalidProxy, api: invalidApi.toUpperCase() })
+        : t('errInvalidArgument');
+    } else if (error.code === 'Conflict') {
+      const legacyFiles = contextValue('files');
+      const conflictModule = contextValue('module');
+      if (legacyFiles) {
+        error.message = t('dlss5LegacyHint', { files: legacyFiles });
+      } else if (conflictModule) {
+        error.message = t('errProxyConflict', { target: conflictModule });
+      }
     } else if (error.code === 'AccessDenied') {
       const errorPath = contextValue('path');
       const targetPath = String(errorPath || payload?.targetDir || '');

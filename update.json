@@ -1,16 +1,16 @@
 {
-  "version": "2.6.5",
-  "notes": "1.殴打一些bug",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.5",
+  "version": "2.6.6",
+  "notes": "【修复】\n1.修复A卡i卡不显示显卡名称及驱动版本的问题\n2.DLSS5代理入口随图形API动态联动，只显示合法选项\n3.后端校验与前端错误提示补齐",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.6",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.5-win-Setup.exe",
-    "size": 232417131,
-    "sha256": "0B9ACF72D19A5CE7A2445272C9D6A959C2E12387285FB055459DFA7FF3904CCA",
+    "name": "FrameGenManagerNext-2.6.6-win-Setup.exe",
+    "size": 232423483,
+    "sha256": "1037263D6F9509CCD565017D5092476C8F1E9D01FE99B09B56DE049F8D14971E",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.5/FrameGenManagerNext-2.6.5-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.5/FrameGenManagerNext-2.6.5-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.5/FrameGenManagerNext-2.6.5-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.5/FrameGenManagerNext-2.6.5-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe"
     ]
   }
 }

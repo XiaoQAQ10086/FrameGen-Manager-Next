@@ -52,6 +52,14 @@ impl Fixture {
     }
 
     pub fn install(&self) -> Result<fgm_infra::dlss5::Dlss5Report, fgm_domain::error::AppError> {
+        self.install_with(GraphicsApi::Dx12, None)
+    }
+
+    pub fn install_with(
+        &self,
+        api: GraphicsApi,
+        proxy: Option<&str>,
+    ) -> Result<fgm_infra::dlss5::Dlss5Report, fgm_domain::error::AppError> {
         let paths = self.paths();
         let model = self.root.join("model.dll");
         if !model.is_file() {
@@ -62,12 +70,12 @@ impl Fixture {
             &self.pack,
             &self.target.join("game.exe"),
             &self.target,
-            GraphicsApi::Dx12,
+            api,
             "2.3.4",
             &paths,
             &std::sync::atomic::AtomicBool::new(false),
             None,
-            None,
+            proxy,
         )
     }
 
