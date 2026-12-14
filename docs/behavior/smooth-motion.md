@@ -90,7 +90,7 @@
   - `SmoothMotionService::restore`：按记录写回旧值或删除设置，换会话复核后删除记录。
   - `SmoothMotionComponents`：按 GPU 路由选择 `smooth-motion.rtx30` / `rtx20`（未知路由回退到 `rtx30`，`Gtx16`/`Pascal` 回退到 `rtx20`），通过统一部署引擎写组件；目标已有帧生成 manifest 时返回 `Conflict`；还原走同一引擎。
   - `SmoothMotionFacade::enable`：不做显卡门槛；先部署组件，再写 NVAPI；NVAPI 失败时回滚组件文件。
-  - `SmoothMotionFacade::disable`：先把设置写 0，再还原组件；`restore` 先恢复旧 profile 值，再还原组件。
+  - `SmoothMotionFacade::disable`：先把设置写 0，再还原组件；`restore` 先恢复旧 profile 值，再还原组件。若游戏目标目录已不存在（如被移动、删除或卸载），`remove_components` 会跳过文件清理并移除残留的 `smooth-motion` 部署清单与空备份目录，不再报 `FileNotFound` 阻塞关闭或还原操作。
 - `fgm-infra/src/gpu/gpu_detector.rs`：`nvidia-smi` 提供名称/驱动，`GpuDetector::classify` 提供路由和 `driver_supported`。
 - FFI：`fgm_sm_inspect_many_json`、`fgm_sm_enable_json`、`fgm_sm_disable_json`、`fgm_sm_restore_json`。
 - Electron：Smooth Motion 页批量读取状态，逐游戏开关和还原；失败显示 Toast。
@@ -109,7 +109,7 @@ fgm-next sm restore <target-dir> <game-exe>
 
 UI：Smooth Motion 页面，逐游戏右下角“打开文件夹 / 开启或关闭 / 垃圾桶移除”。未开启时只显示“开启”；开启成功后同一按钮变为“关闭”，关闭会写驱动开关为 0，并通过部署引擎移除组件文件；游戏模式读取部署清单时同时检查清单内文件是否存在，`version.dll`/`normal.asi` 被手动删除时卡片显示“组件不完整”，按钮变为【还原】并调用 `sm.restore`，不会继续显示“已开启/关闭”；再次开启重新部署。开启不再弹确认框。还原仍保留在 CLI，供需要彻底清理文件的场景使用。检出反作弊的游戏显示红色“反作弊”徽章和风险提示，但“开启”按钮保持可用；失败提示按错误码本地化，不再出现 `enable failed` 这类内部兜底文本。
 
-跨模式与显卡门控：游戏卡片同时显示帧生成/ANR 部署徽章；已部署帧生成时显示“冲突：已开启帧生成”并锁定开启按钮。开启/关闭会广播库变更，其他模式页面与重新显示的页面都会刷新状态。桥接层不再按显卡型号/驱动版本拦截；未检测到 GPU 时按 `Unsupported` 路由选择组件包。
+跨模式与显卡门控：游戏卡片同时显示帧生成/ANR 部署徽章；已部署帧生成时显示“冲突：已开启帧生成”并锁定开启按钮。开启/关闭会广播库变更，其他模式页面与重新显示的页面都会刷新状态。桥接层不再按显卡型号/驱动版本拦截；未检测到 GPU 时按 `Unsupported` 路由选择组件包。Smooth Motion 兼容性与说明面板明确展示要求驱动为 `616.64 / 617.42`，当前驱动非这两个版本或未检测到显卡时以警示文案提醒用户“否则开启不会生效”。
 
 ## 真机验证（2026-10-29）
 

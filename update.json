@@ -1,16 +1,16 @@
 {
-  "version": "2.6.6",
-  "notes": "【修复】\n1.修复A卡i卡不显示显卡名称及驱动版本的问题\n2.DLSS5代理入口随图形API动态联动，只显示合法选项\n3.后端校验与前端错误提示补齐",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.6",
+  "version": "2.6.7",
+  "notes": "【修复】\n1.补齐全部 22 个核心 ErrorCode 及桥接/提权错误的前端本地化与上下文原因解析，清理更新检查/下载提示及多页面启动提权等位置的英文错误码直出\n2.修复目标游戏目录已被移动或删除后关闭/还原 Smooth Motion 触发 FileNotFound 报错的问题：目标目录不存在时自动跳过磁盘文件清理并移除残留 smooth-motion 清单，保证驱动开关可正常关闭\n\n【改进】\n1.Smooth Motion 页面兼容性与说明面板补充 NVIDIA 显卡驱动版本限制提醒：明确要求驱动版本必须为 616.64 或 617.42，当前驱动不符合要求时显示醒目风险提示\n\n**建议部署帧生成后请使用游戏官方启动器启动游戏，软件内启动游戏可能出现报错**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.7",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.6-win-Setup.exe",
-    "size": 232423483,
-    "sha256": "1037263D6F9509CCD565017D5092476C8F1E9D01FE99B09B56DE049F8D14971E",
+    "name": "FrameGenManagerNext-2.6.7-win-Setup.exe",
+    "size": 232424261,
+    "sha256": "5CB5AB0D264B541BFAF7B903519C0CE677590947DE1AB1D0FBC8EB63BE09D7C3",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.6/FrameGenManagerNext-2.6.6-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe"
     ]
   }
 }

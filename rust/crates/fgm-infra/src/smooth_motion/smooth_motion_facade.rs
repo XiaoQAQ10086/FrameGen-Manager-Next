@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::deployment::BackupStore;
 use crate::paths::AppPaths;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::gpu::GpuRoute;
@@ -69,6 +70,18 @@ impl SmoothMotionFacade {
 /// driver setting is global; refusing the whole toggle here would leave Smooth
 /// Motion switched on with no way to switch it off.
 fn remove_components(target_directory: &Path, paths: &AppPaths) -> Result<(), AppError> {
+    if !target_directory.is_dir() {
+        let store = BackupStore::new(paths.backups());
+        if let Ok(manifest_path) =
+            store.manifest_path(SmoothMotionComponents::FAMILY, target_directory)
+        {
+            let _ = std::fs::remove_file(&manifest_path);
+        }
+        if let Ok(backup_dir) = store.directory(SmoothMotionComponents::FAMILY, target_directory) {
+            let _ = std::fs::remove_dir(&backup_dir);
+        }
+        return Ok(());
+    }
     let restored =
         tolerate_missing_manifest(SmoothMotionComponents::restore(target_directory, paths))?;
     if restored.is_none() {
@@ -118,5 +131,29 @@ mod tests {
                 .code,
             ErrorCode::AccessDenied
         );
+    }
+
+    #[test]
+    fn missing_target_directory_succeeds_and_clears_stale_manifest() {
+        let root = std::env::temp_dir().join(format!("fgm-sm-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = AppPaths::new(root.join("data"), false).unwrap();
+        paths.ensure_created().unwrap();
+
+        let missing_game_dir = root.join("RemovedGame");
+        let store = BackupStore::new(paths.backups());
+        let backup_dir = store
+            .directory(SmoothMotionComponents::FAMILY, &missing_game_dir)
+            .unwrap();
+        std::fs::create_dir_all(&backup_dir).unwrap();
+        let manifest_path = store
+            .manifest_path(SmoothMotionComponents::FAMILY, &missing_game_dir)
+            .unwrap();
+        std::fs::write(&manifest_path, b"{}").unwrap();
+
+        remove_components(&missing_game_dir, &paths).unwrap();
+        assert!(!manifest_path.exists());
+        assert!(!backup_dir.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -163,7 +163,7 @@ function bind(root) {
             showUpdateDialog(reply);
           }
         } catch (error) {
-          toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+          toast(t('updateCheckFailed', { reason: error.message }), 'error');
         } finally {
           checkingUpdate = false;
           hideProgress();

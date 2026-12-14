@@ -1,5 +1,6 @@
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
+import { formatErrorMessage } from './error-format.js';
 
 export const state = {
   games: [],
@@ -181,7 +182,7 @@ export async function syncRemovedCount(root) {
 }
 
 export function errorDetail(error) {
-  return error?.command ? `${error.command} · ${error.message}` : (error?.message || '');
+  return error?.message || t('errUnknown');
 }
 
 export async function call(name, payload) {
@@ -190,52 +191,16 @@ export async function call(name, payload) {
   }
   const reply = await window.fgm.call(name, payload);
   if (!reply.ok) {
-    const error = new Error(reply.error?.message || reply.error?.code || '调用失败');
+    const error = new Error(formatErrorMessage({
+      command: name,
+      payload,
+      error: reply.error,
+      t,
+      prettyPath,
+    }));
     error.code = reply.error?.code;
     error.context = reply.error?.context || null;
     error.command = name;
-    const contextValue = (key) => {
-      if (!Array.isArray(error.context)) return '';
-      const entry = error.context.find((item) => (Array.isArray(item) ? item[0] === key : item?.key === key));
-      return String(Array.isArray(entry) ? (entry[1] || '') : (entry?.value || ''));
-    };
-    const isSpoof = name.startsWith('gpuSpoof.');
-    if (error.code === 'ElevationCancelled') {
-      error.message = t(isSpoof ? 'spoofElevationCancelled' : 'elevationCancelled');
-    } else if (error.code === 'ElevationFailed') {
-      error.message = t(isSpoof ? 'spoofElevationFailed' : 'elevationFailed');
-    } else if (error.code === 'GameRunning') {
-      error.message = t('errGameRunning');
-    } else if (error.code === 'FileLocked') {
-      const lockedPath = contextValue('path');
-      error.message = lockedPath ? `${t('errFileLocked')} (${prettyPath(lockedPath)})` : t('errFileLocked');
-    } else if (error.code === 'ManifestMissing') {
-      error.message = t('errManifestMissing');
-    } else if (error.code === 'InvalidArgument') {
-      const invalidProxy = contextValue('proxy');
-      const invalidApi = contextValue('api');
-      error.message = invalidProxy && invalidApi
-        ? t('errInvalidProxyForApi', { proxy: invalidProxy, api: invalidApi.toUpperCase() })
-        : t('errInvalidArgument');
-    } else if (error.code === 'Conflict') {
-      const legacyFiles = contextValue('files');
-      const conflictModule = contextValue('module');
-      if (legacyFiles) {
-        error.message = t('dlss5LegacyHint', { files: legacyFiles });
-      } else if (conflictModule) {
-        error.message = t('errProxyConflict', { target: conflictModule });
-      }
-    } else if (error.code === 'AccessDenied') {
-      const errorPath = contextValue('path');
-      const targetPath = String(errorPath || payload?.targetDir || '');
-      if (isSpoof) {
-        error.message = t('gpuSpoofAccessDeniedHint');
-      } else if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) {
-        error.message = t('xboxAccessDeniedHint');
-      } else if (targetPath) {
-        error.message = t('errAccessDeniedPath', { path: prettyPath(targetPath) });
-      }
-    }
     throw error;
   }
   if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };

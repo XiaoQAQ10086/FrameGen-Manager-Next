@@ -232,6 +232,33 @@ fn list_self_heals_cached_paths_with_mixed_slashes_and_wrong_casing() {
     let _ = fs::remove_dir_all(root);
 }
 
+#[test]
+fn resolve_launch_target_prefers_kuro_launcher_for_wuthering_waves() {
+    let root = unique_dir("kuro-launch");
+    let win64 = root
+        .join("Wuthering Waves Game")
+        .join("Client")
+        .join("Binaries")
+        .join("Win64");
+    fs::create_dir_all(&win64).unwrap();
+    let shipping = win64.join("Client-Win64-Shipping.exe");
+    let launcher = root.join("launcher.exe");
+    fs::write(&shipping, b"stub").unwrap();
+    fs::write(&launcher, b"launcher").unwrap();
+
+    assert_eq!(
+        fgm_infra::library::library_service::resolve_launch_target(&shipping),
+        launcher
+    );
+
+    let _ = fs::remove_file(&launcher);
+    assert_eq!(
+        fgm_infra::library::library_service::resolve_launch_target(&shipping),
+        shipping
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
 fn unique_dir(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

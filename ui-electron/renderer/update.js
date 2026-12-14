@@ -222,7 +222,7 @@ export function showUpdateDialog(info) {
       } catch (error) {
         startButton.disabled = false;
         startButton.textContent = t('updateRunInstaller');
-        toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+        toast(t('updateInstallFailed', { reason: error.message }), 'error');
       }
       return;
     }
@@ -271,7 +271,7 @@ export function showUpdateDialog(info) {
         } catch (error) {
           startButton.textContent = t('updateRunInstaller');
           startButton.disabled = false;
-          toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+          toast(t('updateInstallFailed', { reason: error.message }), 'error');
         }
       }
     } catch (error) {
@@ -282,7 +282,7 @@ export function showUpdateDialog(info) {
         return;
       }
       resetIdle();
-      toast(`${t('updateFailed', { code: error.code || '' })}: ${error.message}`, 'error');
+      toast(t('updateInstallFailed', { reason: error.message }), 'error');
     }
   });
 }

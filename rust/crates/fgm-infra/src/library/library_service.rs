@@ -292,8 +292,9 @@ impl LibraryService {
                         .with("gameId", game_id.to_string())
                         .with("reason", "no render executable is known")
                 })?;
-                let directory = executable.parent().map(Path::to_path_buf);
-                ProcessLauncher::launch_detached(&executable, directory.as_deref())
+                let target = resolve_launch_target(&executable);
+                let directory = target.parent().map(Path::to_path_buf);
+                ProcessLauncher::launch_detached(&target, directory.as_deref())
             }
         }
     }
@@ -301,6 +302,47 @@ impl LibraryService {
     fn store(paths: &AppPaths) -> LibraryStore {
         LibraryStore::new(paths.library().join("library.json"))
     }
+}
+
+/// Resolves the actual process to spawn for standalone/manual titles.
+///
+/// Kuro's Wuthering Waves client (`Client-Win64-Shipping.exe`) crashes at
+/// startup unless launched through its top-level `launcher.exe`.
+pub fn resolve_launch_target(executable: &Path) -> PathBuf {
+    let is_kuro_shipping = executable
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("client-win64-shipping.exe"));
+    if is_kuro_shipping
+        && is_client_binaries_win64(executable)
+        && let Some(dir) = executable.parent()
+    {
+        for ancestor in dir.ancestors().skip(1).take(4) {
+            let launcher = ancestor.join("launcher.exe");
+            if launcher.is_file() {
+                return launcher;
+            }
+        }
+    }
+    executable.to_path_buf()
+}
+
+fn is_client_binaries_win64(executable: &Path) -> bool {
+    let mut parents = executable
+        .parent()
+        .into_iter()
+        .flat_map(|dir| dir.ancestors().take(3))
+        .filter_map(|dir| dir.file_name().and_then(|name| name.to_str()));
+    let win64 = parents
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("win64"));
+    let binaries = parents
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("binaries"));
+    let client = parents
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("client"));
+    win64 && binaries && client
 }
 
 /// A game added by hand may still be a Steam install. Remember its AppID so

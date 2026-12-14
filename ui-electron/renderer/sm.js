@@ -71,16 +71,30 @@ export async function renderSm(root) {
   root.dataset.ready = '1';
 }
 
+const SM_SUPPORTED_DRIVERS = new Set(['616.64', '617.42']);
+
+function isSmSupportedDriver(driverVersion) {
+  return SM_SUPPORTED_DRIVERS.has(String(driverVersion || '').trim());
+}
+
 function renderCompat(panel) {
   const gpu = state.gpu;
-  const ready = Boolean(gpu);
+  const driverVersion = String(gpu?.driverVersion || '').trim();
+  const driverMatched = Boolean(gpu) && isSmSupportedDriver(driverVersion);
+  const chipClass = driverMatched ? 'ok' : 'warn';
+  const chipText = !gpu ? t('smUpdate') : (driverMatched ? t('smReady') : t('smDriverMismatchBadge'));
+  const driverNotice = !gpu
+    ? `<p class="hint">${t('gpuMissing')}</p><p class="hint danger">${t('smDriverRequiredNotice')}</p>`
+    : (driverMatched
+      ? `<p class="hint">${t('smDriverOk')}</p>`
+      : `<p class="hint danger">${esc(t('smDriverVersionNotice', { current: driverVersion || '—' }))}</p>`);
   panel.innerHTML = `
     <div class="ctitle">${t('smCompatibilityTitle')}</div>
-    <div class="chips"><span class="chip ${ready ? 'ok' : 'warn'}">${ready ? t('smReady') : t('smUpdate')}</span></div>
+    <div class="chips"><span class="chip ${chipClass}">${chipText}</span></div>
     <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
-    <div class="kv2"><span>${t('smMinimum')}</span><b class="badge">616.64</b></div>
-    <p class="hint">${gpu ? (gpu.driverSupported ? t('smDriverOk') : esc(t('smDriverTooOld', { current: gpu.driverVersion, min: '616.64' }))) : t('gpuMissing')}</p>
+    <div class="kv2"><span>${t('smRequiredDrivers')}</span><b class="badge">616.64 / 617.42</b></div>
+    ${driverNotice}
     ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
 }
 
