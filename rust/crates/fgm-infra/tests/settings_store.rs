@@ -29,6 +29,7 @@ fn settings_round_trip() {
         local_covers_only: true,
         announcement_seen: "preview".to_string(),
         software_rendering: true,
+        fluxmotion_prerelease: false,
     };
 
     store.save(&settings).unwrap();

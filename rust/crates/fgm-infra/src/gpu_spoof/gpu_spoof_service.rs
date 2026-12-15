@@ -9,10 +9,10 @@ use crate::paths::AppPaths;
 
 use super::display_adapter::DisplayAdapter;
 use super::gpu_registry::{
-    display_name, is_admin, read_dword, read_string, sub_keys, write_existing_values, write_string,
+    display_name, is_admin, read_dword, read_string, sub_keys, write_string, write_string_audited,
 };
-use super::gpu_spoof_manifest::GpuSpoofManifest;
-use crate::platform::registry::{HKEY_LOCAL_MACHINE, read_multi_string};
+use super::gpu_spoof_legacy::{parse_legacy_backup, restore_legacy_auxiliary_keys};
+use super::gpu_spoof_manifest::{GpuSpoofManifest, GpuSpoofOutcome};
 
 const CLASS_ROOT: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -59,6 +59,14 @@ impl GpuSpoofService {
         adapter_index: usize,
         preset: &str,
     ) -> Result<DisplayAdapter, AppError> {
+        Self::apply_audited(paths, adapter_index, preset).map(|outcome| outcome.adapter)
+    }
+
+    pub fn apply_audited(
+        paths: &AppPaths,
+        adapter_index: usize,
+        preset: &str,
+    ) -> Result<GpuSpoofOutcome, AppError> {
         require_admin()?;
         let preset = PRESETS
             .iter()
@@ -74,13 +82,20 @@ impl GpuSpoofService {
         })?;
 
         let previous_manifest = load_manifest(paths)?;
+        let from_value = adapter.device_desc.clone();
         let manifest = match previous_manifest.clone() {
             Some(mut existing) if existing.instance_path == adapter.instance_path => {
                 existing.applied_name = preset.to_string();
                 existing.applied_at_unix_ms = now_unix_ms();
                 existing
             }
-            _ => GpuSpoofManifest::new(
+            Some(_) => {
+                return Err(AppError::new(ErrorCode::Conflict).with(
+                    "reason",
+                    "another display adapter already has an active GPU name spoof; restore it first",
+                ));
+            }
+            None => GpuSpoofManifest::new(
                 &adapter.instance_path,
                 &adapter.device_desc,
                 &adapter.driver_name,
@@ -91,10 +106,16 @@ impl GpuSpoofService {
         save_manifest(paths, &manifest)?;
         verify_backup(paths, &manifest)?;
 
-        if let Err(reason) = write_string(&adapter.instance_path, "DeviceDesc", preset) {
-            rollback_manifest(paths, previous_manifest.as_ref());
-            return Err(write_error(reason));
-        }
+        // SPOOF-015: modify ONLY `Enum\PCI\...\DeviceDesc`. Never mutate
+        // `Control\Class` or `Control\Video` WDDM driver trees on apply, as
+        // doing so risks Code 43 / DWM black screens on reboot.
+        let audit = match write_string_audited(&adapter.instance_path, "DeviceDesc", preset) {
+            Ok(audit) => audit,
+            Err(reason) => {
+                rollback_manifest(paths, previous_manifest.as_ref());
+                return Err(write_error(reason));
+            }
+        };
         let current = read_string(&adapter.instance_path, "DeviceDesc").unwrap_or_default();
         if current != preset {
             let _ = write_string(
@@ -106,28 +127,19 @@ impl GpuSpoofService {
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be verified"));
         }
-        // Task Manager and Device Manager also read the display class
-        // `DriverDesc`; keep it in sync so the spoof is visible there after a
-        // reboot. Failure here is non-fatal because `DeviceDesc` already
-        // changed and some drivers lock the class key.
-        if let Some(class_key) = driver_class_key(&adapter.instance_path) {
-            let _ = write_existing_values(&class_key, &[("DriverDesc", preset)]);
-        }
-        for video_key in display_video_keys(&adapter.instance_path) {
-            let _ = write_existing_values(
-                &video_key,
-                &[
-                    ("DriverDesc", preset),
-                    ("HardwareInformation.AdapterString", preset),
-                    ("HardwareInformation.ChipType", preset),
-                ],
-            );
-        }
         crate::gpu::GpuDetector::invalidate_cache(paths);
         let mut updated = adapter.clone();
         updated.device_desc = preset.to_string();
         updated.display_name = preset.to_string();
-        Ok(updated)
+        Ok(GpuSpoofOutcome {
+            adapter: updated,
+            from_value,
+            to_value: preset.to_string(),
+            acl_used: audit.acl_used,
+            acl_restore_error: audit.acl_restore_error,
+            legacy_values_restored: 0,
+            legacy_warnings: Vec::new(),
+        })
     }
 
     pub fn restore(
@@ -135,6 +147,14 @@ impl GpuSpoofService {
         adapter_index: usize,
         mode: GpuRestoreMode,
     ) -> Result<DisplayAdapter, AppError> {
+        Self::restore_audited(paths, adapter_index, mode).map(|outcome| outcome.adapter)
+    }
+
+    pub fn restore_audited(
+        paths: &AppPaths,
+        adapter_index: usize,
+        mode: GpuRestoreMode,
+    ) -> Result<GpuSpoofOutcome, AppError> {
         require_admin()?;
         let adapters = enumerate()?;
         let adapter = adapters.get(adapter_index).ok_or_else(|| {
@@ -147,29 +167,40 @@ impl GpuSpoofService {
             return Err(AppError::new(ErrorCode::InvalidArgument)
                 .with("reason", "the backup belongs to another adapter"));
         }
+        let from_value = adapter.device_desc.clone();
+        let driver_fallback = if !manifest.driver_name.trim().is_empty() {
+            manifest.driver_name.clone()
+        } else {
+            display_name(&manifest.original_device_desc)
+        };
         let target = match mode {
-            GpuRestoreMode::Driver => manifest.driver_name.clone(),
+            GpuRestoreMode::Driver => {
+                if !driver_fallback.trim().is_empty() {
+                    driver_fallback.clone()
+                } else {
+                    manifest.original_device_desc.clone()
+                }
+            }
             GpuRestoreMode::Backup => manifest.original_device_desc.clone(),
         };
-        write_string(&adapter.instance_path, "DeviceDesc", &target).map_err(write_error)?;
+        if target.trim().is_empty() {
+            return Err(AppError::new(ErrorCode::Internal)
+                .with("reason", "the GPU backup has an empty adapter name"));
+        }
+        let audit = write_string_audited(&adapter.instance_path, "DeviceDesc", &target)
+            .map_err(write_error)?;
         let current = read_string(&adapter.instance_path, "DeviceDesc").unwrap_or_default();
         if current != target {
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be restored"));
         }
-        if let Some(class_key) = driver_class_key(&adapter.instance_path) {
-            let _ = write_existing_values(&class_key, &[("DriverDesc", &manifest.driver_name)]);
-        }
-        for video_key in display_video_keys(&adapter.instance_path) {
-            let _ = write_existing_values(
-                &video_key,
-                &[
-                    ("DriverDesc", &manifest.driver_name),
-                    ("HardwareInformation.AdapterString", &manifest.driver_name),
-                    ("HardwareInformation.ChipType", &manifest.driver_name),
-                ],
-            );
-        }
+        // Legacy v2.5.3–v2.6.7 cleanup: restore `Control\Class` / `Control\Video`
+        // values ONLY if their current content still matches `manifest.applied_name`.
+        let (legacy_values_restored, legacy_warnings) = restore_legacy_auxiliary_keys(
+            &adapter.instance_path,
+            &manifest.applied_name,
+            &driver_fallback,
+        );
         if mode == GpuRestoreMode::Backup {
             let _ = std::fs::remove_file(manifest_path(paths));
         }
@@ -177,7 +208,15 @@ impl GpuSpoofService {
         let mut updated = adapter.clone();
         updated.device_desc = target.clone();
         updated.display_name = display_name(&target);
-        Ok(updated)
+        Ok(GpuSpoofOutcome {
+            adapter: updated,
+            from_value,
+            to_value: target,
+            acl_used: audit.acl_used,
+            acl_restore_error: audit.acl_restore_error,
+            legacy_values_restored,
+            legacy_warnings,
+        })
     }
 }
 
@@ -245,43 +284,6 @@ fn require_admin() -> Result<(), AppError> {
     ))
 }
 
-/// Resolves the display-adapter class key (`...\Class\{GUID}\<index>`) for an
-/// Enum instance, so `DriverDesc` can follow the spoofed `DeviceDesc`.
-fn driver_class_key(instance_path: &str) -> Option<String> {
-    let driver = read_string(instance_path, "Driver")?;
-    (!driver.is_empty()).then(|| format!(r"SYSTEM\CurrentControlSet\Control\Class\{driver}"))
-}
-
-/// Per-adapter `Control\Video\{GUID}\0000` keys whose `MatchingDeviceId`
-/// matches this Enum instance. Task Manager, DXDIAG and WMI read their display
-/// name from here as well as from `DeviceDesc`.
-fn display_video_keys(instance_path: &str) -> Vec<String> {
-    const VIDEO_ROOT: &str = r"SYSTEM\CurrentControlSet\Control\Video";
-    let hardware_ids: Vec<String> =
-        read_multi_string(HKEY_LOCAL_MACHINE, instance_path, "HardwareID")
-            .into_iter()
-            .map(|value| value.to_ascii_lowercase())
-            .collect();
-    if hardware_ids.is_empty() {
-        return Vec::new();
-    }
-    let mut keys = Vec::new();
-    for guid in sub_keys(VIDEO_ROOT) {
-        let key = format!(r"{VIDEO_ROOT}\{guid}\0000");
-        let Some(matching) = read_string(&key, "MatchingDeviceId") else {
-            continue;
-        };
-        let matching = matching.to_ascii_lowercase();
-        if hardware_ids
-            .iter()
-            .any(|hardware| hardware.starts_with(&matching))
-        {
-            keys.push(key);
-        }
-    }
-    keys
-}
-
 fn manifest_path(paths: &AppPaths) -> PathBuf {
     paths.state().join("gpu-name").join("manifest.json")
 }
@@ -300,57 +302,12 @@ fn load_manifest(paths: &AppPaths) -> Result<Option<GpuSpoofManifest>, AppError>
     if let Ok(manifest) = serde_json::from_slice::<GpuSpoofManifest>(&bytes) {
         return Ok(Some(manifest));
     }
-    // C# 2.x stored a multi-entry backup (`enumKey`/`applied`/`original`).
-    // Converting it keeps the GPU spoof panel usable after upgrading instead of
-    // failing every refresh with `Internal`.
     if let Some(manifest) = parse_legacy_backup(&bytes) {
         let _ = save_manifest(paths, &manifest);
         return Ok(Some(manifest));
     }
     let _ = std::fs::rename(&path, path.with_extension("json.bad"));
     Ok(None)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacySpoofBackup {
-    #[serde(default)]
-    entries: Vec<LegacySpoofEntry>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacySpoofEntry {
-    #[serde(default)]
-    enum_key: String,
-    #[serde(default)]
-    original: Option<String>,
-    #[serde(default)]
-    applied: String,
-    #[serde(default)]
-    driver_name: String,
-}
-
-fn parse_legacy_backup(bytes: &[u8]) -> Option<GpuSpoofManifest> {
-    let backup: LegacySpoofBackup = serde_json::from_slice(bytes).ok()?;
-    let entry = backup
-        .entries
-        .into_iter()
-        .filter(|entry| !entry.enum_key.is_empty())
-        .max_by_key(|entry| {
-            read_string(&entry.enum_key, "DeviceDesc").as_deref() == Some(entry.applied.as_str())
-        })?;
-    let original = entry
-        .original
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| entry.driver_name.clone());
-    Some(GpuSpoofManifest::new(
-        &entry.enum_key,
-        &original,
-        &entry.driver_name,
-        &entry.applied,
-        0,
-    ))
 }
 
 fn save_manifest(paths: &AppPaths, manifest: &GpuSpoofManifest) -> Result<(), AppError> {

@@ -112,6 +112,7 @@ pub(crate) fn gpu() -> Result<Value, AppError> {
     let paths = AppPaths::create_default(None)?;
     let info = fgm_infra::gpu::GpuDetector::detect_cached(&paths);
     let rtss = fgm_infra::platform::rtss_running();
+    let nv_present = fgm_infra::gpu::nv_present_available();
     let value = info.map(|info| {
         json!({
             "name": info.name,
@@ -119,9 +120,10 @@ pub(crate) fn gpu() -> Result<Value, AppError> {
             "route": info.route,
             "driverSupported": info.driver_supported,
             "hags": hags_key(info.hags),
+            "nvPresent": nv_present,
         })
     });
-    Ok(json!({ "ok": true, "gpu": value, "rtss": rtss }))
+    Ok(json!({ "ok": true, "gpu": value, "rtss": rtss, "nvPresent": nv_present }))
 }
 
 fn hags_key(state: fgm_infra::gpu::HagsState) -> &'static str {

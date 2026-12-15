@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 mod commands;
 mod commands_anr;
+mod commands_batch_restore;
 mod commands_deploy;
 mod commands_diagnostics;
 mod commands_dlss5;

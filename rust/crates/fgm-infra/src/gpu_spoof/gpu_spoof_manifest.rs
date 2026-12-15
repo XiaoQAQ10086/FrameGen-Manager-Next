@@ -1,5 +1,18 @@
 use serde::{Deserialize, Serialize};
 
+/// Structured audit record returned by GPU spoof apply/restore so callers
+/// always persist full registry & ACL trace details to `fgm.log`.
+#[derive(Clone, Debug)]
+pub struct GpuSpoofOutcome {
+    pub adapter: super::display_adapter::DisplayAdapter,
+    pub from_value: String,
+    pub to_value: String,
+    pub acl_used: bool,
+    pub acl_restore_error: Option<i32>,
+    pub legacy_values_restored: usize,
+    pub legacy_warnings: Vec<String>,
+}
+
 /// Backup written before the first spoof; kept until the original is restored.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

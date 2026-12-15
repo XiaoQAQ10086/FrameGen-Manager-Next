@@ -1,5 +1,5 @@
 #define AppName "FrameGen Manager-Next"
-#define AppVersion "2.6.7"
+#define AppVersion "2.6.8"
 #define AppPublisher "FrameGen"
 #define AppExeName "FrameGen-Manager-Next.exe"
 
@@ -268,6 +268,8 @@ begin
   DelTree(AddBackslash(Target) + 'WebAssets', True, True, True);
   DelTree(AddBackslash(Target) + 'Assets', True, True, True);
   DelTree(AddBackslash(Target) + 'runtimes', True, True, True);
+  DelTree(AddBackslash(Target) + 'packs\smooth-motion.rtx30', True, True, True);
+  DelTree(AddBackslash(Target) + 'packs\smooth-motion.rtx20', True, True, True);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

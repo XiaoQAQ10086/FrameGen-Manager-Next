@@ -15,6 +15,7 @@ let installing = false;
 
 const FAMILY_LABELS = {
   'framegen.sm86': 'assetFamilyFramegen',
+  'smooth-motion.fluxmotion': 'assetFamilySmoothMotion',
   'smooth-motion.rtx30': 'assetFamilySmoothMotion',
   'smooth-motion.rtx20': 'assetFamilySmoothMotion',
   'dlss5.reshade-gitc': 'assetFamilyDlss5',
@@ -175,6 +176,19 @@ export function showPackUpdateModal(report, onApplied) {
       await installPack(target, onApplied);
     });
   });
+  return true;
+}
+
+export async function checkPackUpdatesNow({ onApplied } = {}) {
+  const report = await call('packs.check', { force: true });
+  const summary = summarizePackCheck(report);
+  if (summary.mode === 'none') {
+    hideBanner();
+    return false;
+  }
+  currentReport = report;
+  renderBanner(report, onApplied);
+  showPackUpdateModal(report, onApplied);
   return true;
 }
 

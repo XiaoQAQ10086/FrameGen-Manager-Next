@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use fgm_domain::error::{AppError, ErrorCode};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -48,11 +51,46 @@ pub(super) fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
     })
 }
 
+pub(super) fn resolve_redirect(base: &ParsedUrl, location: &str) -> Result<String, AppError> {
+    let trimmed = location.trim();
+    if trimmed.is_empty() {
+        return Err(network("redirect Location header is empty"));
+    }
+    if trimmed.contains("://") {
+        return Ok(trimmed.to_string());
+    }
+    let scheme = if base.secure { "https" } else { "http" };
+    if let Some(rest) = trimmed.strip_prefix("//") {
+        return Ok(format!("{scheme}://{rest}"));
+    }
+    let default_port = if base.secure { 443 } else { 80 };
+    let authority = if base.port == default_port {
+        base.host.clone()
+    } else {
+        format!("{}:{}", base.host, base.port)
+    };
+    if trimmed.starts_with('/') {
+        Ok(format!("{scheme}://{authority}{trimmed}"))
+    } else {
+        let base_dir = base
+            .path
+            .rsplit_once('/')
+            .map_or("/", |(dir, _)| if dir.is_empty() { "/" } else { dir });
+        let prefix = if base_dir.ends_with('/') {
+            base_dir.to_string()
+        } else {
+            format!("{base_dir}/")
+        };
+        Ok(format!("{scheme}://{authority}{prefix}{trimmed}"))
+    }
+}
+
 pub(super) fn temp_path(path: &Path) -> PathBuf {
     let name = path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    path.with_file_name(format!("{name}.fgm-download"))
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    path.with_file_name(format!("{name}.{}-{seq}.fgm-download", std::process::id()))
 }
 
 pub(super) fn wide(value: &str) -> Vec<u16> {
@@ -72,4 +110,29 @@ pub(super) fn io_error(path: &Path, error: std::io::Error) -> AppError {
     AppError::new(ErrorCode::Internal)
         .with("path", path.display().to_string())
         .with("reason", error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_relative_and_protocol_relative_redirects_and_unique_temp_paths() {
+        let base = parse_url("https://example.com/releases/latest").unwrap();
+        assert_eq!(
+            resolve_redirect(&base, "/files/app.exe").unwrap(),
+            "https://example.com/files/app.exe"
+        );
+        assert_eq!(
+            resolve_redirect(&base, "//cdn.example.com/app.exe").unwrap(),
+            "https://cdn.example.com/app.exe"
+        );
+        assert_eq!(
+            resolve_redirect(&base, "v2/app.exe").unwrap(),
+            "https://example.com/releases/v2/app.exe"
+        );
+        let a = temp_path(Path::new("C:\\tmp\\cover.jpg"));
+        let b = temp_path(Path::new("C:\\tmp\\cover.jpg"));
+        assert_ne!(a, b);
+    }
 }

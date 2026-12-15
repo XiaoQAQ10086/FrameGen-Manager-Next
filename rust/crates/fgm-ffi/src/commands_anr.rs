@@ -108,7 +108,7 @@ pub(crate) fn anr_deploy(request: &str) -> Result<Value, AppError> {
         Some(operation.as_ref()),
         request.proxy.as_deref(),
     );
-    super::commands_operation::finish();
+    super::commands_operation::finish_op(&operation);
     let report = result?;
     super::commands::log_event(
         &paths,
@@ -184,7 +184,7 @@ pub(crate) fn anr_download(request: &str) -> Result<Value, AppError> {
         |done| super::commands_operation::report_bytes(&operation, done),
         |total| super::commands_operation::report_total(&operation, total),
     );
-    super::commands_operation::finish();
+    super::commands_operation::finish_op(&operation);
     let info = result?;
     Ok(json!({ "ok": true, "package": info }))
 }

@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::gpu_registry::{
-    Hkey, REG_BINARY, REG_EXPAND_SZ, REG_SZ, is_admin, read_string_in, write_existing_values_in,
-    write_string_in,
+    Hkey, REG_BINARY, REG_EXPAND_SZ, REG_SZ, is_admin, read_string_in, restore_matching_values_in,
+    write_existing_values_in, write_string_in,
 };
 use super::registry_acl::grant_admin_write_in;
 
@@ -671,4 +671,76 @@ fn acl_guard_restores_system_owner_and_protected_dacl_after_scoped_write() {
     );
     assert_eq!(key.sddl(), before);
     assert_eq!(key.open_write_status(), ERROR_ACCESS_DENIED);
+}
+
+#[test]
+fn restore_matching_values_only_restores_spoofed_entries_and_preserves_types() {
+    let key = TempHkcuKey::create("restore-matching");
+    let spoofed = "NVIDIA GeForce RTX 5090";
+    let driver = "NVIDIA GeForce RTX 3070";
+    let unrelated = "Intel(R) UHD Graphics";
+
+    key.set_raw("DriverDesc", REG_SZ, &utf16z_bytes(spoofed));
+    key.set_raw(
+        "HardwareInformation.AdapterString",
+        REG_BINARY,
+        &utf16z_bytes(spoofed),
+    );
+    key.set_raw(
+        "HardwareInformation.ChipType",
+        REG_EXPAND_SZ,
+        &utf16z_bytes(unrelated),
+    );
+    key.set_raw(
+        "HardwareInformation.MemorySize",
+        REG_DWORD,
+        &0x1234_5678_u32.to_le_bytes(),
+    );
+
+    let (restored, audit) = restore_matching_values_in(
+        HKEY_CURRENT_USER,
+        &key.sub_key,
+        &[
+            "DriverDesc",
+            "HardwareInformation.AdapterString",
+            "HardwareInformation.ChipType",
+            "HardwareInformation.MemorySize",
+            "MissingValue",
+        ],
+        spoofed,
+        driver,
+    )
+    .unwrap();
+
+    assert_eq!(restored, 2);
+    assert_eq!(audit.acl_restore_error, None);
+    assert_eq!(
+        key.query_raw("DriverDesc"),
+        Some((REG_SZ, utf16z_bytes(driver)))
+    );
+    assert_eq!(
+        key.query_raw("HardwareInformation.AdapterString"),
+        Some((REG_BINARY, utf16z_bytes(driver)))
+    );
+    assert_eq!(
+        key.query_raw("HardwareInformation.ChipType"),
+        Some((REG_EXPAND_SZ, utf16z_bytes(unrelated)))
+    );
+    assert_eq!(
+        key.query_raw("HardwareInformation.MemorySize"),
+        Some((REG_DWORD, 0x1234_5678_u32.to_le_bytes().to_vec()))
+    );
+}
+
+#[test]
+fn acl_guard_restore_now_succeeds_and_is_idempotent_on_drop() {
+    let key = TempHkcuKey::create("acl-restore-now");
+    let before = key.sddl();
+    {
+        let mut guard = grant_admin_write_in(HKEY_CURRENT_USER, &key.sub_key).unwrap();
+        assert_eq!(guard.restore_now(), Ok(()));
+        assert_eq!(guard.restore_now(), Ok(()));
+    }
+    let after = key.sddl();
+    assert_eq!(normalize_sddl(&after), normalize_sddl(&before));
 }

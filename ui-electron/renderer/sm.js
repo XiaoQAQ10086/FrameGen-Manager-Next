@@ -1,13 +1,21 @@
 import {
-  $, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, prettyPath, showProgress, state,
-  syncRemovedCount, toast, trashIcon,
+  $, call, confirmAction, esc, folderIcon, githubIcon, hagsClass, hagsLabel, hideProgress,
+  prettyPath, showProgress, state, syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
+import { openBatchRestoreModal } from './batch-restore.js';
+import { checkPackUpdatesNow } from './pack-updates.js';
 import { showRemoved } from './removed.js';
+import { openSmConfigModal } from './sm-config.js';
+
+const FLUXMOTION_REPO_URL = 'https://github.com/XiaoQAQ10086/FluxMotion';
+const FLUXMOTION_ISSUES_URL = 'https://github.com/XiaoQAQ10086/FluxMotion/issues';
+const RECOMMENDED_DRIVER = '621.47';
 
 let statuses = new Map();
 let modes = {};
+let packInfo = null;
 let serial = 0;
 let cachedKey = '';
 let cachedAt = 0;
@@ -22,6 +30,7 @@ export async function renderSm(root) {
           <div class="sub" data-role="status">${t('libraryStatusLoading')}</div>
         </div>
         <div class="lh-actions">
+          <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
@@ -30,10 +39,13 @@ export async function renderSm(root) {
       <main class="layout">
         <aside class="side">
           <section class="panel" data-role="compat"></section>
+          <section class="panel" data-role="engine"></section>
           <section class="panel">
             <div class="ctitle">${t('modeSourceTitle')}</div>
             <div class="chips"><span class="chip gpu-chip">${t('modeGpusSmDlss5')}</span></div>
             <a class="source-link" data-action="github" href="#">${githubIcon}<span>${t('modeSourceLink')}</span></a>
+            <a class="source-link" data-action="issues" href="#">${githubIcon}<span>${t('smSubmitIssue')}</span></a>
+            <p class="hint">${t('smFeedbackNote')}</p>
           </section>
           <section class="panel">
             <div class="ctitle">${t('smNotesTitle')}</div>
@@ -49,16 +61,21 @@ export async function renderSm(root) {
     </section>`;
 
   renderCompat($('[data-role="compat"]', root));
+  renderEnginePanel(root);
   const key = state.games.map((game) => game.renderExe || game.id).join('|');
   const cacheHit = statuses.size > 0 && cachedKey === key && current === serial && state.section === 'smooth-motion';
   if (cacheHit) {
     renderGames(root);
+    renderEnginePanel(root);
     bind(root);
     syncRemovedCount(root);
     root.dataset.ready = '1';
     if (Date.now() - cachedAt < 10000) return;
     load().then(() => {
-      if (current === serial && state.section === 'smooth-motion') renderGames(root);
+      if (current === serial && state.section === 'smooth-motion') {
+        renderGames(root);
+        renderEnginePanel(root);
+      }
     });
     return;
   }
@@ -66,41 +83,73 @@ export async function renderSm(root) {
   cachedKey = key;
   if (current !== serial || state.section !== 'smooth-motion') return;
   renderGames(root);
+  renderEnginePanel(root);
   bind(root);
   syncRemovedCount(root);
   root.dataset.ready = '1';
 }
 
-const SM_SUPPORTED_DRIVERS = new Set(['616.64', '617.42']);
-
-function isSmSupportedDriver(driverVersion) {
-  return SM_SUPPORTED_DRIVERS.has(String(driverVersion || '').trim());
-}
-
 function renderCompat(panel) {
+  if (!panel) return;
   const gpu = state.gpu;
-  const driverVersion = String(gpu?.driverVersion || '').trim();
-  const driverMatched = Boolean(gpu) && isSmSupportedDriver(driverVersion);
-  const chipClass = driverMatched ? 'ok' : 'warn';
-  const chipText = !gpu ? t('smUpdate') : (driverMatched ? t('smReady') : t('smDriverMismatchBadge'));
-  const driverNotice = !gpu
-    ? `<p class="hint">${t('gpuMissing')}</p><p class="hint danger">${t('smDriverRequiredNotice')}</p>`
-    : (driverMatched
-      ? `<p class="hint">${t('smDriverOk')}</p>`
-      : `<p class="hint danger">${esc(t('smDriverVersionNotice', { current: driverVersion || '—' }))}</p>`);
+  const route = String(gpu?.route || '').toLowerCase();
+  const isRtx30 = route === 'sm86';
+  const isRtx20 = route === 'sm75';
+  const seriesOk = Boolean(gpu) && (isRtx30 || isRtx20);
+  const chipClass = !gpu ? 'warn' : (isRtx30 ? 'ok' : 'warn');
+  const chipText = !gpu
+    ? t('smUnknownGpuBadge')
+    : (isRtx30
+      ? t('smGpuSupported30')
+      : (isRtx20 ? t('smGpuSupported20') : t('smGpuUnsupportedSeries')));
+  const nvPresent = gpu?.nvPresent === true;
+  const seriesNote = !gpu
+    ? `<p class="hint danger">${t('gpuMissing')}</p>`
+    : (isRtx20
+      ? `<p class="hint warn">${t('smRtx20UntestedNotice')}</p>`
+      : (!seriesOk ? `<p class="hint danger">${t('smUnsupportedSeriesNotice')}</p>` : ''));
+
   panel.innerHTML = `
     <div class="ctitle">${t('smCompatibilityTitle')}</div>
     <div class="chips"><span class="chip ${chipClass}">${chipText}</span></div>
     <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
-    <div class="kv2"><span>${t('smRequiredDrivers')}</span><b class="badge">616.64 / 617.42</b></div>
-    ${driverNotice}
+    <div class="kv2"><span>${t('smRecommendedDriver')}</span><b class="badge">${RECOMMENDED_DRIVER}</b></div>
+    ${gpu ? `<div class="kv2"><span>${t('gpuHagsLabel')}</span><b class="badge ${hagsClass(gpu.hags)}">${esc(hagsLabel(gpu.hags))}</b></div>` : ''}
+    ${gpu ? `<div class="kv2"><span>NvPresent64</span><b class="badge ${nvPresent ? 'ok' : 'dim'}">${esc(nvPresent ? t('smNvPresentReady') : t('smNvPresentFallback'))}</b></div>` : ''}
+    ${gpu && gpu.hags !== 'on' ? `<button class="btn wide" data-action="open-hags" type="button">${t('gpuOpenHags')}</button>` : ''}
+    ${seriesNote}
+    <p class="hint">${t('smExperimentalNotice')}</p>
     ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
+}
+
+function outdatedGameCount() {
+  return state.games.filter((game) => modes[game.id]?.smoothMotionComponent === 'outdated').length;
+}
+
+function renderEnginePanel(root) {
+  const panel = $('[data-role="engine"]', root);
+  if (!panel) return;
+  const version = packInfo?.releaseTitle || packInfo?.version || '—';
+  const outdated = outdatedGameCount();
+  panel.innerHTML = `
+    <div class="ctitle">${t('smEnginePanelTitle')}</div>
+    <div class="kv2"><span>${t('smEngineVersionLabel')}</span><b class="badge">${esc(version)}</b></div>
+    <div style="display:grid;gap:8px;margin-top:8px;">
+      <button class="btn wide" data-action="check-engine-update" type="button">${esc(t('smCheckEngineUpdate'))}</button>
+      ${outdated > 0
+        ? `<button class="btn success wide" data-action="sync-games" type="button">${esc(t('smSyncAllGames', { count: outdated }))}</button>`
+        : ''}
+    </div>`;
 }
 
 async function load() {
   try {
-    const modeReply = await call('gameModes', {});
+    const [modeReply, infoReply] = await Promise.all([
+      call('gameModes', {}),
+      call('sm.packInfo').catch(() => null),
+    ]);
+    if (infoReply?.ok) packInfo = infoReply;
     modes = Object.fromEntries((modeReply.modes || []).map((mode) => [mode.gameId, mode]));
     const next = new Map();
     for (const game of state.games) {
@@ -137,7 +186,7 @@ function renderGames(root) {
   loadCovers();
 }
 
-function cardMarkup(game, index) {
+function cardMarkup(game) {
   const status = statusFor(game);
   const mode = modes[game.id] || {};
   const rawComponent = mode.smoothMotionComponent || 'notDeployed';
@@ -150,10 +199,12 @@ function cardMarkup(game, index) {
   const conflict = framegenOn || anrOn;
   const blocked = !missing && conflict && !enabled;
   const blockedTitle = framegenOn ? t('smFrameGenConflict') : t('anrConflict');
+  const proxySlot = mode.smoothMotionOptions?.proxySlot || '';
+  const installedVersion = mode.smoothMotionVersion || '';
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
   return `
-    <article class="gcard" style="animation-delay:${Math.min(index * 35, 350)}ms">
+    <article class="gcard">
       <div class="gtop">
         ${cover
           ? `<img class="thumb" data-cover="${esc(game.id)}" src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
@@ -162,6 +213,8 @@ function cardMarkup(game, index) {
           <div class="gname" title="${esc(game.name)}">${esc(game.name)}</div>
           <div class="badges">
             <span class="badge ${component === 'installed' ? 'ok' : (component === 'notDeployed' ? 'dim' : 'warn')}">${esc(componentLabel(component))}</span>
+            ${installedVersion ? `<span class="badge dim">${esc(installedVersion)}</span>` : ''}
+            ${proxySlot ? `<span class="badge dim">${esc(proxySlot)}</span>` : ''}
             ${missing ? '' : (enabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`)}
             ${framegenOn ? `<span class="badge danger">${t('smFrameGenConflict')}</span>` : ''}
             ${anrOn ? `<span class="badge danger">${t('anrConflict')}</span>` : ''}
@@ -172,7 +225,9 @@ function cardMarkup(game, index) {
       ${status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
       ${(status.profiles || []).length ? `<div class="hint">${t('smProfileLabel')}: ${esc(status.profiles.join(' / '))}</div>` : ''}
       <div class="gactions">
-        <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing ? t('restore') : (enabled ? t('smDisable') : (outdated ? t('smUpdate') : t('smEnable')))}</button>
+        <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing ? t('restore') : (enabled ? t('smDisable') : t('smEnable'))}</button>
+        ${outdated ? `<button class="btn small success" data-action="sync-one" data-id="${esc(game.id)}" type="button">${t('smUpdate')}</button>` : ''}
+        <button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${t('smConfigButton')}</button>
         <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}">${folderIcon}</button>
@@ -191,7 +246,36 @@ function componentLabel(component) {
   }[component] || t('smComponentNotDeployed');
 }
 
+async function refreshAll(root) {
+  cachedAt = 0;
+  await load();
+  renderGames(root);
+  renderEnginePanel(root);
+}
+
+async function syncGames(root, targetDir = null) {
+  showProgress(t('smSyncingGames'));
+  try {
+    const reply = await call('sm.syncGames', targetDir ? { targetDir } : {});
+    const items = reply.items || [];
+    const updated = items.filter((item) => item.status === 'updated').length;
+    const skipped = items.filter((item) => item.status === 'skipped').length;
+    const failed = items.filter((item) => item.status === 'failed').length;
+    await refreshAll(root);
+    if (failed > 0 || skipped > 0) {
+      toast(t('smSyncPartialSummary', { updated, skipped, failed }), failed > 0 ? 'error' : 'info');
+    } else if (updated > 0) {
+      toast(t('smSyncDone', { updated, version: reply.packVersion || '' }));
+    } else {
+      toast(t('smSyncUpToDate'));
+    }
+  } finally {
+    hideProgress();
+  }
+}
+
 function bind(root) {
+  root.onchange = null;
   root.onclick = async (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;
@@ -201,8 +285,36 @@ function bind(root) {
       if (action === 'removed') {
         await showRemoved(async () => {
           state.games = (await call('library.list')).games || [];
-          await load();
-          renderGames(root);
+          await refreshAll(root);
+        });
+      } else if (action === 'batch-restore') {
+        await openBatchRestoreModal(async () => { await refreshAll(root); });
+      } else if (action === 'open-hags') {
+        await call('openHags');
+      } else if (action === 'check-engine-update') {
+        showProgress(t('smCheckingEngineUpdate'));
+        try {
+          const found = await checkPackUpdatesNow({ onApplied: () => refreshAll(root) });
+          if (!found) toast(t('smEngineUpToDate'));
+        } catch (error) {
+          if (error.code === 'OperationCancelled') {
+            toast(t('errOperationCancelled'));
+          } else {
+            throw error;
+          }
+        } finally {
+          hideProgress();
+        }
+      } else if (action === 'sync-games') {
+        await syncGames(root);
+      } else if (action === 'sync-one' && game) {
+        await syncGames(root, game.targetDirectory);
+      } else if (action === 'config' && game) {
+        await openSmConfigModal({
+          game,
+          mode: modes[game.id] || {},
+          enabled: statusFor(game).enabled === true,
+          onChanged: () => refreshAll(root),
         });
       } else if (action === 'enable' && game) {
         showProgress(t('smEnable'));
@@ -212,9 +324,27 @@ function bind(root) {
             exePath: game.renderExe,
             targetDir: game.targetDirectory,
           });
-          await load();
-          renderGames(root);
+          await refreshAll(root);
           toast(t('smEnabledDone'));
+        } catch (error) {
+          if (error.code === 'Conflict') {
+            const openCfg = await confirmAction({
+              title: t('smProxyConflictTitle'),
+              body: `${error.message}\n\n${t('smProxyConflictBody')}`,
+              confirmLabel: t('smConfigButton'),
+              cancelLabel: t('cancel'),
+            });
+            if (openCfg) {
+              await openSmConfigModal({
+                game,
+                mode: modes[game.id] || {},
+                enabled: false,
+                onChanged: () => refreshAll(root),
+              });
+            }
+          } else {
+            throw error;
+          }
         } finally {
           hideProgress();
         }
@@ -234,8 +364,7 @@ function bind(root) {
             exePath: game.renderExe,
             targetDir: game.targetDirectory,
           });
-          await load();
-          renderGames(root);
+          await refreshAll(root);
           toast(t('smRestoreDone'));
         } finally {
           hideProgress();
@@ -248,8 +377,7 @@ function bind(root) {
             exePath: game.renderExe,
             targetDir: game.targetDirectory,
           });
-          await load();
-          renderGames(root);
+          await refreshAll(root);
           toast(t('smDisabledDone'));
         } finally {
           hideProgress();
@@ -270,27 +398,27 @@ function bind(root) {
         if (!ok) return;
         await call('library.remove', { gameId: game.id });
         state.games = state.games.filter((item) => item.id !== game.id);
-        await load();
-        renderGames(root);
+        await refreshAll(root);
         syncRemovedCount(root);
       } else if (action === 'scan') {
         await call('library.scan');
         const reply = await call('library.list');
         state.games = reply.games || [];
-        await load();
-        renderGames(root);
+        await refreshAll(root);
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
           await call('library.addManual', { exePath: picked.path });
           const reply = await call('library.list');
           state.games = reply.games || [];
-          await load();
-          renderGames(root);
+          await refreshAll(root);
         }
       } else if (action === 'github') {
         event.preventDefault();
-        window.fgm.openUrl('https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version');
+        window.fgm.openUrl(FLUXMOTION_REPO_URL);
+      } else if (action === 'issues') {
+        event.preventDefault();
+        window.fgm.openUrl(FLUXMOTION_ISSUES_URL);
       }
     } catch (error) {
       toast(error.message, 'error');

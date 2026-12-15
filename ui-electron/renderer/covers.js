@@ -1,7 +1,8 @@
 import { $$, call, state } from './core.js';
 
 const FAIL_TTL_MS = 10 * 60 * 1000;
-const MAX_ACTIVE = 6;
+const MAX_ACTIVE = 3;
+const APPLY_CHUNK = 12;
 const failed = new Map();
 const inFlight = new Set();
 const upgraded = new Set();
@@ -32,28 +33,33 @@ function placeholder(game) {
   return node;
 }
 
-function applyCover(id, url) {
+function applyCoverToNode(node, id, url) {
+  if (!node.isConnected) return;
+  if (node.tagName === 'IMG') {
+    if (node.src !== url) node.src = url;
+    return;
+  }
   const game = gameById(id);
+  const image = document.createElement('img');
+  image.className = node.classList.contains('removed-initial')
+    ? 'removed-cover'
+    : (node.classList.contains('thumb') ? 'thumb' : '');
+  image.dataset.cover = id;
+  image.src = url;
+  image.alt = '';
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.addEventListener('error', () => {
+    delete state.covers[id];
+    failed.set(id, Date.now());
+    if (image.isConnected) image.replaceWith(placeholder(game));
+  }, { once: true });
+  node.replaceWith(image);
+}
+
+function applyCover(id, url) {
   for (const node of $$(`[data-cover="${CSS.escape(id)}"]`)) {
-    if (node.tagName === 'IMG') {
-      node.src = url;
-      continue;
-    }
-    const image = document.createElement('img');
-    image.className = node.classList.contains('removed-initial')
-      ? 'removed-cover'
-      : (node.classList.contains('thumb') ? 'thumb' : '');
-    image.dataset.cover = id;
-    image.src = url;
-    image.alt = '';
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    image.addEventListener('error', () => {
-      delete state.covers[id];
-      failed.set(id, Date.now());
-      if (image.isConnected) image.replaceWith(placeholder(game));
-    }, { once: true });
-    node.replaceWith(image);
+    applyCoverToNode(node, id, url);
   }
 }
 
@@ -99,13 +105,19 @@ async function pump() {
 let preloadedKey = '';
 let preloadingKey = '';
 
+let syncSerial = 0;
+
 function syncNodes() {
+  const token = ++syncSerial;
+  const pending = [];
   for (const node of $$('[data-cover]')) {
     const id = node.dataset.cover;
     if (!id) continue;
     const current = state.covers[id];
     if (current) {
-      if (node.tagName !== 'IMG' || node.src !== current) applyCover(id, current);
+      if (node.tagName !== 'IMG' || node.src !== current) {
+        pending.push([node, id, current]);
+      }
       if (isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id)) {
         observer.observe(node);
       }
@@ -113,6 +125,19 @@ function syncNodes() {
     }
     observer.observe(node);
   }
+  if (!pending.length) return;
+  let offset = 0;
+  const flush = () => {
+    if (token !== syncSerial) return;
+    const end = Math.min(offset + APPLY_CHUNK, pending.length);
+    for (let i = offset; i < end; i += 1) {
+      const [node, id, url] = pending[i];
+      applyCoverToNode(node, id, url);
+    }
+    offset = end;
+    if (offset < pending.length) requestAnimationFrame(flush);
+  };
+  flush();
 }
 
 async function preloadCovers(ids, key) {

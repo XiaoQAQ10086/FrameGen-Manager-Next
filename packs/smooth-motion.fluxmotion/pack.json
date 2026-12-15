@@ -1,0 +1,151 @@
+{
+    "schemaVersion":  1,
+    "id":  "smooth-motion.fluxmotion",
+    "version":  "0.1.1-preview",
+    "displayName":  "Smooth Motion (FluxMotion 0.1.1-preview)",
+    "minAppVersion":  "2.0.0",
+    "gpuRoutes":  [
+                      "Sm86",
+                      "Sm75"
+                  ],
+    "files":  [
+                  {
+                      "source":  "version.dll",
+                      "target":  "version.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "16cf787bf438951748302208983c3a3c7672eabd3accc54b4cd8c0e36b66668c",
+                      "size":  108544
+                  },
+                  {
+                      "source":  "alternatives/winmm.dll",
+                      "target":  "winmm.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "ca465985dc3d921eac7dea5fbd5e8b4abc28f78928b562e77b872d11059c64c5",
+                      "size":  121344
+                  },
+                  {
+                      "source":  "alternatives/dxgi.dll",
+                      "target":  "dxgi.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "89ff0b50d0d1836faeca5932fd7facb69c2e1724ad295d18d45a180b221740f3",
+                      "size":  108544
+                  },
+                  {
+                      "source":  "alternatives/dbghelp.dll",
+                      "target":  "dbghelp.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "4819ee30ed60279f41e10d7a0660751a140f70cdd631f357f8a6f7257ff76531",
+                      "size":  128000
+                  },
+                  {
+                      "source":  "alternatives/dinput8.dll",
+                      "target":  "dinput8.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "3e5e43d45736e44a0cacb9b7359f6182c7eff56b9f753e6da7ebde2762d91b70",
+                      "size":  107520
+                  },
+                  {
+                      "source":  "alternatives/FluxMotion.asi",
+                      "target":  "FluxMotion.asi",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "02d6f9fceda598009e21119f0cab4e56784f6f397e84b97d3e76885de5fc3448",
+                      "size":  106496
+                  },
+                  {
+                      "source":  "alternatives/FluxMotion.asi",
+                      "target":  "plugins/FluxMotion.asi",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "02d6f9fceda598009e21119f0cab4e56784f6f397e84b97d3e76885de5fc3448",
+                      "size":  106496
+                  },
+                  {
+                      "source":  "fluxmotion/fluxmotion_core.dll",
+                      "target":  "fluxmotion/fluxmotion_core.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "53a8f0ea015dba3cc3dc3d832148b59c4d13b9f928b00d5a508f82c984b2e495",
+                      "size":  532480
+                  }
+              ],
+    "steps":  [
+                  {
+                      "type":  "copyFiles"
+                  },
+                  {
+                      "type":  "writeIni"
+                  }
+              ],
+    "trust":  "bundled",
+    "ownedDirectories":  [
+                             "fluxmotion"
+                         ],
+    "ini":  {
+                "target":  "fluxmotion.ini",
+                "template":  "fluxmotion.ini",
+                "mode":  "merge",
+                "templateSha256":  "6a5393fab976ad17f1ce630d1d8c312272533a7357e675871cde027b84fc9449",
+                "templateSize":  583,
+                "stockValues":  [
+                                    {
+                                        "section":  "General",
+                                        "key":  "Enabled",
+                                        "value":  "1"
+                                    },
+                                    {
+                                        "section":  "Overlay",
+                                        "key":  "Enabled",
+                                        "value":  "1"
+                                    },
+                                    {
+                                        "section":  "Overlay",
+                                        "key":  "ToggleKey",
+                                        "value":  "F10"
+                                    },
+                                    {
+                                        "section":  "Overlay",
+                                        "key":  "PosX",
+                                        "value":  "16"
+                                    },
+                                    {
+                                        "section":  "Overlay",
+                                        "key":  "PosY",
+                                        "value":  "16"
+                                    },
+                                    {
+                                        "section":  "Overlay",
+                                        "key":  "Opacity",
+                                        "value":  "215"
+                                    },
+                                    {
+                                        "section":  "Logging",
+                                        "key":  "Level",
+                                        "value":  "2"
+                                    },
+                                    {
+                                        "section":  "Logging",
+                                        "key":  "Directory",
+                                        "value":  "fluxmotion\\logs"
+                                    },
+                                    {
+                                        "section":  "Logging",
+                                        "key":  "PeriodicStatsSeconds",
+                                        "value":  "10"
+                                    }
+                                ]
+            }
+}

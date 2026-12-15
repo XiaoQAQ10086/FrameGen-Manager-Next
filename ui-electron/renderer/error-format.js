@@ -75,6 +75,10 @@ export function formatErrorMessage({ command = '', payload = {}, error = {}, t, 
       return t('errManifestMissing');
     case 'FileNotFound':
       return formatFileNotFound({ path, targetPath, reason, t, prettyPath });
+    case 'TargetUnreachable':
+      return targetPath
+        ? t('errTargetDirMissingPath', { path: prettyPath(targetPath) })
+        : t('errTargetDirMissing');
     case 'InvalidPath':
       return path ? t('errInvalidPathDetail', { path: prettyPath(path) }) : t('errInvalidPath');
     case 'UnsafePath':
@@ -82,6 +86,9 @@ export function formatErrorMessage({ command = '', payload = {}, error = {}, t, 
     case 'InvalidArgument': {
       const proxy = readErrorContext(context, 'proxy');
       const api = readErrorContext(context, 'api');
+      if (readErrorContext(context, 'arch') === 'x86') {
+        return t('errArchX86Unsupported');
+      }
       if (proxy && api) {
         return t('errInvalidProxyForApi', { proxy, api: api.toUpperCase() });
       }

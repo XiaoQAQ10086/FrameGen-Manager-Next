@@ -10,7 +10,7 @@ use super::winhttp_url::{io_error, last_network_error, network, parse_url, temp_
 
 pub(super) const WINHTTP_ACCESS_TYPE_DEFAULT_PROXY: u32 = 0;
 pub(super) const WINHTTP_ACCESS_TYPE_NO_PROXY: u32 = 1;
-const WINHTTP_ACCESS_TYPE_NAMED_PROXY: u32 = 3;
+pub(super) const WINHTTP_ACCESS_TYPE_NAMED_PROXY: u32 = 3;
 pub(super) const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
 const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
 const WINHTTP_QUERY_LOCATION: u32 = 33;
@@ -51,7 +51,7 @@ unsafe extern "system" {
         context: usize,
     ) -> i32;
     pub(super) fn WinHttpReceiveResponse(request: *mut c_void, reserved: *mut c_void) -> i32;
-    fn WinHttpQueryHeaders(
+    pub(super) fn WinHttpQueryHeaders(
         request: *mut c_void,
         info: u32,
         name: *const u16,
@@ -255,8 +255,9 @@ fn download_with_access(
 
         let status = query_status(request.0)?;
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            current = query_location(request.0)?
+            let location = query_location(request.0)?
                 .ok_or_else(|| network("redirect without a Location header"))?;
+            current = super::winhttp_url::resolve_redirect(&parsed, &location)?;
             continue;
         }
         if status != 200 {

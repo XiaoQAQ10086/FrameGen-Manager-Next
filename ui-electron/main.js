@@ -86,7 +86,13 @@ function themedWindowBackground(theme = settingsTheme()) {
 }
 
 const native = require(path.join(__dirname, 'native', 'fgm_node.node'));
-const { canElevate, elevateCommand, getElevatedMode, runElevatedMode } = require('./main/elevate');
+const {
+  canElevate,
+  elevateCommand,
+  getElevatedMode,
+  retryBatchRestoreElevated,
+  runElevatedMode,
+} = require('./main/elevate');
 const { registerFeedbackHandlers } = require('./main/feedback');
 
 const logPath = () => path.join(process.env.FGM_DATA_DIR || localData, 'logs', 'fgm.log');
@@ -319,6 +325,9 @@ ipcMain.handle('fgm:call', async (_event, name, payload) => {
           reason: String(reason).slice(0, 300),
         });
       }
+    }
+    if (name === 'batchRestore.execute' && data && data.ok === true) {
+      data = await retryBatchRestoreElevated({ app, packaged, appRoot, payload: payload || {}, data });
     }
     if (data && data.ok === false) {
       return {

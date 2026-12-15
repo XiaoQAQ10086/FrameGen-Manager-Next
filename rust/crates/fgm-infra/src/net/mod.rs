@@ -1,10 +1,14 @@
 pub mod downloader;
 
 mod winhttp;
+mod winhttp_conditional;
 mod winhttp_probe;
 mod winhttp_url;
 
 pub use downloader::Downloader;
+pub(crate) use winhttp_conditional::{
+    ConditionalText, fetch_conditional as fetch_text_conditional,
+};
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 

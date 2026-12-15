@@ -49,11 +49,34 @@ unsafe extern "system" {
     fn RegCloseKey(key: Hkey) -> i32;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WriteAudit {
+    pub acl_used: bool,
+    pub acl_restore_error: Option<i32>,
+}
+
 /// Closes the registry key handle before dropping the optional [`AclGuard`],
 /// guaranteeing the write handle is closed before the key's ACL/owner reverts.
 struct WritableKey {
     handle: Hkey,
-    _acl_guard: Option<super::registry_acl::AclGuard>,
+    acl_guard: Option<super::registry_acl::AclGuard>,
+}
+
+impl WritableKey {
+    fn close_and_audit(mut self) -> WriteAudit {
+        if self.handle != 0 {
+            unsafe { RegCloseKey(self.handle) };
+            self.handle = 0;
+        }
+        let Some(mut guard) = self.acl_guard.take() else {
+            return WriteAudit::default();
+        };
+        let acl_restore_error = guard.restore_now().err();
+        WriteAudit {
+            acl_used: true,
+            acl_restore_error,
+        }
+    }
 }
 
 impl Drop for WritableKey {
@@ -137,30 +160,95 @@ pub(crate) fn write_string(sub_key: &str, value_name: &str, value: &str) -> Resu
     write_string_in(HKEY_LOCAL_MACHINE, sub_key, value_name, value)
 }
 
+pub(crate) fn write_string_audited(
+    sub_key: &str,
+    value_name: &str,
+    value: &str,
+) -> Result<WriteAudit, String> {
+    write_string_in_audited(HKEY_LOCAL_MACHINE, sub_key, value_name, value)
+}
+
 pub(crate) fn write_string_in(
     root: Hkey,
     sub_key: &str,
     value_name: &str,
     value: &str,
 ) -> Result<(), String> {
+    write_string_in_audited(root, sub_key, value_name, value).map(|_| ())
+}
+
+fn write_string_in_audited(
+    root: Hkey,
+    sub_key: &str,
+    value_name: &str,
+    value: &str,
+) -> Result<WriteAudit, String> {
     let key = open_for_write_in(root, sub_key)?;
     let name = wide(value_name);
     let kind = query_value_kind(key.handle, &name)
         .filter(|existing| is_supported_string_kind(*existing))
         .unwrap_or(REG_SZ);
-    set_utf16z_value(key.handle, &name, kind, value)
+    set_utf16z_value(key.handle, &name, kind, value)?;
+    Ok(key.close_and_audit())
 }
 
-/// Updates only already-existing values whose registry type is `REG_SZ`,
-/// `REG_EXPAND_SZ`, or `REG_BINARY`, preserving each value's original type and
-/// avoiding ACL changes when no target value exists.
-pub(crate) fn write_existing_values(
+/// Restores only already-existing values whose current string equals
+/// `expected_current`, preserving each value's registry type and avoiding ACL
+/// changes when no value matches. Used exclusively to clean up auxiliary keys
+/// written by legacy `v2.5.3`–`v2.6.7` builds during restore.
+pub(crate) fn restore_matching_values(
     sub_key: &str,
-    entries: &[(&str, &str)],
-) -> Result<usize, String> {
-    write_existing_values_in(HKEY_LOCAL_MACHINE, sub_key, entries)
+    value_names: &[&str],
+    expected_current: &str,
+    replacement: &str,
+) -> Result<(usize, WriteAudit), String> {
+    restore_matching_values_in(
+        HKEY_LOCAL_MACHINE,
+        sub_key,
+        value_names,
+        expected_current,
+        replacement,
+    )
 }
 
+pub(crate) fn restore_matching_values_in(
+    root: Hkey,
+    sub_key: &str,
+    value_names: &[&str],
+    expected_current: &str,
+    replacement: &str,
+) -> Result<(usize, WriteAudit), String> {
+    if expected_current.trim().is_empty() || replacement.trim().is_empty() {
+        return Ok((0, WriteAudit::default()));
+    }
+    let Some(read_key) = open_in(root, sub_key, KEY_READ) else {
+        return Ok((0, WriteAudit::default()));
+    };
+    let mut targets: Vec<(Vec<u16>, u32)> = Vec::new();
+    for &value_name in value_names {
+        let name = wide(value_name);
+        if let Some((kind, current)) = read_typed_string_handle(read_key, &name)
+            && is_supported_string_kind(kind)
+            && current.eq_ignore_ascii_case(expected_current)
+        {
+            targets.push((name, kind));
+        }
+    }
+    unsafe { RegCloseKey(read_key) };
+    if targets.is_empty() {
+        return Ok((0, WriteAudit::default()));
+    }
+    let key = open_for_write_in(root, sub_key)?;
+    let mut written = 0_usize;
+    for (name, kind) in targets {
+        set_utf16z_value(key.handle, &name, kind, replacement)?;
+        written += 1;
+    }
+    let audit = key.close_and_audit();
+    Ok((written, audit))
+}
+
+#[cfg(test)]
 pub(crate) fn write_existing_values_in(
     root: Hkey,
     sub_key: &str,
@@ -194,6 +282,36 @@ pub(crate) fn write_existing_values_in(
 
 fn is_supported_string_kind(kind: u32) -> bool {
     matches!(kind, REG_SZ | REG_EXPAND_SZ | REG_BINARY)
+}
+
+fn read_typed_string_handle(key: Hkey, name: &[u16]) -> Option<(u32, String)> {
+    let mut kind = 0_u32;
+    let mut length = 0_u32;
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut kind,
+            std::ptr::null_mut(),
+            &mut length,
+        )
+    };
+    if status != 0 || length == 0 || length > MAX_QUERY_LENGTH {
+        return None;
+    }
+    let mut buffer = vec![0_u8; length as usize];
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut kind,
+            buffer.as_mut_ptr(),
+            &mut length,
+        )
+    };
+    (status == 0).then(|| (kind, utf16z(&buffer)))
 }
 
 fn query_value_kind(key: Hkey, name: &[u16]) -> Option<u32> {
@@ -235,7 +353,7 @@ fn open_for_write_in(root: Hkey, sub_key: &str) -> Result<WritableKey, String> {
     match open_with_status(root, sub_key, KEY_WRITE) {
         Ok(handle) => Ok(WritableKey {
             handle,
-            _acl_guard: None,
+            acl_guard: None,
         }),
         Err(ERROR_ACCESS_DENIED) if is_admin() || root != HKEY_LOCAL_MACHINE => {
             let guard =
@@ -249,7 +367,7 @@ fn open_for_write_in(root: Hkey, sub_key: &str) -> Result<WritableKey, String> {
             })?;
             Ok(WritableKey {
                 handle,
-                _acl_guard: Some(guard),
+                acl_guard: Some(guard),
             })
         }
         Err(code) => Err(format!(

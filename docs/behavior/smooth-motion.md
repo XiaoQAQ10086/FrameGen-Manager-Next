@@ -135,3 +135,22 @@ RTX 3070 / 621.01：
 - 部署门槛：所有显卡都放行，不按型号或驱动版本阻断；左侧兼容性面板只展示检测到的型号与驱动版本。
 - RTSS/Afterburner 冲突：RTSS 注入 `RTSSHooks64.dll` 后会调用 `version.dll` 的版本查询接口；Smooth Motion 的 `version.dll` 代理在部分游戏（如 WoW）会形成 VERSION.dll → RTSSHooks64 → VERSION.dll 递归并触发 `0xC00000FD` STACK_OVERFLOW。检测到 `RTSS.exe` / `RTSSHooksLoader*.exe` 时，只在 Smooth Motion 页显示红色警告（帧生成页不再显示），建议在 RTSS 中把该游戏的 Application detection level 设为 `None`，或退出 RTSS 后再启动游戏。管理器不自动修改 RTSS 配置。
 - 与帧生成的互斥仍然生效（同一游戏不允许同时开启帧生成与 Smooth Motion）。
+
+## FluxMotion 引擎切换与文件级增量在线更新（2026-12-15）
+
+- **底层引擎替换（界面保持名称 Smooth Motion）**：
+  - 组件包统一为 `smooth-motion.fluxmotion`（预置 `0.1.1-preview` 基线），来源仓库切换为 `https://github.com/XiaoQAQ10086/FluxMotion`；保留对旧版 `smooth-motion.rtx30` / `smooth-motion.rtx20` 清单与遗留文件（`version.dll`、`normal.asi`、`runtime-manifest.json`、`RTXMFG/`）的启动对账清理与还原兼容。
+  - 部署/关闭/还原继续保留 NVAPI 驱动配置（`0xB0D384C0`）联动与回滚机制。
+- **GitHub Releases 单包校验 + 文件级增量在线更新**：
+  - `fgm-infra/src/packs/fluxmotion_release.rs` + `fluxmotion_github.rs` + `fluxmotion_manifest.rs` 接入统一 `packs.check` / `packs.install` 管道。
+  - **零文件下载轻量检查**：请求 `https://api.github.com/repos/XiaoQAQ10086/FluxMotion/releases`（带 `ETag` 条件请求缓存；API 限流时自动回退无配额 `releases.atom`），仅比对 `tag_name` 与资产 `updated_at`/`size`，版本一致时 0 字节文件下载直接跳过；页面与更新弹窗展示上游 Release 标题/版本号（`releaseTitle`）。
+  - **拉取单包并校验内置 `manifest.json`**：发现新版本时拉取唯一精简包 `FluxMotion-<tag>-win64.zip`（多镜像 32 KB/s 熔断加速，若 API 提供 `digest` 则先校验 ZIP 哈希），解压后读取内置 `manifest.json` 逐一核验每个文件的 `size` + `sha256`（老版本无 `manifest.json` 时自动合成兜底），并在写入本地缓存时按 SHA-256 复用未变文件、仅更新变化文件。
+  - **旧版 Smooth Motion 升级自动卸载与关闭驱动开关**（`asset_update_service/legacy_sm.rs`）：升级后启动 `assets.reconcile` 遇到旧版 `smooth-motion.rtx30` / `rtx20` 清单或游戏库内哈希匹配的孤立旧版文件 / 残留 `sm-profiles` 时，先检查游戏未运行，用真实游戏 EXE 恢复并确保关闭 NVIDIA 驱动 Smooth Motion 开关、卸载旧组件并清理 `RTXMFG/`（游戏运行中或外接盘离线时不持久化指纹，下次启动继续重试直到彻底清干净）。
+  - **已部署 FluxMotion 游戏一键增量更新**：缓存升级后**不自动清空**已部署的 `smooth-motion.fluxmotion` 游戏，而是在 Smooth Motion 页面提供**一键增量更新已部署游戏**（`sm.syncGames`）：跳过运行中/不可达游戏，仅替换哈希变化的 `fluxmotion\fluxmotion_core.dll` 与当前选用的入口代理，**严禁覆盖已存在的用户 `fluxmotion.ini`**。
+- **64 位检测、多代理槽位与链式加载**：
+  - `pe_arch::ensure_x64_executable` 读取 PE COFF `Machine` 字段，阻止 32 位（x86）游戏部署。
+  - 支持切换代理槽位：`version.dll`（默认）、`winmm.dll`、`dxgi.dll`、`dbghelp.dll`、`dinput8.dll`、`FluxMotion.asi`、`plugins/FluxMotion.asi`。
+  - 当所选 `.dll` 槽位被其他第三方 Mod 占用时，返回 `Conflict`（含 `canChain=true`），用户可在游戏“配置”弹窗中改选空闲代理，或勾选链式加载把原 DLL 重命名为 `<name>-original.dll`（记录在 manifest 中，关闭/还原时自动改回原文件名）。
+- **可视化 `fluxmotion.ini` 编辑与环境体检**：
+  - 新增 `sm.configGet` / `sm.configSet` / `sm.packInfo` / `sm.syncGames`，支持在 `sm-config.js` 中无损注释编辑 `[General]`、`[Overlay]`、`[Logging]` 并一键打开 `<exe_dir>\fluxmotion\logs\`。
+  - 页面左侧兼容性面板将建议驱动改为 `621.47`，检测 HAGS 与系统 `NvPresent64.dll`（`DriverAI` / `NVOF` 指示），明确注明实验性项目（仅在 RTX 30 系 + 621.47 验收、20 系未实测、不限驱动版本但需驱动支持 Smooth Motion、仅支持 RTX 20/30 系——软提示不硬锁按钮），并提供 GitHub Issues 与 QQ 群反馈入口。

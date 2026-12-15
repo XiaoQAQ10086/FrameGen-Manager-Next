@@ -56,7 +56,7 @@ pub(crate) fn dlss5_install(request: &str) -> Result<Value, AppError> {
         Some(operation.as_ref()),
         request.proxy.as_deref(),
     );
-    super::commands_operation::finish();
+    super::commands_operation::finish_op(&operation);
     let report = result?;
     if let Some(hotkey) = request.hotkey {
         let _ = Dlss5Service::set_hotkey(&target_directory, hotkey, Some(&executable), &paths);

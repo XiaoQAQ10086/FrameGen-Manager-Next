@@ -27,7 +27,7 @@ observeSelects();
 
 const hosts = new Map();
 const scrollMemory = new Map();
-const PAGE_TTL_MS = 5000;
+const PAGE_TTL_MS = 30000;
 let currentHost = null;
 
 function hostFor(section) {
@@ -176,47 +176,17 @@ const modesKey = () =>
 
 async function boot() {
   renderBootShell();
-  const modesPromise = call('gameModes', {})
-    .then((modes) => {
-      const next = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
-      const key = modesKey();
-      const same = JSON.stringify(next) === JSON.stringify(state.modes);
-      state.modes = next;
-      state.modesReady = true;
-      if (key) {
-        try {
-          localStorage.setItem(MODES_CACHE, JSON.stringify({ key, modes: next }));
-        } catch {}
-      }
-      perfMark('modes-ready', { games: Object.keys(state.modes).length });
-      if (!state.games.length) return;
-      if (same && state.section === 'framegen') {
-        loadCovers();
-        return;
-      }
-      if (state.section === 'framegen') {
-        if (!refreshFramegenModes(hostFor('framegen'))) {
-          renderFramegen({ preserveScroll: true, root: hostFor('framegen') });
-        }
-      } else {
-        const host = hosts.get('framegen');
-        if (host) host.dataset.renderedAt = '0';
-      }
-      loadCovers();
-    })
-    .catch((error) => toast(`加载失败：${error.message}`, 'error'));
   try {
-    const version = await call('version');
-    $('#app-version').textContent = `v${version}`;
-  } catch {}
-  try {
-    // Library and settings decide what the first screen shows. GPU and
-    // spoof inspection are hardware probes and must not delay game cards.
-    const [paths, games, settingsReply] = await Promise.all([
+    // Load only the fast cached data needed for the first usable screen in one
+    // parallel batch. Hardware probes and NVAPI/manifest mode inspection run
+    // right after first paint so scrolling and clicking stay immediately smooth.
+    const [version, paths, games, settingsReply] = await Promise.all([
+      call('version').catch(() => ''),
       call('paths'),
       call('library.list'),
       call('settings.get'),
     ]);
+    if (version) $('#app-version').textContent = `v${version}`;
     state.settings = settingsReply.settings || {};
     applyTheme(state.settings.theme);
     initAnnouncementBar();
@@ -232,23 +202,6 @@ async function boot() {
       }
     } catch {}
     perfMark('data-ready', { games: state.games.length });
-    call('gpu')
-      .then((gpu) => {
-        state.gpu = gpu.gpu;
-        state.rtss = Boolean(gpu.rtss);
-        state.gpuLoaded = true;
-        refreshGpuPanels();
-      })
-      .catch(() => {
-        state.gpuLoaded = true;
-        refreshGpuPanels();
-      });
-    call('gpuSpoof.inspect')
-      .then((spoof) => {
-        state.spoof = spoof;
-        refreshGpuPanels();
-      })
-      .catch(() => {});
   } catch (error) {
     console.error('boot failed', error);
     toast(`加载失败：${error.message}`, 'error');
@@ -264,13 +217,55 @@ async function boot() {
   moveIndicator();
   const view = $('#view');
   if (view) view.scrollTop = 0;
-  loadCovers();
   window.addEventListener('resize', moveIndicator);
-  modesPromise.catch(() => {});
+
+  // Stagger background probes after first paint so the user can scroll and
+  // click immediately without main-thread reflows or threadpool contention.
+  requestAnimationFrame(() => {
+    loadCovers();
+    Promise.allSettled([call('gpu'), call('gpuSpoof.inspect')]).then(([gpuRes, spoofRes]) => {
+      if (gpuRes.status === 'fulfilled' && gpuRes.value) {
+        state.gpu = gpuRes.value.gpu;
+        state.rtss = Boolean(gpuRes.value.rtss);
+      }
+      state.gpuLoaded = true;
+      if (spoofRes.status === 'fulfilled' && spoofRes.value) {
+        state.spoof = spoofRes.value;
+      }
+      refreshGpuPanels();
+    });
+    setTimeout(() => {
+      call('gameModes', {})
+        .then((modes) => {
+          const next = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
+          const key = modesKey();
+          const same = JSON.stringify(next) === JSON.stringify(state.modes);
+          state.modes = next;
+          state.modesReady = true;
+          if (key) {
+            try {
+              localStorage.setItem(MODES_CACHE, JSON.stringify({ key, modes: next }));
+            } catch {}
+          }
+          perfMark('modes-ready', { games: Object.keys(state.modes).length });
+          if (!state.games.length || same) return;
+          if (state.section === 'framegen') {
+            if (!refreshFramegenModes(hostFor('framegen'))) {
+              renderFramegen({ preserveScroll: true, root: hostFor('framegen') });
+            }
+          } else {
+            const framegenHost = hosts.get('framegen');
+            if (framegenHost) framegenHost.dataset.renderedAt = '0';
+          }
+        })
+        .catch((error) => toast(`加载失败：${error.message}`, 'error'));
+    }, 120);
+  });
+
   if (state.settings.autoScanOnStartup) {
     setTimeout(() => {
       scanLibrary({ silent: true }).catch(() => {});
-    }, 800);
+    }, 1200);
   }
 }
 
@@ -322,6 +317,7 @@ document.addEventListener('click', async (event) => {
     await call('operation.cancel');
     cancelBtn.textContent = t('cancelling');
   } catch (error) {
+    if (error.code === 'NoActiveOperation') return;
     cancelBtn.disabled = false;
     toast(error.message, 'error');
   }

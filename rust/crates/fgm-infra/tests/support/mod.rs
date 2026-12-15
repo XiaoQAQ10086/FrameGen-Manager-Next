@@ -28,6 +28,7 @@ impl Fixture {
         let shader_hash = FileHasher::sha256_file(&pack.join("shader.fx")).unwrap();
         let nested_hash = FileHasher::sha256_file(&pack.join("nested").join("data.bin")).unwrap();
         fs::write(pack.join("setup.exe"), build_setup()).unwrap();
+        let setup_hash = FileHasher::sha256_file(&pack.join("setup.exe")).unwrap();
         fs::write(
             pack.join("pack.json"),
             format!(
@@ -39,10 +40,9 @@ impl Fixture {
   "minAppVersion": "1.0.0",
   "gpuRoutes": ["Sm86"],
   "files": [{{"source":"shader.fx","target":"shader.fx","role":"shader","sha256":"{shader_hash}","size":6}},{{"source":"nested/data.bin","target":"nested/data.bin","role":"shader","sha256":"{nested_hash}","size":6}}],
-  "steps": [{{"type":"copyFiles"}},{{"type":"runInstaller","arguments":{{"source":"setup.exe","sha256":"{}"}}}}],
+  "steps": [{{"type":"copyFiles"}},{{"type":"runInstaller","arguments":{{"source":"setup.exe","sha256":"{setup_hash}"}}}}],
   "trust": "bundled"
 }}"#,
-                "a".repeat(64)
             ),
         )
         .unwrap();

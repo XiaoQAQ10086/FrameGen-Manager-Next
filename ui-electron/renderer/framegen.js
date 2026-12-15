@@ -7,6 +7,7 @@ import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { openDeployDialog, restoreGame } from './deploy.js';
 import { framegenPrimaryActionMeta } from './framegen-state.js';
+import { openBatchRestoreModal } from './batch-restore.js';
 import { showRemoved } from './removed.js';
 
 export function renderFramegen({ preserveScroll = false, root = null } = {}) {
@@ -20,6 +21,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
           <div class="sub" data-role="status">${t('libraryStatusLoaded', { count: state.games.length })}</div>
         </div>
         <div class="lh-actions">
+          <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan${scanBusy ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
@@ -177,7 +179,7 @@ function cardMarkup(game, index) {
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1).toUpperCase() : '?';
   return `
-    <article class="gcard" data-game-id="${esc(game.id)}" style="animation-delay:${Math.min(index * 35, 350)}ms">
+    <article class="gcard" data-game-id="${esc(game.id)}">
       <div class="gtop">
         ${cover
           ? `<img class="thumb" data-cover="${esc(game.id)}" src="${esc(cover)}" alt="">`
@@ -222,13 +224,15 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
     try {
       if (action === 'removed') {
         await showRemoved(refresh);
+      } else if (action === 'batch-restore') {
+        await openBatchRestoreModal(refresh);
       } else if (action === 'scan') {
         await scan();
       } else if (action === 'add') {
         await addGame();
       } else if (action === 'launch' && game) {
         await call('launch', { gameId: game.id });
-        toast(`已启动 ${game.name}`);
+        toast(t('gameLaunched', { game: game.name }));
       } else if (action === 'folder' && game) {
         await call('openPath', { path: game.targetDirectory });
       } else if (action === 'remove' && game) {
@@ -262,7 +266,7 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         spoofBusy = true;
         try {
           await call('gpuSpoof.restore', { adapterIndex: 0, mode: 'backup' });
-          toast('已还原驱动名称，重启后生效。');
+          toast(t('spoofRestoredToast'));
           await refresh();
         } finally {
           spoofBusy = false;
@@ -330,7 +334,7 @@ async function addGame() {
   if (picked.cancelled) return;
   await call('library.addManual', { exePath: picked.path });
   await refresh();
-  toast('已添加游戏');
+  toast(t('gameAddedToast'));
 }
 
 let spoofBusy = false;
@@ -349,7 +353,7 @@ async function applySpoof() {
   spoofBusy = true;
   try {
     await call('gpuSpoof.apply', { adapterIndex: 0, preset });
-    toast('已写入，重启后生效。');
+    toast(t('spoofAppliedToast'));
     await refresh();
   } finally {
     spoofBusy = false;

@@ -5,6 +5,9 @@
 
 use std::ffi::{CStr, CString};
 
+use crate::commands_batch_restore::{
+    fgm_batch_restore_execute_json, fgm_batch_restore_inspect_json,
+};
 use crate::commands_dlss5::fgm_dlss5_process_hotkey_queue_json;
 use crate::commands_gpu_spoof::{
     fgm_gpu_spoof_apply_json, fgm_gpu_spoof_inspect_json, fgm_gpu_spoof_restore_json,
@@ -45,6 +48,20 @@ fn request(call: RequestFn, payload: &str) -> Result<String, String> {
 
 fn payload(payload: Option<&str>) -> &str {
     payload.unwrap_or("{}")
+}
+
+fn envelope(
+    result: Result<serde_json::Value, fgm_domain::error::AppError>,
+) -> Result<String, String> {
+    let value = match result {
+        Ok(value) => value,
+        Err(error) => serde_json::json!({
+            "ok": false,
+            "code": format!("{:?}", error.code),
+            "context": error.context,
+        }),
+    };
+    serde_json::to_string(&value).map_err(|error| error.to_string())
 }
 
 /// Rounds the native window corners on Windows 11 and later.
@@ -137,12 +154,8 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
             .map_err(|error| format!("{:?}", error.code))
             .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
         "assets.upgrade" => request(crate::fgm_assets_upgrade_json, payload(body)),
-        "packs.check" => crate::commands_packs::packs_check(payload(body))
-            .map_err(|error| format!("{:?}", error.code))
-            .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
-        "packs.install" => crate::commands_packs::packs_install(payload(body))
-            .map_err(|error| format!("{:?}", error.code))
-            .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
+        "packs.check" => envelope(crate::commands_packs::packs_check(payload(body))),
+        "packs.install" => envelope(crate::commands_packs::packs_install(payload(body))),
         "library.list" => take(crate::fgm_library_list_json()),
         "library.scan" => take(crate::fgm_library_scan_json()),
         "library.removed" => take(fgm_library_removed_json()),
@@ -171,12 +184,18 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "restartComputer" => take(fgm_restart_computer_json()),
         "deploy" => request(crate::fgm_deploy_json, payload(body)),
         "restore" => request(crate::fgm_restore_json, payload(body)),
+        "batchRestore.inspect" => request(fgm_batch_restore_inspect_json, payload(body)),
+        "batchRestore.execute" => request(fgm_batch_restore_execute_json, payload(body)),
         "inspect" => request(crate::fgm_inspect_json, payload(body)),
         "sm.inspect" => request(crate::fgm_sm_inspect_json, payload(body)),
         "sm.inspectMany" => request(crate::fgm_sm_inspect_many_json, payload(body)),
         "sm.enable" => request(crate::fgm_sm_enable_json, payload(body)),
         "sm.disable" => request(crate::fgm_sm_disable_json, payload(body)),
         "sm.restore" => request(crate::fgm_sm_restore_json, payload(body)),
+        "sm.configGet" => envelope(crate::commands_sm::sm_config_get(payload(body))),
+        "sm.configSet" => envelope(crate::commands_sm::sm_config_set(payload(body))),
+        "sm.syncGames" => envelope(crate::commands_sm::sm_sync_games(payload(body))),
+        "sm.packInfo" => envelope(crate::commands_sm::sm_pack_info()),
         "dlss5.install" => request(crate::fgm_dlss5_install_json, payload(body)),
         "dlss5.inspect" => request(crate::fgm_dlss5_inspect_json, payload(body)),
         "dlss5.inspectMany" => crate::commands_dlss5::dlss5_inspect_many(payload(body))

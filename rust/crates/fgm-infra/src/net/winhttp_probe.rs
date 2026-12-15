@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use fgm_domain::error::{AppError, ErrorCode};
 
 use super::winhttp::{
-    Handle, MAX_REDIRECTS, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ACCESS_TYPE_NO_PROXY,
-    WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpReadData,
-    WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts, query_location, query_status,
+    Handle, MAX_REDIRECTS, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY,
+    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen,
+    WinHttpOpenRequest, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetTimeouts, query_location, query_status,
 };
-use super::winhttp_url::{last_network_error, network, parse_url, wide};
+use super::winhttp_url::{last_network_error, network, parse_url, resolve_redirect, wide};
 
 /// Reads up to `max_bytes` from a ranged GET to estimate mirror throughput.
 pub(crate) fn probe(url: &str, max_bytes: u64, cancelled: &AtomicBool) -> Result<u64, AppError> {
@@ -15,11 +16,14 @@ pub(crate) fn probe(url: &str, max_bytes: u64, cancelled: &AtomicBool) -> Result
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
     let mut last_error = None;
-    for access in [
-        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-        WINHTTP_ACCESS_TYPE_NO_PROXY,
-    ] {
-        match probe_with_access(url, max_bytes, cancelled, access) {
+    let mut attempts: Vec<(u32, Option<String>)> = Vec::new();
+    if let Some(proxy) = crate::platform::system_proxy() {
+        attempts.push((WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(proxy)));
+    }
+    attempts.push((WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, None));
+    attempts.push((WINHTTP_ACCESS_TYPE_NO_PROXY, None));
+    for (access, proxy) in attempts {
+        match probe_with_access(url, max_bytes, cancelled, access, proxy.as_deref()) {
             Ok(bytes) => return Ok(bytes),
             Err(error) => {
                 if error.code == ErrorCode::OperationCancelled {
@@ -37,12 +41,17 @@ fn probe_with_access(
     max_bytes: u64,
     cancelled: &AtomicBool,
     access: u32,
+    proxy: Option<&str>,
 ) -> Result<u64, AppError> {
+    let agent = wide("FrameGen-Manager-Next");
+    let proxy = proxy.map(wide);
     let session = Handle::new(unsafe {
         WinHttpOpen(
-            wide("FrameGen-Manager-Next").as_ptr(),
+            agent.as_ptr(),
             access,
-            std::ptr::null(),
+            proxy
+                .as_ref()
+                .map_or(std::ptr::null(), |value| value.as_ptr()),
             std::ptr::null(),
             0,
         )
@@ -92,8 +101,9 @@ fn probe_with_access(
         }
         let status = query_status(request.0)?;
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            current = query_location(request.0)?
+            let location = query_location(request.0)?
                 .ok_or_else(|| network("redirect without a Location header"))?;
+            current = resolve_redirect(&parsed, &location)?;
             continue;
         }
         if status != 200 && status != 206 {

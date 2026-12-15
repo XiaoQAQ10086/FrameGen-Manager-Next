@@ -9,13 +9,13 @@ use serde::{Deserialize, Serialize};
 use crate::dlss5::{Dlss5ModelStore, Dlss5Service};
 use crate::fs::AtomicFile;
 use crate::pack_json::PackJson;
-use crate::packs::{PackLocator, is_newer_pack};
+use crate::packs::{FLUXMOTION_PACK_ID, PackLocator, is_newer_pack};
 use crate::paths::AppPaths;
 use crate::reframework::ReframeworkService;
-use crate::smooth_motion::SmoothMotionService;
 
 use super::DeploymentEngine;
 
+mod legacy_sm;
 mod stale;
 
 #[derive(Clone, Debug)]
@@ -100,14 +100,24 @@ impl AssetUpdateService {
             ) {
                 continue;
             }
+            if effective == "smooth-motion"
+                && manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID)
+            {
+                // FluxMotion upgrades are triggered explicitly via one-click
+                // incremental game sync so user `fluxmotion.ini` is preserved.
+                continue;
+            }
             let Some(pack_id) = pack_id(effective, &manifest) else {
                 continue;
             };
             let Some((current_version, pack_directory)) = bundled_pack(&pack_id) else {
                 continue;
             };
-            if manifest.pack_version.is_empty()
-                || !is_newer_pack(&current_version, &manifest.pack_version)
+            let legacy_sm_migration = effective == "smooth-motion"
+                && !manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID);
+            if !legacy_sm_migration
+                && (manifest.pack_version.is_empty()
+                    || !is_newer_pack(&current_version, &manifest.pack_version))
             {
                 continue;
             }
@@ -150,6 +160,11 @@ impl AssetUpdateService {
                     reason: first_reason(&error),
                 }),
             }
+        }
+        if let Some((flux_version, _)) = bundled_pack(FLUXMOTION_PACK_ID)
+            && legacy_sm::sweep_orphaned_legacy(paths, &flux_version, &mut seen, &mut report)
+        {
+            deferred = true;
         }
         if report.failed.is_empty() && !deferred {
             save_fingerprint(paths, &backup_fingerprint(paths));
@@ -258,7 +273,15 @@ fn effective_family(family: &str) -> &str {
 fn pack_id(family: &str, manifest: &DeploymentManifest) -> Option<String> {
     match family {
         "framegen.sm86" => Some("framegen.sm86".to_string()),
-        "smooth-motion" => Some(manifest.pack_id.clone()).filter(|id| !id.is_empty()),
+        "smooth-motion" => {
+            if manifest.pack_id.eq_ignore_ascii_case("smooth-motion.rtx30")
+                || manifest.pack_id.eq_ignore_ascii_case("smooth-motion.rtx20")
+            {
+                Some(FLUXMOTION_PACK_ID.to_string())
+            } else {
+                Some(manifest.pack_id.clone()).filter(|id| !id.is_empty())
+            }
+        }
         "dlss5" => Some(Dlss5Service::PACK_ID.to_string()),
         "reframework" => Some("reframework".to_string()),
         _ => None,
@@ -282,18 +305,16 @@ fn clear(family: &str, target: &Path, paths: &AppPaths) -> Result<(), AppError> 
         }
         return Err(AppError::new(ErrorCode::Conflict).with("reason", report.conflicts.join(", ")));
     }
+    if family == "smooth-motion" {
+        return legacy_sm::clear_manifested_legacy(target, paths);
+    }
     let report = DeploymentEngine::restore(
         family,
         target,
         &paths.backups(),
         &paths.state().join("locks"),
     )?;
-    if family == "smooth-motion" {
-        let executable = target.join("game.exe");
-        let _ =
-            SmoothMotionService::restore(&target.display().to_string(), &executable, paths.root());
-        let _ = std::fs::remove_dir_all(target.join("RTXMFG"));
-    } else if family == "framegen.sm86" && report.conflicts.is_empty() {
+    if family == "framegen.sm86" && report.conflicts.is_empty() {
         // C# 2.x manifests omitted `ownedDirectories`; clean up runtime log
         // and JIT cache folders alongside the deployment once files restore.
         let _ = std::fs::remove_dir_all(target.join("dlssg_sm86"));
@@ -305,7 +326,7 @@ fn clear(family: &str, target: &Path, paths: &AppPaths) -> Result<(), AppError> 
     }
 }
 
-fn first_reason(error: &AppError) -> String {
+pub(super) fn first_reason(error: &AppError) -> String {
     error
         .context
         .iter()

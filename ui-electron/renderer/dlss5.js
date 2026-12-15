@@ -1,6 +1,7 @@
 import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, proxyOwnerLabel, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
+import { openBatchRestoreModal } from './batch-restore.js';
 import { showRemoved } from './removed.js';
 import { hotkeyLabel, startHotkeyRecording } from './dlss5-hotkey.js';
 import { modelPanelMarkup } from './dlss5-model.js';
@@ -36,6 +37,7 @@ export async function renderDlss5(root) {
           <div class="sub" data-role="status">${t('dlss5Checked', { count: state.games.length })}</div>
         </div>
         <div class="lh-actions">
+          <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
@@ -157,6 +159,13 @@ function bind(root) {
       if (action === 'removed') {
         await showRemoved(async () => {
           state.games = (await call('library.list')).games || [];
+          await load(root);
+          cachedAt = Date.now();
+          renderWall(root);
+        });
+      } else if (action === 'batch-restore') {
+        await openBatchRestoreModal(async () => {
+          cachedAt = 0;
           await load(root);
           cachedAt = Date.now();
           renderWall(root);

@@ -229,3 +229,27 @@ UI：点击“部署”打开选项面板（代理入口、帧生成引擎、生
 - C# 2.x 的帧生成 manifest 位于 `backups/framegen/<key>/manifest.json`，Rust 使用 `framegen.sm86`；`BackupStore` 会在新目录不存在时回退读取旧 `framegen` 目录，恢复时继续使用旧备份目录。
 - 读取 C# manifest 时忽略额外的 `createdUtc` 字段，接受 C# 的 `installing` 状态；packVersion 正常用于“已部署/有更新/资产版本”判断。
 - 没有 manifest 的极老部署不会伪造记录：文件哈希可匹配时只提示“已部署（无记录）”，不自动删除或还原；用户应先重新部署或手动清理旧文件。
+
+## 一键还原（批量还原中心）
+
+入口：帧生成、Smooth Motion、DLSS 5、ANR 四个游戏功能页右上角操作栏共用「一键还原」按钮，打开统一的批量还原弹窗。
+
+### 发现范围（`batchRestore.inspect`）
+
+- 只读扫描，不计算游戏目录文件 SHA-256，不阻塞冷启动或主界面。
+- 扫描来源覆盖：当前游戏库（`library`）、已移除游戏列表（`removed`）、`backups/` 目录下所有有效 manifest（含 C# `2.x` 遗留的 `backups/framegen`，归类为 `orphaned`）、`backups/sm-profiles/*.json` 驱动记录，以及系统级显卡型号伪装（`gpuSpoof`）。
+- 覆盖项目：`framegen`、`smooth-motion`、`dlss5`、`anr`、`reframework`、`gpu-spoof`。
+- 离线外接盘或已移走的游戏目录标为 `reachable = false`，在弹窗中置灰不可勾选且提示“路径不可达”，绝不删除其备份清单。
+
+### 交互与执行（`batchRestore.execute`）
+
+- 打开弹窗默认勾选全部可达游戏项目及已应用的显卡型号伪装；顶部提供「全选」与按项目分类快捷勾选胶囊，与下方按游戏分组（含游戏总勾选及每项独立子勾选）双向联动。
+- 点击「开始还原」直接进入串行执行进度视图（通过 `operation.progress` 回报 `done/total`，支持 `operation.cancel` 取消尚未开始的后续项）。
+- 各项目还原语义：
+  - `framegen`：走 `DeploymentEngine::restore("framegen.sm86")`，无冲突时清理 `dlssg_sm86/{logs,jit}`。
+  - `smooth-motion`：走 `SmoothMotionFacade::restore` 恢复 NVAPI 驱动配置并卸载 RTX 20/30 组件与 `RTXMFG`（无 EXE 记录时仅清理组件）。
+  - `dlss5`：固定走 `Dlss5Service::uninstall` 彻底卸载（含本工具部署的 ReShade 代理、默认 INI、Vulkan 层及关联 REFramework）。
+  - `anr`：走 `AnrDeploymentService::restore_with_exe`。
+  - `reframework`：存在清单时走 `DeploymentEngine::restore("reframework")`，若同批次已被 DLSS 5 卸载则视为已完成。
+  - `gpu-spoof`：走 `GpuSpoofService::restore(Backup)`，成功后标记 `rebootRequired = true` 并在结果页提供重启提示与按钮。
+- 异常与安全边界：单项遇到游戏运行中（`GameRunning`）、文件冲突（保留用户修改原件并标记 `conflict`）、离线不可达（`skipped` / `TargetUnreachable`）或权限拒绝（`AccessDenied`）时，均不中断后续项目；若存在 `AccessDenied` 项，Electron 主进程仅发起**单次** UAC 提权批量重试并合并结果。全部结束后在弹窗内展示分类计数与逐项明细报告，并触发当前页刷新及 `modesCache` 失效。

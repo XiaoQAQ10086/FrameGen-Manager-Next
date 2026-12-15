@@ -34,28 +34,19 @@
 
 .gcard {
   transition:
-    transform var(--motion-standard) var(--motion-ease),
-    box-shadow var(--motion-standard) var(--motion-ease),
-    background var(--motion-standard) var(--motion-ease),
-    border-color var(--motion-standard) var(--motion-ease);
+    transform var(--motion-quick) var(--motion-ease),
+    background var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
 }
 
-.gcard img.thumb {
-  animation: thumbIn var(--motion-enter) var(--motion-ease) both;
+.page-host > .page {
+  animation: pageFade 140ms var(--motion-ease) both;
 }
 
-@keyframes thumbIn {
-  from { opacity: 0; transform: scale(.94); }
-  to { opacity: 1; transform: none; }
+@keyframes pageFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-
-.panel {
-  animation: cardIn var(--motion-page) var(--motion-ease) both;
-}
-
-.side .panel:nth-child(2) { animation-delay: 25ms; }
-.side .panel:nth-child(3) { animation-delay: 50ms; }
-.side .panel:nth-child(4) { animation-delay: 75ms; }
 
 #modal-root .overlay {
   animation: overlayIn var(--motion-enter) var(--motion-ease) both;

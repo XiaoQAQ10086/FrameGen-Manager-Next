@@ -70,10 +70,21 @@ impl AnrPackageService {
     }
 
     pub fn load_current(data_root: &Path) -> Option<AnrPackageInfo> {
-        let path = data_root.join("packs").join("anr-fg").join("current.json");
+        let package_root = data_root.join("packs").join("anr-fg");
+        let path = package_root.join("current.json");
         let bytes = std::fs::read(path).ok()?;
-        let info: AnrPackageInfo = serde_json::from_slice(&bytes).ok()?;
-        info.payload_directory.is_dir().then_some(info)
+        let mut info: AnrPackageInfo = serde_json::from_slice(&bytes).ok()?;
+        if info.payload_directory.is_dir() {
+            return Some(info);
+        }
+        // Portable builds can move folders or change drive letters; recover
+        // the payload directory relative to the active `data_root`.
+        let relocated = package_root.join(&info.version).join("payload");
+        if relocated.is_dir() {
+            info.payload_directory = relocated;
+            return Some(info);
+        }
+        None
     }
 }
 

@@ -105,11 +105,7 @@ impl Dlss5Service {
             };
             Some(canonical)
         };
-        let setup_source = installer_source(&pack.steps).ok_or_else(|| {
-            AppError::new(ErrorCode::PackInvalid)
-                .with("reason", "the DLSS5 pack has no runInstaller step")
-        })?;
-        let setup_path = TargetPath::combine(pack_directory, &setup_source)?;
+        let setup_path = verified_installer_path(pack_directory, &pack)?;
         let module = match proxy_module {
             Some(_) => Some(ReShadeInstaller::extract_module(&setup_path, game_exe)?),
             None => {
@@ -318,7 +314,34 @@ pub(super) fn first_reason(error: &AppError) -> &str {
         .map_or("operation failed", |(_, value)| value.as_str())
 }
 
+pub(super) fn verified_installer_path(
+    pack_directory: &Path,
+    pack: &fgm_domain::pack::AssetPack,
+) -> Result<std::path::PathBuf, AppError> {
+    if pack.trust != fgm_domain::pack::PackTrust::Bundled {
+        return Err(AppError::new(ErrorCode::PackInvalid)
+            .with("reason", "runInstaller requires trust = bundled"));
+    }
+    let (source, expected_sha256) = installer_spec(&pack.steps).ok_or_else(|| {
+        AppError::new(ErrorCode::PackInvalid)
+            .with("reason", "the DLSS5 pack has no valid runInstaller step")
+    })?;
+    let setup_path = TargetPath::combine(pack_directory, &source)?;
+    let actual = FileHasher::sha256_file(&setup_path)?;
+    if !actual.eq_ignore_ascii_case(&expected_sha256) {
+        return Err(AppError::new(ErrorCode::PackHashMismatch)
+            .with("target", source)
+            .with("expected", expected_sha256)
+            .with("actual", actual));
+    }
+    Ok(setup_path)
+}
+
 pub(super) fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String> {
+    installer_spec(steps).map(|(source, _)| source)
+}
+
+fn installer_spec(steps: &[Option<AssetPackStep>]) -> Option<(String, String)> {
     for step in steps.iter().flatten() {
         if !step.kind.eq_ignore_ascii_case("runInstaller") {
             continue;
@@ -326,12 +349,16 @@ pub(super) fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String
         let Some(arguments) = step.arguments.as_ref() else {
             continue;
         };
-        if let Some((_, value)) = arguments
+        let source = arguments
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case("source"))
-        {
-            return Some(value.clone());
-        }
+            .map(|(_, value)| value.clone())?;
+        let sha256 = arguments
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case("sha256"))
+            .map(|(_, value)| value.clone())
+            .filter(|value| !value.trim().is_empty())?;
+        return Some((source, sha256));
     }
     None
 }

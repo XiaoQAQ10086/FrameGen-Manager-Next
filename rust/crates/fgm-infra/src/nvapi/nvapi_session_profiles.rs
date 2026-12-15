@@ -57,11 +57,15 @@ fn call_failed(operation: &str, status: i32) -> AppError {
         .with("status", status.to_string())
 }
 
+const NVAPI_SETTING_NOT_FOUND: i32 = -160;
+
 impl NvApiSession {
     pub fn delete_setting(&self, profile: NvApiProfile, setting_id: u32) -> Result<(), AppError> {
         let result =
             unsafe { (self.functions.delete_setting)(self.session, profile.as_ptr(), setting_id) };
-        if result != 0 {
+        // Driver updates or NVIDIA App profile resets can clear the setting
+        // externally; treat already-absent settings as cleanly deleted.
+        if result != 0 && result != NVAPI_SETTING_NOT_FOUND {
             return Err(call_failed("DRS_DeleteProfileSetting", result));
         }
         Ok(())

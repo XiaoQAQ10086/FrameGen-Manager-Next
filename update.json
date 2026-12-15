@@ -1,16 +1,16 @@
 {
-  "version": "2.6.7",
-  "notes": "【修复】\n1.补齐全部 22 个核心 ErrorCode 及桥接/提权错误的前端本地化与上下文原因解析，清理更新检查/下载提示及多页面启动提权等位置的英文错误码直出\n2.修复目标游戏目录已被移动或删除后关闭/还原 Smooth Motion 触发 FileNotFound 报错的问题：目标目录不存在时自动跳过磁盘文件清理并移除残留 smooth-motion 清单，保证驱动开关可正常关闭\n\n【改进】\n1.Smooth Motion 页面兼容性与说明面板补充 NVIDIA 显卡驱动版本限制提醒：明确要求驱动版本必须为 616.64 或 617.42，当前驱动不符合要求时显示醒目风险提示\n\n**建议部署帧生成后请使用游戏官方启动器启动游戏，软件内启动游戏可能出现报错**",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.7",
+  "version": "2.6.8",
+  "notes": "【新增】\n1. Smooth Motion 底层全面切换为开源 64 位 2x 帧生成引擎 FluxMotion（界面名称保持 Smooth Motion）\n2. 全模式页面新增「一键还原」功能：\n   - 点击即可按游戏或按项目勾选批量还原（支持帧生成、Smooth Motion、DLSS5、ANR、REFramework 及显卡型号伪装），默认全选且支持自由勾选单项\n\n【安全与修复】\n1. 显卡型号伪装安全加固并解决部分机型异常黑屏隐患\n2. 优化软件冷启动流畅度与响应速度\n3.殴打一些BUG\n\n【改进】\n1. Smooth Motion 兼容性与说明面板升级：\n   - 建议驱动版本更新为 621.47（不设驱动版本硬限制，只需驱动支持 Smooth Motion 即可）\n   - 明确以是否 RTX 20 / 30 系显卡展示支持状态，当前为实验性项目（仅在 RTX 30 系 + 621.47 通过验收，RTX 20 系未实测），并新增 GitHub Issues 与 QQ 群反馈入口\n\n**建议本次更新前，对已部署Smooth Motion功能的游戏请先关闭此功能！！！**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.8",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.7-win-Setup.exe",
-    "size": 232424261,
-    "sha256": "5CB5AB0D264B541BFAF7B903519C0CE677590947DE1AB1D0FBC8EB63BE09D7C3",
+    "name": "FrameGenManagerNext-2.6.8-win-Setup.exe",
+    "size": 232102580,
+    "sha256": "8D7E2A4635F79794880C35B83B27CF2DCAB3922AEC26D648C140045E94224EBE",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.7/FrameGenManagerNext-2.6.7-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.8/FrameGenManagerNext-2.6.8-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.8/FrameGenManagerNext-2.6.8-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.8/FrameGenManagerNext-2.6.8-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.8/FrameGenManagerNext-2.6.8-win-Setup.exe"
     ]
   }
 }

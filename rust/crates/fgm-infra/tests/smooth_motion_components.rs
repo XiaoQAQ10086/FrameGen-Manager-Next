@@ -8,27 +8,23 @@ use fgm_domain::error::ErrorCode;
 use fgm_domain::gpu::GpuRoute;
 use fgm_infra::deployment::{DeploymentEngine, DeploymentFile};
 use fgm_infra::hashing::FileHasher;
+use fgm_infra::pack_json::PackJson;
 use fgm_infra::paths::AppPaths;
-use fgm_infra::smooth_motion::SmoothMotionComponents;
+use fgm_infra::smooth_motion::{FluxMotionSync, SmoothMotionComponents, SmoothMotionDeployOptions};
 
 #[test]
 fn maps_every_nvidia_route_to_a_pack() {
-    assert_eq!(
-        SmoothMotionComponents::pack_id(GpuRoute::Sm86),
-        "smooth-motion.rtx30"
-    );
-    assert_eq!(
-        SmoothMotionComponents::pack_id(GpuRoute::Sm75),
-        "smooth-motion.rtx20"
-    );
-    assert_eq!(
-        SmoothMotionComponents::pack_id(GpuRoute::NotNeeded),
-        "smooth-motion.rtx30"
-    );
-    assert_eq!(
-        SmoothMotionComponents::pack_id(GpuRoute::Pascal),
-        "smooth-motion.rtx20"
-    );
+    for route in [
+        GpuRoute::Sm86,
+        GpuRoute::Sm75,
+        GpuRoute::NotNeeded,
+        GpuRoute::Pascal,
+    ] {
+        assert_eq!(
+            SmoothMotionComponents::pack_id(route),
+            "smooth-motion.fluxmotion"
+        );
+    }
 }
 
 #[test]
@@ -107,6 +103,152 @@ fn keeps_a_component_the_user_replaced() {
     assert!(fixture.target.join("version.dll").exists());
 }
 
+#[test]
+fn chains_existing_third_party_proxy_and_restores_original_name() {
+    let fixture = Fixture::new("sm-chain-proxy");
+    let paths = fixture.paths();
+    fs::write(fixture.target.join("version.dll"), b"third-party-mod").unwrap();
+
+    // Without opt-in chaining, deployment refuses with Conflict.
+    let err = SmoothMotionComponents::deploy_from_with_options(
+        &fixture.pack,
+        &fixture.target,
+        None,
+        &SmoothMotionDeployOptions::default(),
+        "2.6.7",
+        &paths,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+
+    // With chain_existing=true, third-party DLL becomes version-original.dll.
+    let opts = SmoothMotionDeployOptions {
+        proxy_slot: Some("version.dll".to_string()),
+        chain_existing: true,
+        ini: Vec::new(),
+    };
+    SmoothMotionComponents::deploy_from_with_options(
+        &fixture.pack,
+        &fixture.target,
+        None,
+        &opts,
+        "2.6.7",
+        &paths,
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version-original.dll")).unwrap(),
+        "third-party-mod"
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
+        "runtime"
+    );
+
+    // Restoring removes FluxMotion's version.dll and renames version-original.dll back.
+    SmoothMotionComponents::restore(&fixture.target, &paths).unwrap();
+    assert!(!fixture.target.join("version-original.dll").exists());
+    assert_eq!(
+        fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
+        "third-party-mod"
+    );
+}
+
+#[test]
+fn incremental_sync_updates_changed_binaries_and_preserves_user_ini() {
+    let root = unique_dir("sm-sync-preserve");
+    let pack_v1 = root.join("pack-v1");
+    let pack_v2 = root.join("pack-v2");
+    let target = root.join("game");
+    fs::create_dir_all(pack_v1.join("fluxmotion")).unwrap();
+    fs::create_dir_all(pack_v2.join("fluxmotion")).unwrap();
+    fs::create_dir_all(&target).unwrap();
+
+    let write_pack = |dir: &std::path::Path,
+                      version: &str,
+                      core: &[u8],
+                      proxy: &[u8],
+                      ini: &[u8]| {
+        fs::write(dir.join("fluxmotion").join("fluxmotion_core.dll"), core).unwrap();
+        fs::write(dir.join("version.dll"), proxy).unwrap();
+        fs::write(dir.join("fluxmotion.ini"), ini).unwrap();
+        let ch = FileHasher::sha256_file(&dir.join("fluxmotion/fluxmotion_core.dll")).unwrap();
+        let ph = FileHasher::sha256_file(&dir.join("version.dll")).unwrap();
+        let ih = FileHasher::sha256_file(&dir.join("fluxmotion.ini")).unwrap();
+        fs::write(
+            dir.join("pack.json"),
+            format!(
+                r#"{{
+  "schemaVersion": 1,
+  "id": "smooth-motion.fluxmotion",
+  "version": "{version}",
+  "displayName": "FluxMotion {version}",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Sm86", "Sm75"],
+  "ownedDirectories": ["fluxmotion"],
+  "files": [
+    {{"source":"version.dll","target":"version.dll","role":"proxy","required":true,"proxySlot":true,"sha256":"{ph}","size":{}}},
+    {{"source":"fluxmotion/fluxmotion_core.dll","target":"fluxmotion/fluxmotion_core.dll","role":"runtime","required":true,"proxySlot":false,"sha256":"{ch}","size":{}}}
+  ],
+  "ini": {{
+    "target": "fluxmotion.ini",
+    "template": "fluxmotion.ini",
+    "mode": "merge",
+    "templateSha256": "{ih}",
+    "templateSize": {},
+    "stockValues": []
+  }},
+  "steps": [{{"type":"copyFiles"}},{{"type":"writeIni"}}],
+  "trust": "bundled"
+}}"#,
+                proxy.len(),
+                core.len(),
+                ini.len()
+            ),
+        )
+        .unwrap();
+    };
+
+    write_pack(
+        &pack_v1,
+        "0.1.0-preview",
+        b"core-v1",
+        b"proxy-same",
+        b"[General]\r\nEnabled=1\r\n",
+    );
+    write_pack(
+        &pack_v2,
+        "0.1.1-preview",
+        b"core-v2-updated",
+        b"proxy-same",
+        b"[General]\r\nEnabled=1\r\n; new default\r\n",
+    );
+
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    SmoothMotionComponents::deploy_from(&pack_v1, &target, None, "2.6.7", &paths).unwrap();
+
+    // User customizes fluxmotion.ini
+    let custom_ini = "[General]\r\nEnabled=1\r\n[Overlay]\r\nToggleKey=F12\r\nOpacity=150\r\n";
+    fs::write(target.join("fluxmotion.ini"), custom_ini).unwrap();
+
+    let pack2 = PackJson::load(&pack_v2.join("pack.json")).unwrap();
+    let report = FluxMotionSync::sync_from(&pack_v2, &pack2, &paths, None).unwrap();
+    assert_eq!(report.items.len(), 1);
+    assert_eq!(report.items[0].status, "updated");
+    assert_eq!(report.items[0].updated_files, 1); // Only core changed; proxy unchanged
+    assert!(report.items[0].preserved_config);
+    assert_eq!(
+        fs::read_to_string(target.join("fluxmotion/fluxmotion_core.dll")).unwrap(),
+        "core-v2-updated"
+    );
+    assert_eq!(
+        fs::read_to_string(target.join("fluxmotion.ini")).unwrap(),
+        custom_ini
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
 struct Fixture {
     root: PathBuf,
     pack: PathBuf,
@@ -133,7 +275,7 @@ impl Fixture {
   "displayName": "SM Test",
   "minAppVersion": "1.0.0",
   "gpuRoutes": ["Sm86"],
-  "files": [{{"source":"version.dll","target":"version.dll","role":"runtime","sha256":"{hash}","size":{size}}}],
+  "files": [{{"source":"version.dll","target":"version.dll","role":"proxy","proxySlot":true,"sha256":"{hash}","size":{size}}}],
   "trust": "bundled"
 }}"#
             ),

@@ -540,3 +540,85 @@ fn keeps_backups_for_library_games_whose_directory_is_temporarily_missing() {
     assert!(load_fingerprint(&paths).is_none());
     let _ = std::fs::remove_dir_all(paths.root());
 }
+
+#[test]
+fn clears_legacy_rtx30_smooth_motion_and_preserves_fluxmotion_on_reconcile() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-legacy-sm-{stamp}"));
+    let legacy_game = root.join("legacy-game");
+    let flux_game = root.join("flux-game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&legacy_game).unwrap();
+    std::fs::create_dir_all(&flux_game).unwrap();
+
+    // 1. Legacy smooth-motion.rtx30 deployment with RTXMFG runtime folder.
+    deploy_files(
+        &legacy_game,
+        &paths,
+        "smooth-motion",
+        "smooth-motion.rtx30",
+        "1.0.0",
+        &[("version.dll", b"legacy-rtx30", "runtime")],
+    );
+    std::fs::create_dir_all(legacy_game.join("RTXMFG")).unwrap();
+    std::fs::write(legacy_game.join("RTXMFG").join("sm.log"), b"old").unwrap();
+
+    // 2. New FluxMotion deployment (must be preserved for user incremental sync).
+    deploy_files(
+        &flux_game,
+        &paths,
+        "smooth-motion",
+        FLUXMOTION_PACK_ID,
+        "0.1.0-preview",
+        &[("version.dll", b"flux-proxy", "proxy")],
+    );
+
+    // Prepare bundled smooth-motion.fluxmotion pack in temp packs root.
+    let packs = root.join("packs");
+    let flux_pack = packs.join(FLUXMOTION_PACK_ID);
+    std::fs::create_dir_all(&flux_pack).unwrap();
+    std::fs::write(flux_pack.join("version.dll"), b"flux-new").unwrap();
+    let hash = crate::hashing::FileHasher::sha256_file(&flux_pack.join("version.dll")).unwrap();
+    std::fs::write(
+        flux_pack.join("pack.json"),
+        format!(
+            r#"{{
+  "schemaVersion": 1,
+  "id": "{FLUXMOTION_PACK_ID}",
+  "version": "0.1.1-preview",
+  "displayName": "v0.1.1-preview",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Sm86", "Sm75"],
+  "files": [{{"source":"version.dll","target":"version.dll","role":"proxy","required":true,"proxySlot":true,"sha256":"{hash}","size":8}}],
+  "trust": "bundled"
+}}"#
+        ),
+    )
+    .unwrap();
+
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.6.7")
+    };
+
+    assert!(report.failed.is_empty());
+    assert_eq!(report.cleared.len(), 1);
+    assert_eq!(report.cleared[0].family, "smooth-motion");
+    assert_eq!(
+        report.cleared[0].target_directory,
+        legacy_game.display().to_string()
+    );
+    assert!(!legacy_game.join("version.dll").exists());
+    assert!(!legacy_game.join("RTXMFG").exists());
+    // FluxMotion deployment was NOT cleared by startup reconcile.
+    assert_eq!(
+        std::fs::read(flux_game.join("version.dll")).unwrap(),
+        b"flux-proxy"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

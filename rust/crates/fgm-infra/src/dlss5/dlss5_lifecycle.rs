@@ -39,10 +39,18 @@ impl Dlss5Service {
     /// conflicts and left untouched, so a third-party module that reused the
     /// proxy slot is never deleted.
     pub fn uninstall(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
+        Self::uninstall_with_options(target_directory, paths, true)
+    }
+
+    pub fn uninstall_with_options(
+        target_directory: &Path,
+        paths: &AppPaths,
+        uninstall_reframework: bool,
+    ) -> Result<RestoreReport, AppError> {
         let store = BackupStore::new(paths.backups());
         let previous = store.load_manifest(Self::FAMILY, target_directory)?;
         if previous.is_none() {
-            return Self::uninstall_unmanaged(target_directory, paths);
+            return Self::uninstall_unmanaged(target_directory, paths, uninstall_reframework);
         }
         let vulkan = previous.as_ref().is_some_and(|manifest| {
             manifest
@@ -100,17 +108,19 @@ impl Dlss5Service {
         {
             cleanup_csharp_reshade(target_directory, manifest, paths, &mut report);
         }
-        if owned_ini {
+        if owned_ini && report.conflicts.is_empty() {
             for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
                 let _ = std::fs::remove_file(target_directory.join(name));
             }
-            if report.conflicts.is_empty() {
-                if let Ok(manifest_path) = store.manifest_path(Self::FAMILY, target_directory) {
-                    let _ = std::fs::remove_file(manifest_path);
+            if let Ok(manifest_path) = store.manifest_path(Self::FAMILY, target_directory) {
+                let _ = std::fs::remove_file(manifest_path);
+            }
+            if let Ok(directory) = store.directory(Self::FAMILY, target_directory) {
+                let files_dir = directory.join("files");
+                if files_dir.is_dir() {
+                    let _ = std::fs::remove_dir_all(&files_dir);
                 }
-                if let Ok(directory) = store.directory(Self::FAMILY, target_directory) {
-                    let _ = std::fs::remove_dir(directory);
-                }
+                let _ = std::fs::remove_dir(directory);
             }
         }
         if vulkan {
@@ -129,11 +139,20 @@ impl Dlss5Service {
                     "vulkan layer: the original pack or game executable is unknown".to_string(),
                 ),
             }
-            for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
-                let _ = std::fs::remove_file(target_directory.join(name));
+            if report.conflicts.is_empty() {
+                for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
+                    let _ = std::fs::remove_file(target_directory.join(name));
+                }
             }
         }
-        ReframeworkService::uninstall(target_directory, paths)?;
+        if uninstall_reframework
+            && let Some(ref_report) = ReframeworkService::uninstall_report(target_directory, paths)?
+        {
+            report.restored_files += ref_report.restored_files;
+            report.removed_files += ref_report.removed_files;
+            report.conflicts.extend(ref_report.conflicts);
+            report.warnings.extend(ref_report.warnings);
+        }
         Ok(report)
     }
 
@@ -143,6 +162,7 @@ impl Dlss5Service {
     fn uninstall_unmanaged(
         target_directory: &Path,
         paths: &AppPaths,
+        uninstall_reframework: bool,
     ) -> Result<RestoreReport, AppError> {
         let pack_directory = PackLocator::find(Self::PACK_ID)
             .ok_or_else(|| AppError::new(ErrorCode::PackNotFound).with("pack", Self::PACK_ID))?;
@@ -219,7 +239,14 @@ impl Dlss5Service {
                 .insert("gameExe".to_string(), game_exe.display().to_string());
         }
         cleanup_csharp_reshade(target_directory, &manifest, paths, &mut report);
-        ReframeworkService::uninstall(target_directory, paths)?;
+        if uninstall_reframework
+            && let Some(ref_report) = ReframeworkService::uninstall_report(target_directory, paths)?
+        {
+            report.restored_files += ref_report.restored_files;
+            report.removed_files += ref_report.removed_files;
+            report.conflicts.extend(ref_report.conflicts);
+            report.warnings.extend(ref_report.warnings);
+        }
         Ok(report)
     }
 

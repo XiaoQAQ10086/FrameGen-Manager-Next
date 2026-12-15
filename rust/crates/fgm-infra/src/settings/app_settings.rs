@@ -25,6 +25,9 @@ pub struct AppSettings {
     /// Opt-in CPU software rendering for GPUs whose driver overrides (e.g. global FXAA/sharpening) corrupt GPU compositing.
     #[serde(default)]
     pub software_rendering: bool,
+    /// Opt-in to FluxMotion GitHub pre-release (preview) incremental updates.
+    #[serde(default = "default_true")]
+    pub fluxmotion_prerelease: bool,
 }
 
 impl Default for AppSettings {
@@ -39,6 +42,7 @@ impl Default for AppSettings {
             local_covers_only: false,
             announcement_seen: String::new(),
             software_rendering: false,
+            fluxmotion_prerelease: true,
         }
     }
 }

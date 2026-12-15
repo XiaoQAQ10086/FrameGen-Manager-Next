@@ -249,7 +249,7 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
         &operation.cancelled,
         Some(operation.as_ref()),
     );
-    super::commands_operation::finish();
+    super::commands_operation::finish_op(&operation);
     let report = report?;
 
     let files = report.files_written.to_string();

@@ -12,6 +12,7 @@ const ELEVATED_COMMANDS = new Set([
   'dlss5.restore',
   'anr.deploy',
   'anr.restore',
+  'batchRestore.execute',
 ]);
 
 function argValue(prefix) {
@@ -165,4 +166,60 @@ function elevateCommand({ app, packaged, appRoot, name, payload }) {
   return spawnElevated({ app, packaged, appRoot, args, tempDir, resultPath });
 }
 
-module.exports = { canElevate, elevateCommand, getElevatedMode, runElevatedMode };
+// Retries only the AccessDenied entries of a batchRestore.execute call inside
+// a single elevated helper so protected game folders + HKLM GPU spoof prompt
+// UAC at most once.
+async function retryBatchRestoreElevated({ app, packaged, appRoot, payload, data }) {
+  if (data?.cancelled) return data;
+  const results = Array.isArray(data?.results) ? data.results : null;
+  const items = Array.isArray(payload?.items) ? payload.items : null;
+  if (!results || !items || results.length !== items.length) return data;
+
+  const deniedIndexes = [];
+  for (let i = 0; i < results.length; i += 1) {
+    if (results[i]?.status === 'failed' && results[i]?.errorCode === 'AccessDenied') {
+      deniedIndexes.push(i);
+    }
+  }
+  if (!deniedIndexes.length) return data;
+
+  const elevated = await elevateCommand({
+    app,
+    packaged,
+    appRoot,
+    name: 'batchRestore.execute',
+    payload: { ...payload, items: deniedIndexes.map((index) => items[index]) },
+  });
+
+  if (elevated?.ok && Array.isArray(elevated.results) && elevated.results.length === deniedIndexes.length) {
+    const merged = results.slice();
+    for (let j = 0; j < deniedIndexes.length; j += 1) {
+      merged[deniedIndexes[j]] = elevated.results[j];
+    }
+    return {
+      ...data,
+      results: merged,
+      rebootRequired: Boolean(data.rebootRequired || elevated.rebootRequired),
+    };
+  }
+
+  const code = elevated?.code || 'ElevationFailed';
+  const reason = String(elevated?.message || 'administrator elevation failed');
+  const merged = results.slice();
+  for (const index of deniedIndexes) {
+    merged[index] = {
+      ...merged[index],
+      errorCode: code,
+      errorContext: [['reason', reason]],
+    };
+  }
+  return { ...data, results: merged };
+}
+
+module.exports = {
+  canElevate,
+  elevateCommand,
+  getElevatedMode,
+  retryBatchRestoreElevated,
+  runElevatedMode,
+};

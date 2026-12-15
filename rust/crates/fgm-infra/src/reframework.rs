@@ -178,20 +178,28 @@ impl ReframeworkService {
 
     /// Removes only a REFramework deployment recorded by this app.
     pub fn uninstall(target_directory: &Path, paths: &AppPaths) -> Result<bool, AppError> {
+        Ok(Self::uninstall_report(target_directory, paths)?.is_some())
+    }
+
+    /// Removes a recorded REFramework deployment and returns its `RestoreReport`.
+    pub fn uninstall_report(
+        target_directory: &Path,
+        paths: &AppPaths,
+    ) -> Result<Option<crate::deployment::RestoreReport>, AppError> {
         let store = BackupStore::new(paths.backups());
         if store
             .load_manifest(Self::FAMILY, target_directory)?
             .is_none()
         {
-            return Ok(false);
+            return Ok(None);
         }
-        DeploymentEngine::restore(
+        let report = DeploymentEngine::restore(
             Self::FAMILY,
             target_directory,
             &paths.backups(),
             &paths.state().join("locks"),
         )?;
-        Ok(true)
+        Ok(Some(report))
     }
 }
 

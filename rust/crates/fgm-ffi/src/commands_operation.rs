@@ -29,11 +29,11 @@ impl DeploymentProgress for OperationState {
 }
 
 struct Registry {
-    current: Mutex<Option<Arc<OperationState>>>,
+    stack: Mutex<Vec<Arc<OperationState>>>,
 }
 
 static REGISTRY: LazyLock<Registry> = LazyLock::new(|| Registry {
-    current: Mutex::new(None),
+    stack: Mutex::new(Vec::new()),
 });
 
 pub(crate) fn begin(kind: &str) -> Arc<OperationState> {
@@ -45,15 +45,24 @@ pub(crate) fn begin(kind: &str) -> Arc<OperationState> {
         found: AtomicUsize::new(0),
         phase: Mutex::new(String::new()),
     });
-    if let Ok(mut current) = REGISTRY.current.lock() {
-        *current = Some(state.clone());
+    if let Ok(mut stack) = REGISTRY.stack.lock() {
+        stack.push(state.clone());
     }
     state
 }
 
+pub(crate) fn finish_op(target: &Arc<OperationState>) {
+    if let Ok(mut stack) = REGISTRY.stack.lock()
+        && let Some(pos) = stack.iter().rposition(|entry| Arc::ptr_eq(entry, target))
+    {
+        stack.remove(pos);
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn finish() {
-    if let Ok(mut current) = REGISTRY.current.lock() {
-        *current = None;
+    if let Ok(mut stack) = REGISTRY.stack.lock() {
+        let _ = stack.pop();
     }
 }
 
@@ -80,10 +89,10 @@ pub(crate) fn report_scan(state: &OperationState, phase: &str, completed: usize,
 pub extern "C" fn fgm_operation_progress_json() -> *mut c_char {
     execute(|| {
         let current = REGISTRY
-            .current
+            .stack
             .lock()
             .ok()
-            .and_then(|current| current.clone());
+            .and_then(|stack| stack.last().cloned());
         match current {
             Some(state) => json!({
                 "ok": true,
@@ -113,10 +122,10 @@ pub extern "C" fn fgm_operation_progress_json() -> *mut c_char {
 pub extern "C" fn fgm_operation_cancel_json() -> *mut c_char {
     execute(|| {
         let current = REGISTRY
-            .current
+            .stack
             .lock()
             .ok()
-            .and_then(|current| current.as_ref().cloned());
+            .and_then(|stack| stack.last().cloned());
         match current {
             Some(state) => {
                 state.cancelled.store(true, Ordering::Relaxed);

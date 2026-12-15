@@ -11,7 +11,7 @@ use crate::net::Downloader;
 use crate::updates::UpdateSource;
 
 use super::pack_index::PackIndex;
-use super::pack_version::is_newer_pack;
+use super::pack_version::compare_pack_version_total;
 
 const MIN_MIRROR_BYTES_PER_SEC: u64 = 32 * 1024;
 const KEEP_PREVIOUS_VERSIONS: usize = 1;
@@ -128,13 +128,7 @@ pub(super) fn prune_old_versions(pack_root: &Path, keep_current: &str) {
             Some((name, path))
         })
         .collect();
-    others.sort_by(|(a, _), (b, _)| {
-        if is_newer_pack(a, b) {
-            std::cmp::Ordering::Less
-        } else {
-            std::cmp::Ordering::Greater
-        }
-    });
+    others.sort_by(|(a, _), (b, _)| compare_pack_version_total(b, a));
     for (_, path) in others.into_iter().skip(KEEP_PREVIOUS_VERSIONS) {
         let _ = std::fs::remove_dir_all(path);
     }

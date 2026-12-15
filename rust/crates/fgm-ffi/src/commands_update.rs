@@ -116,7 +116,7 @@ pub(crate) fn update_download() -> Result<Value, AppError> {
         &operation.cancelled,
         |done| super::commands_operation::report_bytes(&operation, done),
     );
-    super::commands_operation::finish();
+    super::commands_operation::finish_op(&operation);
     let path = result?;
     let portable = AppPaths::create_default(None).is_ok_and(|paths| paths.is_portable());
     Ok(json!({

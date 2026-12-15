@@ -1,4 +1,5 @@
-import { $, call, esc, state } from './core.js';
+import { $, call, esc, prettyPath, state } from './core.js';
+import { formatErrorMessage } from './error-format.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 
@@ -83,12 +84,25 @@ function failedRows(items) {
   return items
     .map((item) => {
       const game = gameForItem(item);
+      const message = formatErrorMessage({
+        command: 'assets.reconcile',
+        payload: { targetDir: item.targetDirectory || '' },
+        error: {
+          code: item.code || 'Internal',
+          context: [
+            ['path', item.targetDirectory || ''],
+            ['reason', item.reason || ''],
+          ],
+        },
+        t,
+        prettyPath,
+      });
       return `
         <div class="asset-update-group">
           ${coverNode(game)}
           <span class="asset-update-copy">
             <b>${esc(game.name)}</b>
-            <span class="muted small">${esc(familyLabel(item.family))} · ${esc(item.code)} · ${esc(item.reason)}</span>
+            <span class="muted small">${esc(familyLabel(item.family))} · ${esc(message)}</span>
           </span>
         </div>`;
     })
@@ -127,7 +141,15 @@ export async function checkAssetUpdates() {
       return false;
     }
     await loadReportCovers(report);
-    return showAssetReport(report);
+    const present = (attempt = 0) => {
+      if (document.querySelector('.overlay')) {
+        if (attempt < 120) setTimeout(() => present(attempt + 1), 1000);
+        return;
+      }
+      showAssetReport(report);
+    };
+    present();
+    return true;
   } catch {
     return false;
   }

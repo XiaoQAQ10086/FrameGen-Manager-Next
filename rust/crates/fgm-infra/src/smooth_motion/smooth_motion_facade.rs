@@ -1,12 +1,14 @@
 use std::path::Path;
 
-use crate::deployment::BackupStore;
+use crate::deployment::{BackupStore, RestoreReport};
 use crate::paths::AppPaths;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::gpu::GpuRoute;
 
 use super::smooth_motion_change::SmoothMotionChange;
-use super::smooth_motion_components::SmoothMotionComponents;
+use super::smooth_motion_components::{
+    SmoothMotionComponents, SmoothMotionDeployOptions, cleanup_runtime_dirs,
+};
 use super::smooth_motion_service::SmoothMotionService;
 
 /// Combines component deployment with the NVAPI driver toggle.
@@ -22,10 +24,32 @@ impl SmoothMotionFacade {
         app_version: &str,
         paths: &AppPaths,
     ) -> Result<SmoothMotionChange, AppError> {
-        SmoothMotionComponents::deploy(
+        Self::enable_with_options(
+            route,
+            game,
+            executable,
+            target_directory,
+            &SmoothMotionDeployOptions::default(),
+            app_version,
+            paths,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn enable_with_options(
+        route: GpuRoute,
+        game: &str,
+        executable: &Path,
+        target_directory: &Path,
+        options: &SmoothMotionDeployOptions,
+        app_version: &str,
+        paths: &AppPaths,
+    ) -> Result<SmoothMotionChange, AppError> {
+        SmoothMotionComponents::deploy_with_options(
             route,
             target_directory,
             Some(executable),
+            options,
             app_version,
             paths,
         )?;
@@ -46,7 +70,7 @@ impl SmoothMotionFacade {
         paths: &AppPaths,
     ) -> Result<SmoothMotionChange, AppError> {
         let change = SmoothMotionService::set(game, executable, false, paths.root())?;
-        remove_components(target_directory, paths)?;
+        let _ = remove_components(target_directory, paths)?;
         Ok(change)
     }
 
@@ -56,9 +80,22 @@ impl SmoothMotionFacade {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<SmoothMotionChange, AppError> {
-        let change = SmoothMotionService::restore(game, executable, paths.root())?;
-        remove_components(target_directory, paths)?;
+        let (change, _) = Self::restore_with_report(game, executable, target_directory, paths)?;
         Ok(change)
+    }
+
+    /// Restores the NVAPI profile and returns the component `RestoreReport` so
+    /// callers such as Batch Restore can surface file conflicts instead of
+    /// silently reporting success.
+    pub fn restore_with_report(
+        game: &str,
+        executable: &Path,
+        target_directory: &Path,
+        paths: &AppPaths,
+    ) -> Result<(SmoothMotionChange, RestoreReport), AppError> {
+        let change = SmoothMotionService::restore(game, executable, paths.root())?;
+        let report = remove_components(target_directory, paths)?;
+        Ok((change, report))
     }
 }
 
@@ -69,7 +106,7 @@ impl SmoothMotionFacade {
 /// then lives elsewhere, so the files are matched against the pack instead. The
 /// driver setting is global; refusing the whole toggle here would leave Smooth
 /// Motion switched on with no way to switch it off.
-fn remove_components(target_directory: &Path, paths: &AppPaths) -> Result<(), AppError> {
+fn remove_components(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
     if !target_directory.is_dir() {
         let store = BackupStore::new(paths.backups());
         if let Ok(manifest_path) =
@@ -80,17 +117,26 @@ fn remove_components(target_directory: &Path, paths: &AppPaths) -> Result<(), Ap
         if let Ok(backup_dir) = store.directory(SmoothMotionComponents::FAMILY, target_directory) {
             let _ = std::fs::remove_dir(&backup_dir);
         }
-        return Ok(());
+        return Ok(RestoreReport::default());
     }
-    let restored =
-        tolerate_missing_manifest(SmoothMotionComponents::restore(target_directory, paths))?;
-    if restored.is_none() {
-        let _ = SmoothMotionComponents::restore_orphaned(target_directory);
+    let report = match tolerate_missing_manifest(SmoothMotionComponents::restore(
+        target_directory,
+        paths,
+    ))? {
+        Some(report) => report,
+        None => {
+            let removed = SmoothMotionComponents::restore_orphaned(target_directory).unwrap_or(0);
+            RestoreReport {
+                removed_files: removed,
+                ..Default::default()
+            }
+        }
+    };
+    // Only remove runtime folders when no component file had conflicts.
+    if report.conflicts.is_empty() {
+        cleanup_runtime_dirs(target_directory);
     }
-    // The component creates this runtime folder after the game starts; it is
-    // never part of the manifest, so remove it explicitly.
-    let _ = std::fs::remove_dir_all(target_directory.join("RTXMFG"));
-    Ok(())
+    Ok(report)
 }
 
 /// Turns "this data directory has no component manifest" into "nothing to

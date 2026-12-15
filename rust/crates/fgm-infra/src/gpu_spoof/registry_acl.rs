@@ -1,131 +1,19 @@
 use std::ffi::c_void;
 use std::ptr;
 
-const KEY_WOW64_64KEY: u32 = 0x0100;
-const KEY_ALL_ACCESS: u32 = 0x000F_003F;
-const READ_CONTROL: u32 = 0x0002_0000;
-const WRITE_DAC: u32 = 0x0004_0000;
-const WRITE_OWNER: u32 = 0x0008_0000;
-const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
-const TOKEN_QUERY: u32 = 0x0008;
-const SE_PRIVILEGE_ENABLED: u32 = 0x0000_0002;
-const WIN_BUILTIN_ADMINISTRATORS_SID: u32 = 26;
-const SE_REGISTRY_KEY: u32 = 4;
-const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
-const DACL_SECURITY_INFORMATION: u32 = 0x0000_0004;
-const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
-const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
-const SE_DACL_PROTECTED: u16 = 0x1000;
-const SET_ACCESS: u32 = 2;
-const NO_INHERITANCE: u32 = 0;
-const TRUSTEE_IS_SID: u32 = 0;
-const TRUSTEE_IS_WELL_KNOWN_GROUP: u32 = 5;
+use super::registry_acl_win32::{
+    DACL_SECURITY_INFORMATION, ERROR_ACCESS_DENIED, ERROR_PRIVILEGE_NOT_HELD, ExplicitAccessW,
+    GetSecurityDescriptorControl, GetSecurityInfo, KEY_ALL_ACCESS, KEY_WOW64_64KEY, LocalFree,
+    NO_INHERITANCE, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, READ_CONTROL,
+    RegCloseKey, RegOpenKeyExW, SE_DACL_PROTECTED, SE_REGISTRY_KEY, SET_ACCESS, SetEntriesInAclW,
+    SetSecurityInfo, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TrusteeW,
+    UNPROTECTED_DACL_SECURITY_INFORMATION, WRITE_DAC, WRITE_OWNER, administrators_sid,
+    enable_security_privileges, is_trusted_installer_sid,
+};
 
-#[repr(C)]
-#[derive(Default)]
-struct Luid {
-    low_part: u32,
-    high_part: i32,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct LuidAndAttributes {
-    luid: Luid,
-    attributes: u32,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct TokenPrivileges {
-    privilege_count: u32,
-    privileges: [LuidAndAttributes; 1],
-}
-
-#[repr(C)]
-struct TrusteeW {
-    multiple_trustee: *mut c_void,
-    multiple_trustee_operation: u32,
-    trustee_form: u32,
-    trustee_type: u32,
-    ptstr_name: *mut c_void,
-}
-
-#[repr(C)]
-struct ExplicitAccessW {
-    grf_access_permissions: u32,
-    grf_access_mode: u32,
-    grf_inheritance: u32,
-    trustee: TrusteeW,
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut c_void;
-    fn CloseHandle(handle: *mut c_void) -> i32;
-    fn LocalFree(mem: *mut c_void) -> *mut c_void;
-}
-
-#[link(name = "advapi32")]
-unsafe extern "system" {
-    fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
-    fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut Luid) -> i32;
-    fn AdjustTokenPrivileges(
-        token: *mut c_void,
-        disable_all: i32,
-        new_state: *const TokenPrivileges,
-        buffer_length: u32,
-        previous_state: *mut c_void,
-        return_length: *mut u32,
-    ) -> i32;
-    fn CreateWellKnownSid(
-        well_known_sid_type: u32,
-        domain_sid: *const c_void,
-        sid: *mut u8,
-        cb_sid: *mut u32,
-    ) -> i32;
-    fn RegOpenKeyExW(
-        key: isize,
-        sub_key: *const u16,
-        options: u32,
-        desired: u32,
-        result: *mut isize,
-    ) -> i32;
-    fn RegCloseKey(key: isize) -> i32;
-    fn GetSecurityInfo(
-        handle: *mut c_void,
-        object_type: u32,
-        security_info: u32,
-        sid_owner: *mut *mut c_void,
-        sid_group: *mut *mut c_void,
-        dacl: *mut *mut c_void,
-        sacl: *mut *mut c_void,
-        security_descriptor: *mut *mut c_void,
-    ) -> u32;
-    fn GetSecurityDescriptorControl(
-        security_descriptor: *const c_void,
-        control: *mut u16,
-        revision: *mut u32,
-    ) -> i32;
-    fn SetSecurityInfo(
-        handle: *mut c_void,
-        object_type: u32,
-        security_info: u32,
-        sid_owner: *mut c_void,
-        sid_group: *mut c_void,
-        dacl: *mut c_void,
-        sacl: *mut c_void,
-    ) -> u32;
-    fn SetEntriesInAclW(
-        count_of_explicit_entries: u32,
-        list_of_explicit_entries: *const ExplicitAccessW,
-        old_acl: *mut c_void,
-        new_acl: *mut *mut c_void,
-    ) -> u32;
-}
-
-/// RAII guard that restores a registry key's original DACL and owner on drop,
-/// keeping security descriptors on `SYSTEM`-owned keys unchanged after writes.
+/// RAII guard that restores a registry key's original DACL and owner on
+/// [`AclGuard::restore_now`] or drop, keeping security descriptors on
+/// `SYSTEM`-owned keys unchanged after writes.
 pub(crate) struct AclGuard {
     root: isize,
     wide_path: Vec<u16>,
@@ -137,52 +25,80 @@ pub(crate) struct AclGuard {
     dacl_changed: bool,
 }
 
-impl Drop for AclGuard {
-    fn drop(&mut self) {
-        if self.dacl_changed || self.owner_changed {
-            let mut access = KEY_WOW64_64KEY;
-            if self.dacl_changed {
-                access |= WRITE_DAC;
-            }
-            if self.owner_changed {
-                access |= WRITE_OWNER;
-            }
-            let mut key = 0_isize;
-            let status =
-                unsafe { RegOpenKeyExW(self.root, self.wide_path.as_ptr(), 0, access, &mut key) };
-            if status == 0 && key != 0 {
-                // Restore DACL first while our handle holds WRITE_DAC and
-                // WRITE_OWNER, then hand ownership back to the original owner.
-                if self.dacl_changed {
-                    let dacl_flags = dacl_security_flags(self.dacl_protected, true);
-                    unsafe {
-                        SetSecurityInfo(
-                            key as *mut c_void,
-                            SE_REGISTRY_KEY,
-                            dacl_flags,
-                            ptr::null_mut(),
-                            ptr::null_mut(),
-                            self.original_dacl,
-                            ptr::null_mut(),
-                        );
-                    }
-                }
-                if self.owner_changed && !self.original_owner.is_null() {
-                    unsafe {
-                        SetSecurityInfo(
-                            key as *mut c_void,
-                            SE_REGISTRY_KEY,
-                            OWNER_SECURITY_INFORMATION,
-                            self.original_owner,
-                            ptr::null_mut(),
-                            ptr::null_mut(),
-                            ptr::null_mut(),
-                        );
-                    }
-                }
-                unsafe { RegCloseKey(key) };
+impl AclGuard {
+    /// Restores the original DACL and owner immediately and reports any Win32
+    /// error code so callers can audit restoration failures instead of losing
+    /// them silently in `Drop`.
+    pub(crate) fn restore_now(&mut self) -> Result<(), i32> {
+        if !self.dacl_changed && !self.owner_changed {
+            return Ok(());
+        }
+        let mut access = KEY_WOW64_64KEY;
+        if self.dacl_changed {
+            access |= WRITE_DAC;
+        }
+        if self.owner_changed {
+            access |= WRITE_OWNER;
+        }
+        let mut key = 0_isize;
+        let status =
+            unsafe { RegOpenKeyExW(self.root, self.wide_path.as_ptr(), 0, access, &mut key) };
+        if status != 0 || key == 0 {
+            return Err(if status != 0 {
+                status
+            } else {
+                ERROR_ACCESS_DENIED
+            });
+        }
+        let mut first_err: Option<i32> = None;
+        if self.dacl_changed {
+            let dacl_flags = dacl_security_flags(self.dacl_protected, true);
+            let s = unsafe {
+                SetSecurityInfo(
+                    key as *mut c_void,
+                    SE_REGISTRY_KEY,
+                    dacl_flags,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    self.original_dacl,
+                    ptr::null_mut(),
+                )
+            };
+            if s == 0 {
+                self.dacl_changed = false;
+            } else {
+                first_err.get_or_insert(s as i32);
             }
         }
+        if self.owner_changed && !self.original_owner.is_null() {
+            let s = unsafe {
+                SetSecurityInfo(
+                    key as *mut c_void,
+                    SE_REGISTRY_KEY,
+                    OWNER_SECURITY_INFORMATION,
+                    self.original_owner,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                )
+            };
+            if s == 0 {
+                self.owner_changed = false;
+            } else {
+                first_err.get_or_insert(s as i32);
+            }
+        }
+        unsafe { RegCloseKey(key) };
+        match first_err {
+            Some(code) => Err(code),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for AclGuard {
+    fn drop(&mut self) {
+        let _ = self.restore_now();
         if !self.original_sd.is_null() {
             unsafe { LocalFree(self.original_sd) };
             self.original_sd = ptr::null_mut();
@@ -191,15 +107,18 @@ impl Drop for AclGuard {
 }
 
 /// Temporarily grants `BUILTIN\Administrators` write permission on a
-/// `SYSTEM`-owned registry key and restores the original owner and DACL
-/// when the returned [`AclGuard`] is dropped.
+/// `SYSTEM`-owned registry key and restores the original owner and DACL when
+/// restored or dropped. Refuses `NT SERVICE\TrustedInstaller`-owned keys and
+/// refuses taking ownership when `SeRestorePrivilege` cannot be enabled.
 pub(crate) fn grant_admin_write_in(root: isize, sub_key: &str) -> Result<AclGuard, i32> {
-    enable_security_privileges();
+    let (take_owner_ok, restore_ok) = enable_security_privileges();
     let mut sid = administrators_sid()?;
     let wide_path: Vec<u16> = sub_key.encode_utf16().chain(std::iter::once(0)).collect();
     let mut guard = snapshot_security(root, wide_path)?;
+    if is_trusted_installer_sid(guard.original_owner) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
 
-    // Take ownership only if Administrators cannot already modify the DACL.
     let mut dac_key = 0_isize;
     let dac_status = unsafe {
         RegOpenKeyExW(
@@ -211,6 +130,9 @@ pub(crate) fn grant_admin_write_in(root: isize, sub_key: &str) -> Result<AclGuar
         )
     };
     if dac_status != 0 || dac_key == 0 {
+        if !take_owner_ok || !restore_ok {
+            return Err(ERROR_PRIVILEGE_NOT_HELD);
+        }
         let mut owner_key = 0_isize;
         let owner_status = unsafe {
             RegOpenKeyExW(
@@ -222,7 +144,11 @@ pub(crate) fn grant_admin_write_in(root: isize, sub_key: &str) -> Result<AclGuar
             )
         };
         if owner_status != 0 || owner_key == 0 {
-            return Err(if owner_status != 0 { owner_status } else { 5 });
+            return Err(if owner_status != 0 {
+                owner_status
+            } else {
+                ERROR_ACCESS_DENIED
+            });
         }
         let set_owner_status = unsafe {
             SetSecurityInfo(
@@ -250,7 +176,11 @@ pub(crate) fn grant_admin_write_in(root: isize, sub_key: &str) -> Result<AclGuar
             )
         };
         if reopen_status != 0 || dac_key == 0 {
-            return Err(if reopen_status != 0 { reopen_status } else { 5 });
+            return Err(if reopen_status != 0 {
+                reopen_status
+            } else {
+                ERROR_ACCESS_DENIED
+            });
         }
     }
 
@@ -278,7 +208,11 @@ fn snapshot_security(root: isize, wide_path: Vec<u16>) -> Result<AclGuard, i32> 
         )
     };
     if status != 0 || read_key == 0 {
-        return Err(if status != 0 { status } else { 5 });
+        return Err(if status != 0 {
+            status
+        } else {
+            ERROR_ACCESS_DENIED
+        });
     }
     let mut original_owner: *mut c_void = ptr::null_mut();
     let mut original_dacl: *mut c_void = ptr::null_mut();
@@ -303,7 +237,7 @@ fn snapshot_security(root: isize, wide_path: Vec<u16>) -> Result<AclGuard, i32> 
         return Err(if info_status != 0 {
             info_status as i32
         } else {
-            5
+            ERROR_ACCESS_DENIED
         });
     }
     let mut control = 0_u16;
@@ -348,10 +282,9 @@ fn add_admin_ace(
         return Err(if acl_status != 0 {
             acl_status as i32
         } else {
-            5
+            ERROR_ACCESS_DENIED
         });
     }
-
     let dacl_flags = dacl_security_flags(dacl_protected, false);
     let set_status = unsafe {
         SetSecurityInfo(
@@ -381,63 +314,11 @@ fn dacl_security_flags(dacl_protected: bool, restoring: bool) -> u32 {
     }
 }
 
-fn enable_security_privileges() {
-    let mut token: *mut c_void = ptr::null_mut();
-    let ok = unsafe {
-        OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
-            &mut token,
-        )
-    };
-    if ok == 0 || token.is_null() {
-        return;
-    }
-    // SeTakeOwnershipPrivilege lets us take ownership when DACL blocks WRITE_DAC;
-    // SeRestorePrivilege lets AclGuard hand ownership back to NT AUTHORITY\SYSTEM.
-    enable_privilege(token, "SeTakeOwnershipPrivilege");
-    enable_privilege(token, "SeRestorePrivilege");
-    unsafe { CloseHandle(token) };
-}
-
-fn enable_privilege(token: *mut c_void, privilege_name: &str) {
-    let name: Vec<u16> = privilege_name
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut tp = TokenPrivileges::default();
-    let found =
-        unsafe { LookupPrivilegeValueW(ptr::null(), name.as_ptr(), &mut tp.privileges[0].luid) };
-    if found != 0 {
-        tp.privilege_count = 1;
-        tp.privileges[0].attributes = SE_PRIVILEGE_ENABLED;
-        unsafe {
-            AdjustTokenPrivileges(token, 0, &tp, 0, ptr::null_mut(), ptr::null_mut());
-        }
-    }
-}
-
-fn administrators_sid() -> Result<Vec<u8>, i32> {
-    let mut size = 68_u32;
-    let mut buffer = vec![0_u8; size as usize];
-    let ok = unsafe {
-        CreateWellKnownSid(
-            WIN_BUILTIN_ADMINISTRATORS_SID,
-            ptr::null(),
-            buffer.as_mut_ptr(),
-            &mut size,
-        )
-    };
-    if ok == 0 {
-        return Err(5);
-    }
-    buffer.truncate(size as usize);
-    Ok(buffer)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ExplicitAccessW, TokenPrivileges, TrusteeW, administrators_sid};
+    use super::super::registry_acl_win32::{
+        ExplicitAccessW, TokenPrivileges, TrusteeW, administrators_sid,
+    };
 
     #[test]
     fn win32_security_structs_match_abi_and_admin_sid_builds() {

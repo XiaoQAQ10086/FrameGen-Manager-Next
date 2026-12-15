@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::commands::{absolute, data_paths, parse};
-use super::commands_operation::{begin, finish, report_scan, report_total};
+use super::commands_operation::{begin, finish_op, report_scan, report_total};
 use super::{error_json, execute, execute_request};
 
 #[derive(Deserialize)]
@@ -37,7 +37,7 @@ pub(crate) fn scan_library() -> Result<Vec<fgm_domain::library::GameEntry>, AppE
             report_scan(&operation, phase, completed, found);
         },
     );
-    finish();
+    finish_op(&operation);
     let games = result?;
     super::commands::log_event(
         &paths,
@@ -238,6 +238,7 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
     let request: ModesRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
     let framegen_pack_version = pack_version("framegen.sm86");
+    let smooth_motion_pack_version = pack_version(fgm_infra::packs::FLUXMOTION_PACK_ID);
     let dlss5_version = pack_version("dlss5.reshade-gitc");
     let anr_pack_version =
         AnrPackageService::load_current(paths.root()).map(|package| package.version);
@@ -300,10 +301,13 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                     })
                 })
                 .collect::<Vec<Value>>();
-            let smooth_component = Some(snapshot.state("smooth-motion", None));
+            let smooth_component =
+                Some(snapshot.state("smooth-motion", smooth_motion_pack_version.as_deref()));
             let smooth_files_ok = snapshot
                 .files_present("smooth-motion", target)
                 .unwrap_or(true);
+            let smooth_installed_version = snapshot.version("smooth-motion");
+            let smooth_options = snapshot.options("smooth-motion").unwrap_or_default();
             let framegen_installed_version = snapshot.version("framegen.sm86");
             let framegen_options = snapshot.options("framegen.sm86").unwrap_or_default();
             json!({
@@ -324,6 +328,9 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                 "smoothMotionDetail": smooth_detail,
                 "smoothMotionComponent": smooth_component,
                 "smoothMotionFilesOk": smooth_files_ok,
+                "smoothMotionVersion": smooth_installed_version,
+                "smoothMotionPackVersion": smooth_motion_pack_version,
+                "smoothMotionOptions": smooth_options,
             })
         })
         .collect();

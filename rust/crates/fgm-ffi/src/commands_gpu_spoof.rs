@@ -5,7 +5,7 @@ use fgm_infra::gpu_spoof::{DisplayAdapter, GpuRestoreMode, GpuSpoofInspection, G
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::commands::{data_paths, parse};
+use super::commands::{data_paths, log_event, parse};
 use super::{error_json, execute, execute_request};
 
 pub(crate) fn inspect() -> Result<Value, AppError> {
@@ -28,8 +28,68 @@ pub(crate) fn apply(request: &str) -> Result<Value, AppError> {
     let request: ApplyRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    let adapter = GpuSpoofService::apply(&paths, request.adapter_index, &request.preset)?;
-    Ok(json!({ "ok": true, "adapter": adapter_json(request.adapter_index, &adapter) }))
+    let index_str = request.adapter_index.to_string();
+    let elevated_str = if fgm_infra::platform::is_elevated() {
+        "true"
+    } else {
+        "false"
+    };
+    log_event(
+        &paths,
+        "info",
+        "gpu spoof apply start",
+        &[
+            ("adapterIndex", &index_str),
+            ("preset", &request.preset),
+            ("elevated", elevated_str),
+        ],
+    );
+    match GpuSpoofService::apply_audited(&paths, request.adapter_index, &request.preset) {
+        Ok(outcome) => {
+            let acl_used = if outcome.acl_used { "true" } else { "false" };
+            let acl_err = outcome
+                .acl_restore_error
+                .map(|code| code.to_string())
+                .unwrap_or_default();
+            log_event(
+                &paths,
+                if outcome.acl_restore_error.is_some() {
+                    "warn"
+                } else {
+                    "info"
+                },
+                "gpu spoof apply",
+                &[
+                    ("adapterIndex", &index_str),
+                    ("instance", &outcome.adapter.instance_path),
+                    ("from", &outcome.from_value),
+                    ("to", &outcome.to_value),
+                    ("aclUsed", acl_used),
+                    ("aclRestoreError", &acl_err),
+                ],
+            );
+            Ok(json!({
+                "ok": true,
+                "adapter": adapter_json(request.adapter_index, &outcome.adapter)
+            }))
+        }
+        Err(error) => {
+            let code = format!("{:?}", error.code);
+            let reason = error_reason(&error);
+            log_event(
+                &paths,
+                "warn",
+                "gpu spoof apply failed",
+                &[
+                    ("adapterIndex", &index_str),
+                    ("preset", &request.preset),
+                    ("code", &code),
+                    ("reason", reason),
+                ],
+            );
+            Err(error)
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -54,8 +114,81 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
     };
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    let adapter = GpuSpoofService::restore(&paths, request.adapter_index, mode)?;
-    Ok(json!({ "ok": true, "adapter": adapter_json(request.adapter_index, &adapter) }))
+    let index_str = request.adapter_index.to_string();
+    let elevated_str = if fgm_infra::platform::is_elevated() {
+        "true"
+    } else {
+        "false"
+    };
+    log_event(
+        &paths,
+        "info",
+        "gpu spoof restore start",
+        &[
+            ("adapterIndex", &index_str),
+            ("mode", &request.mode),
+            ("elevated", elevated_str),
+        ],
+    );
+    match GpuSpoofService::restore_audited(&paths, request.adapter_index, mode) {
+        Ok(outcome) => {
+            let acl_used = if outcome.acl_used { "true" } else { "false" };
+            let acl_err = outcome
+                .acl_restore_error
+                .map(|code| code.to_string())
+                .unwrap_or_default();
+            let legacy_count = outcome.legacy_values_restored.to_string();
+            let legacy_warn = outcome.legacy_warnings.join("; ");
+            log_event(
+                &paths,
+                if outcome.acl_restore_error.is_some() || !outcome.legacy_warnings.is_empty() {
+                    "warn"
+                } else {
+                    "info"
+                },
+                "gpu spoof restore",
+                &[
+                    ("adapterIndex", &index_str),
+                    ("mode", &request.mode),
+                    ("instance", &outcome.adapter.instance_path),
+                    ("from", &outcome.from_value),
+                    ("to", &outcome.to_value),
+                    ("aclUsed", acl_used),
+                    ("aclRestoreError", &acl_err),
+                    ("legacyRestored", &legacy_count),
+                    ("legacyWarnings", &legacy_warn),
+                ],
+            );
+            Ok(json!({
+                "ok": true,
+                "adapter": adapter_json(request.adapter_index, &outcome.adapter)
+            }))
+        }
+        Err(error) => {
+            let code = format!("{:?}", error.code);
+            let reason = error_reason(&error);
+            log_event(
+                &paths,
+                "warn",
+                "gpu spoof restore failed",
+                &[
+                    ("adapterIndex", &index_str),
+                    ("mode", &request.mode),
+                    ("code", &code),
+                    ("reason", reason),
+                ],
+            );
+            Err(error)
+        }
+    }
+}
+
+fn error_reason(error: &AppError) -> &str {
+    error
+        .context
+        .iter()
+        .find(|(key, _)| key == "reason")
+        .map_or("", |(_, value)| value.as_str())
 }
 
 fn inspection_reply(inspection: &GpuSpoofInspection) -> Value {

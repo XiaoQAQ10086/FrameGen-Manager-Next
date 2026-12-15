@@ -7,6 +7,7 @@ import {
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { showRestoreIssues } from './deploy.js';
+import { openBatchRestoreModal } from './batch-restore.js';
 import { showRemoved } from './removed.js';
 
 let packageInfo = null;
@@ -23,6 +24,7 @@ export async function renderAnr(root) {
           <div class="sub" data-role="status">${t('anrChecked', { count: state.games.length })}</div>
         </div>
         <div class="lh-actions">
+          <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
           <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
@@ -116,7 +118,7 @@ function cardMarkup(game, index) {
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
   const cover = state.covers[game.id];
   return `
-    <article class="gcard" style="animation-delay:${Math.min(index * 35, 350)}ms">
+    <article class="gcard">
       <div class="gtop">
         ${cover
           ? `<img class="thumb" data-cover="${esc(game.id)}" src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
@@ -204,6 +206,11 @@ function bind(root) {
       if (action === 'removed') {
         await showRemoved(async () => {
           state.games = (await call('library.list')).games || [];
+          await load();
+          renderGames(root);
+        });
+      } else if (action === 'batch-restore') {
+        await openBatchRestoreModal(async () => {
           await load();
           renderGames(root);
         });

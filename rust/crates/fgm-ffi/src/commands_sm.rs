@@ -2,10 +2,16 @@ use std::path::Path;
 
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::gpu::GpuRoute;
+use fgm_domain::pack::IniSetting;
 use fgm_domain::version::VERSION;
-use fgm_infra::deployment::DeploymentInspector;
+use fgm_infra::deployment::{BackupStore, DeploymentInspector};
+use fgm_infra::pack_json::PackJson;
+use fgm_infra::packs::{FLUXMOTION_PACK_ID, PackLocator};
 use fgm_infra::paths::AppPaths;
-use fgm_infra::smooth_motion::SmoothMotionChange;
+use fgm_infra::smooth_motion::{
+    FluxMotionConfig, FluxMotionSync, SmoothMotionChange, SmoothMotionComponents,
+    SmoothMotionDeployOptions, resolve_log_info,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -23,6 +29,12 @@ struct SmEnableRequest {
     game: String,
     exe_path: String,
     target_dir: String,
+    #[serde(default)]
+    proxy_slot: Option<String>,
+    #[serde(default)]
+    chain_existing: bool,
+    #[serde(default)]
+    ini: Vec<IniSetting>,
     #[serde(default)]
     app_version: Option<String>,
     #[serde(default)]
@@ -74,11 +86,17 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
         }
     }
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
-    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::enable(
+    let options = SmoothMotionDeployOptions {
+        proxy_slot: request.proxy_slot,
+        chain_existing: request.chain_existing,
+        ini: request.ini,
+    };
+    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::enable_with_options(
         route,
         &request.game,
         &executable,
         &target_directory,
+        &options,
         &app_version,
         &paths,
     );
@@ -175,22 +193,156 @@ struct SmInspectManyRequest {
 
 pub(crate) fn sm_inspect_many(request: &str) -> Result<Value, AppError> {
     let request: SmInspectManyRequest = parse(request)?;
-    let executables = request
-        .exe_paths
-        .iter()
-        .filter_map(|path| absolute(Path::new(path)).ok())
-        .collect::<Vec<_>>();
-    let states = fgm_infra::smooth_motion::SmoothMotionService::inspect_many(&executables);
-    let values = states
-        .into_iter()
-        .map(|state| {
-            json!({
-                "enabled": state.enabled,
-                "profiles": state.profile_names,
-                "ours": state.ours,
-                "detail": state.detail,
-            })
-        })
-        .collect::<Vec<_>>();
+    let mut valid_indices = Vec::new();
+    let mut executables = Vec::new();
+    for (index, raw) in request.exe_paths.iter().enumerate() {
+        if let Ok(path) = absolute(Path::new(raw)) {
+            valid_indices.push(index);
+            executables.push(path);
+        }
+    }
+    let inspected = fgm_infra::smooth_motion::SmoothMotionService::inspect_many(&executables);
+    let mut values = vec![
+        json!({
+            "enabled": null,
+            "profiles": [],
+            "ours": false,
+            "detail": null,
+        });
+        request.exe_paths.len()
+    ];
+    for (index, state) in valid_indices.into_iter().zip(inspected) {
+        values[index] = json!({
+            "enabled": state.enabled,
+            "profiles": state.profile_names,
+            "ours": state.ours,
+            "detail": state.detail,
+        });
+    }
     Ok(json!({ "ok": true, "states": values }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SmConfigGetRequest {
+    target_dir: String,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn sm_config_get(request: &str) -> Result<Value, AppError> {
+    let request: SmConfigGetRequest = parse(request)?;
+    let target = absolute(Path::new(&request.target_dir))?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let config = FluxMotionConfig::load(&target);
+    let (log_dir, log_dir_exists, latest_log) = resolve_log_info(&target, &config);
+    let store = BackupStore::new(paths.backups());
+    let manifest = store
+        .load_manifest(SmoothMotionComponents::FAMILY, &target)
+        .ok()
+        .flatten();
+    let proxy_slot = manifest
+        .as_ref()
+        .and_then(|item| item.options.get("proxySlot").cloned())
+        .unwrap_or_else(|| "version.dll".to_string());
+    let chained_original = manifest
+        .as_ref()
+        .and_then(|item| item.options.get("chainedOriginal").cloned());
+    Ok(json!({
+        "ok": true,
+        "config": config,
+        "proxySlot": proxy_slot,
+        "chainedOriginal": chained_original,
+        "logDir": log_dir.display().to_string(),
+        "logDirExists": log_dir_exists,
+        "latestLog": latest_log.map(|path| path.display().to_string()),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SmConfigSetRequest {
+    target_dir: String,
+    config: FluxMotionConfig,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn sm_config_set(request: &str) -> Result<Value, AppError> {
+    let request: SmConfigSetRequest = parse(request)?;
+    let target = absolute(Path::new(&request.target_dir))?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    request.config.save(&target, &paths)?;
+    super::commands::log_event(
+        &paths,
+        "info",
+        "sm config saved",
+        &[("target", &target.display().to_string())],
+    );
+    Ok(json!({ "ok": true, "config": request.config }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SmSyncGamesRequest {
+    #[serde(default)]
+    target_dir: Option<String>,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn sm_sync_games(request: &str) -> Result<Value, AppError> {
+    let request: SmSyncGamesRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let target = request
+        .target_dir
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(Path::new)
+        .map(absolute)
+        .transpose()?;
+    let report = FluxMotionSync::sync(&paths, target.as_deref())?;
+    let updated = report
+        .items
+        .iter()
+        .filter(|item| item.status == "updated")
+        .count();
+    super::commands::log_event(
+        &paths,
+        "info",
+        "sm sync games",
+        &[
+            ("packVersion", &report.pack_version),
+            ("updated", &updated.to_string()),
+            ("total", &report.items.len().to_string()),
+        ],
+    );
+    Ok(json!({
+        "ok": true,
+        "packVersion": report.pack_version,
+        "items": report.items,
+    }))
+}
+
+pub(crate) fn sm_pack_info() -> Result<Value, AppError> {
+    let dir = PackLocator::find(FLUXMOTION_PACK_ID);
+    let pack = dir
+        .as_deref()
+        .and_then(|path| PackJson::load(&path.join("pack.json")).ok());
+    let release_title = dir.as_deref().map(|path| {
+        fgm_infra::packs::FluxMotionReleaseService::local_release_title(
+            path,
+            pack.as_ref().map_or("", |item| item.version.as_str()),
+        )
+    });
+    Ok(json!({
+        "ok": true,
+        "packId": FLUXMOTION_PACK_ID,
+        "version": pack.as_ref().map(|item| item.version.clone()),
+        "releaseTitle": release_title,
+        "displayName": pack.as_ref().map(|item| item.display_name.clone()),
+        "directory": dir.map(|path| path.display().to_string()),
+    }))
 }

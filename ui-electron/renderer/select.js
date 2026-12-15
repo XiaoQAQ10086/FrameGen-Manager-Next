@@ -159,14 +159,28 @@ export function enhanceSelects(root = document) {
   root.querySelectorAll?.('select:not([data-custom-select])').forEach(enhanceSelect);
 }
 
+const SKIP_OBSERVER_TAGS = new Set([
+  'IMG', 'SPAN', 'B', 'I', 'SMALL', 'CODE', 'A', 'BUTTON', 'SVG', 'PATH', 'P', 'H1', 'H2', 'BR', 'HR',
+]);
+
 export function observeSelects() {
   new MutationObserver((mutations) => {
     if (openWrap && !openWrap.isConnected) closeOpen();
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (node.matches?.('select')) enhanceSelect(node);
-        enhanceSelects(node);
+        if (SKIP_OBSERVER_TAGS.has(node.tagName)) continue;
+        if (
+          node.classList.contains('gcard')
+          || node.classList.contains('tile')
+          || node.classList.contains('badges')
+          || node.classList.contains('br-game-card')
+          || node.classList.contains('br-result-row')
+        ) {
+          continue;
+        }
+        if (node.tagName === 'SELECT') enhanceSelect(node);
+        else enhanceSelects(node);
       }
     }
   }).observe(document.body, { childList: true, subtree: true });

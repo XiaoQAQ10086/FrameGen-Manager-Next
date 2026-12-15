@@ -207,6 +207,13 @@ fn matches_known_proxy(
     {
         return Some(ProxyOwner::Framegen);
     }
+    if matches!(
+        lower.as_str(),
+        "version.dll" | "winmm.dll" | "dxgi.dll" | "dbghelp.dll" | "dinput8.dll"
+    ) && matches_pack_proxy(target_directory, module, "smooth-motion.fluxmotion")
+    {
+        return Some(ProxyOwner::SmoothMotion);
+    }
     if lower == "version.dll"
         && (matches_pack_proxy(target_directory, module, "smooth-motion.rtx30")
             || matches_pack_proxy(target_directory, module, "smooth-motion.rtx20"))

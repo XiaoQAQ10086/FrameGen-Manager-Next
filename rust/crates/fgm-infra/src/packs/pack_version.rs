@@ -11,6 +11,17 @@ pub fn compare_pack_version(left: &str, right: &str) -> Option<Ordering> {
     Some(parse_pack_version(left)?.cmp(&parse_pack_version(right)?))
 }
 
+/// Total ordering suitable for `slice::sort_by`: valid pack versions sort
+/// strictly before unparseable folder names, with deterministic tie-breaking.
+pub fn compare_pack_version_total(left: &str, right: &str) -> Ordering {
+    match (parse_pack_version(left), parse_pack_version(right)) {
+        (Some(a), Some(b)) => a.cmp(&b).then_with(|| left.cmp(right)),
+        (Some(_), None) => Ordering::Greater,
+        (None, Some(_)) => Ordering::Less,
+        (None, None) => left.cmp(right),
+    }
+}
+
 /// Returns `true` when `app_version` satisfies `min_app_version` (core SemVer).
 pub fn app_satisfies_min(min_app_version: &str, app_version: &str) -> bool {
     let Some((min_maj, min_min, min_pat, _, _, _)) = parse_pack_version(min_app_version) else {
@@ -93,5 +104,20 @@ mod tests {
         assert!(app_satisfies_min("2.6.1", "2.6.1"));
         assert!(!app_satisfies_min("2.7.0", "2.6.1"));
         assert!(!app_satisfies_min("3.0.0", "2.6.1"));
+    }
+
+    #[test]
+    fn total_ordering_handles_equal_and_unparseable_versions_without_panicking() {
+        let mut names = [
+            "weird-b",
+            "0.4.3-bugfix",
+            "0.4.3-fix",
+            "weird-a",
+            "0.4.3-bugfix1",
+            "0.4.4",
+            "0.4.3-bugfix",
+        ];
+        names.sort_by(|a, b| compare_pack_version_total(b, a));
+        assert_eq!(names[0], "0.4.4");
     }
 }
