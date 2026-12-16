@@ -6,10 +6,12 @@ use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::version::VERSION;
 use fgm_infra::fs::AtomicFile;
 use fgm_infra::packs::{
-    FLUXMOTION_PACK_ID, FluxMotionReleaseService, PackCheckReport, PackIndexSource, PackLocator,
-    PackUpdateService,
+    FLUXMOTION_PACK_ID, FluxMotionReleaseService, PackCheckReport, PackIndexSource,
+    PackInventoryService, PackLocator, PackUpdateService, REFRAMEWORK_PACK_ID,
+    ReframeworkReleaseService,
 };
 use fgm_infra::paths::AppPaths;
+use fgm_infra::settings::SettingsStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -32,6 +34,10 @@ struct PackCheckRequest {
 struct PackInstallRequest {
     pack_id: String,
     #[serde(default)]
+    channel: Option<String>,
+    #[serde(default)]
+    stable_games: Option<Vec<String>>,
+    #[serde(default)]
     data_dir: Option<String>,
 }
 
@@ -47,23 +53,31 @@ fn cache_path(paths: &AppPaths) -> PathBuf {
     paths.state().join("pack-update-check.json")
 }
 
-fn active_pack_signature(include_prerelease: bool) -> String {
+fn active_pack_signature(include_prerelease: bool, ref_channel: &str) -> String {
     let packs = PackLocator::active_versions(VERSION)
         .into_iter()
         .map(|(id, version)| format!("{id}:{version}"))
         .collect::<Vec<_>>()
         .join(",");
-    format!("{packs}|pre={}", usize::from(include_prerelease))
+    format!(
+        "{packs}|pre={}|ref={ref_channel}",
+        usize::from(include_prerelease)
+    )
 }
 
-fn load_cached(paths: &AppPaths, force: bool, include_prerelease: bool) -> Option<Value> {
+fn load_cached(
+    paths: &AppPaths,
+    force: bool,
+    include_prerelease: bool,
+    ref_channel: &str,
+) -> Option<Value> {
     if force || std::env::var_os("FGM_PACK_INDEX_URL").is_some() {
         return None;
     }
     let bytes = std::fs::read(cache_path(paths)).ok()?;
     let cached: CachedPackCheck = serde_json::from_slice(&bytes).ok()?;
     if cached.app_version != VERSION
-        || cached.active_packs != active_pack_signature(include_prerelease)
+        || cached.active_packs != active_pack_signature(include_prerelease, ref_channel)
     {
         return None;
     }
@@ -74,19 +88,26 @@ fn load_cached(paths: &AppPaths, force: bool, include_prerelease: bool) -> Optio
     Some(cached.payload)
 }
 
-fn save_cached(paths: &AppPaths, payload: &Value, include_prerelease: bool) {
+fn save_cached(paths: &AppPaths, payload: &Value, include_prerelease: bool, ref_channel: &str) {
     let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
         return;
     };
     let cached = CachedPackCheck {
         checked_at: now.as_secs(),
         app_version: VERSION.to_string(),
-        active_packs: active_pack_signature(include_prerelease),
+        active_packs: active_pack_signature(include_prerelease, ref_channel),
         payload: payload.clone(),
     };
     if let Ok(bytes) = serde_json::to_vec_pretty(&cached) {
         let _ = AtomicFile::write(&cache_path(paths), &bytes);
     }
+}
+
+fn current_reframework_channel(paths: &AppPaths) -> &'static str {
+    SettingsStore::new(paths.config().join("app.json"))
+        .load()
+        .map(|settings| ReframeworkReleaseService::normalize_channel(&settings.reframework_channel))
+        .unwrap_or("nightly")
 }
 
 fn report_json(report: &PackCheckReport) -> Value {
@@ -102,44 +123,47 @@ pub(crate) fn packs_check(request: &str) -> Result<Value, AppError> {
     let request: PackCheckRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
     let include_prerelease = FLUXMOTION_INCLUDE_PRERELEASE;
-    if let Some(cached) = load_cached(&paths, request.force, include_prerelease) {
+    let ref_channel = current_reframework_channel(&paths);
+    if let Some(cached) = load_cached(&paths, request.force, include_prerelease, ref_channel) {
         return Ok(cached);
     }
     let urls = PackIndexSource::index_urls();
     let operation = super::commands_operation::begin("packCheck");
-    let result = run_packs_check(&urls, include_prerelease, &paths, &operation.cancelled);
+    let result = run_packs_check(
+        &urls,
+        include_prerelease,
+        ref_channel,
+        &paths,
+        &operation.cancelled,
+    );
     super::commands_operation::finish_op(&operation);
     let report = result?;
     let payload = report_json(&report);
-    save_cached(&paths, &payload, include_prerelease);
+    save_cached(&paths, &payload, include_prerelease, ref_channel);
     Ok(payload)
 }
 
 fn run_packs_check(
     urls: &[String],
     include_prerelease: bool,
+    ref_channel: &str,
     paths: &AppPaths,
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<PackCheckReport, AppError> {
     if cancelled.load(Ordering::Relaxed) {
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
+    let mut any_succeeded = false;
+    let mut last_error: Option<AppError> = None;
     let mut report = match PackUpdateService::check(urls, VERSION, cancelled) {
-        Ok(report) => report,
+        Ok(report) => {
+            any_succeeded = true;
+            report
+        }
         Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
-        Err(index_err) => {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(AppError::new(ErrorCode::OperationCancelled));
-            }
-            match FluxMotionReleaseService::check(include_prerelease, VERSION, paths, cancelled) {
-                Ok(Some(flux_candidate)) => {
-                    let mut fallback = PackCheckReport::default();
-                    fallback.updates.push(flux_candidate);
-                    return Ok(fallback);
-                }
-                Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
-                _ => return Err(index_err),
-            }
+        Err(error) => {
+            last_error = Some(error);
+            PackCheckReport::default()
         }
     };
     if cancelled.load(Ordering::Relaxed) {
@@ -147,13 +171,45 @@ fn run_packs_check(
     }
     match FluxMotionReleaseService::check(include_prerelease, VERSION, paths, cancelled) {
         Ok(Some(flux_candidate)) => {
+            any_succeeded = true;
             report
                 .updates
                 .retain(|item| !item.id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID));
             report.updates.push(flux_candidate);
         }
+        Ok(None) => {
+            any_succeeded = true;
+        }
         Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
-        Ok(None) | Err(_) => {}
+        Err(error) => {
+            if last_error.is_none() {
+                last_error = Some(error);
+            }
+        }
+    }
+    if cancelled.load(Ordering::Relaxed) {
+        return Err(AppError::new(ErrorCode::OperationCancelled));
+    }
+    match ReframeworkReleaseService::check(ref_channel, VERSION, paths, cancelled) {
+        Ok(Some(ref_candidate)) => {
+            any_succeeded = true;
+            report
+                .updates
+                .retain(|item| !item.id.eq_ignore_ascii_case(REFRAMEWORK_PACK_ID));
+            report.updates.push(ref_candidate);
+        }
+        Ok(None) => {
+            any_succeeded = true;
+        }
+        Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
+        Err(error) => {
+            if last_error.is_none() {
+                last_error = Some(error);
+            }
+        }
+    }
+    if !any_succeeded && let Some(error) = last_error {
+        return Err(error);
     }
     Ok(report)
 }
@@ -166,6 +222,24 @@ pub(crate) fn packs_install(request: &str) -> Result<Value, AppError> {
     let result = if request.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
         FluxMotionReleaseService::install(
             FLUXMOTION_INCLUDE_PRERELEASE,
+            VERSION,
+            &paths,
+            &operation.cancelled,
+            |done, total| {
+                super::commands_operation::report_total(&operation, total);
+                super::commands_operation::report_bytes(&operation, done);
+            },
+        )
+    } else if request.pack_id.eq_ignore_ascii_case(REFRAMEWORK_PACK_ID)
+        && std::env::var_os("FGM_PACK_INDEX_URL").is_none()
+    {
+        let channel = request
+            .channel
+            .as_deref()
+            .unwrap_or_else(|| current_reframework_channel(&paths));
+        ReframeworkReleaseService::install(
+            channel,
+            request.stable_games.as_deref(),
             VERSION,
             &paths,
             &operation.cancelled,
@@ -213,5 +287,45 @@ pub(crate) fn packs_install(request: &str) -> Result<Value, AppError> {
         "reusedBytes": report.reused_bytes,
         "downloadedFiles": report.downloaded_files,
         "downloadedBytes": report.downloaded_bytes,
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssetInventoryRequest {
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+pub(crate) fn assets_inventory(request: &str) -> Result<Value, AppError> {
+    let request: AssetInventoryRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let report = PackInventoryService::inspect(VERSION, &paths);
+    Ok(json!({
+        "ok": true,
+        "appVersion": VERSION,
+        "packs": report.packs,
+        "anr": report.anr,
+        "dlss5Models": report.dlss5_models,
+        "reframeworkChannel": report.reframework_channel,
+        "reframeworkStable": report.reframework_stable,
+    }))
+}
+
+pub(crate) fn assets_revert_pack(request: &str) -> Result<Value, AppError> {
+    let request: PackInstallRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    let version = PackInventoryService::revert_downloaded_pack(&request.pack_id, VERSION, &paths)?;
+    let _ = std::fs::remove_file(cache_path(&paths));
+    log_event(
+        &paths,
+        "info",
+        "pack reverted to bundled",
+        &[("packId", &request.pack_id), ("version", &version)],
+    );
+    Ok(json!({
+        "ok": true,
+        "id": request.pack_id,
+        "version": version,
     }))
 }

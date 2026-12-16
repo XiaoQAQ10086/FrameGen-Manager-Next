@@ -49,22 +49,43 @@ function toOccupiedMap(occupiedProxies) {
   return map;
 }
 
+function toModuleSet(modules) {
+  const set = new Set();
+  if (modules && typeof modules[Symbol.iterator] === 'function') {
+    for (const item of modules) {
+      const name = String(item || '').toLowerCase();
+      if (name) set.add(name);
+    }
+  }
+  return set;
+}
+
 export function allowedProxiesForApi(api) {
   const key = String(api || '').toLowerCase();
   return API_PROXIES[key] ? [...API_PROXIES[key]] : [];
 }
 
-export function autoProxy(api, occupiedProxies, t) {
+export function autoProxy(api, occupiedProxies, t, preferredProxies = null) {
   const key = String(api || '').toLowerCase();
   if (!key) return '—';
   if (key === 'vulkan') return t('optionOff');
   const candidates = API_PROXIES[key];
   if (!candidates?.length) return '—';
   const occupied = toOccupiedMap(occupiedProxies);
-  return candidates.find((name) => !occupied.has(name)) || '';
+  const preferred = toModuleSet(preferredProxies);
+  return candidates.find((name) => !occupied.has(name) && preferred.has(name))
+    || candidates.find((name) => !occupied.has(name))
+    || '';
 }
 
-export function buildProxySelectState(api, occupiedProxies, currentValue, t, ownerLabel = (owner) => owner) {
+export function buildProxySelectState(
+  api,
+  occupiedProxies,
+  currentValue,
+  t,
+  ownerLabel = (owner) => owner,
+  preferredProxies = null,
+) {
   const key = String(api || '').toLowerCase();
   if (!key) {
     return {
@@ -86,7 +107,10 @@ export function buildProxySelectState(api, occupiedProxies, currentValue, t, own
   }
   const candidates = API_PROXIES[key] || [];
   const occupied = toOccupiedMap(occupiedProxies);
-  const autoName = candidates.find((name) => !occupied.has(name)) || '';
+  const preferred = toModuleSet(preferredProxies);
+  const autoName = candidates.find((name) => !occupied.has(name) && preferred.has(name))
+    || candidates.find((name) => !occupied.has(name))
+    || '';
   const allOccupied = candidates.length > 0 && !autoName;
   const options = [
     {

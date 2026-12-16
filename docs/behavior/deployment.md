@@ -45,7 +45,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
   - 可选 `game_exe`：检测到进程运行返回 `GameRunning`，不写任何文件、不等待锁
   - 获取 `TargetLock`；预检所有源文件存在、大小、SHA-256
   - 目标已存在且不是我们的文件才备份；旧 manifest 的有效备份复用
-  - 目标哈希等于旧 manifest 记录（上一版 pack 文件）时视为自己的文件：不新建用户备份，只在备份目录写一份仅供回滚的临时副本，成功后删除
+  - 目标哈希等于旧 manifest 记录（上一版 pack 文件），或属于本工具新建（`existedBefore=false`）且在运行期被游戏改写的 `role=config` 配置文件（如 `ReShade.ini`）时，仍视为本工具文件：不新建永久用户备份，只在备份目录写一份仅供回滚的临时副本，成功后删除
   - 旧 manifest 已有原始备份 → 复用原始备份，不覆盖
   - manifest 记录 `ownedDirectories`
   - 旧 manifest 中不再部署的代理文件：写新文件前先还原原文件或删除
@@ -87,7 +87,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
    - 部署前若关于页开启“RE 引擎自动安装 REFramework”且检测到 RE Engine，会先安装 `reframework` pack 的 `dinput8.dll`；已有 REFramework 时跳过并弹窗说明。因此不能同时选择 `dinput8.dll` 作为帧生成代理。
    - 部署前检查目标目录里被 DLSS5/ReShade 占用的代理模块（`d3d11.dll`/`d3d12.dll`/`dxgi.dll` 等，按版本信息 ProductName=ReShade 识别）。若用户选中的槽正好被占用，界面会禁用该选项、自动切到其他槽并显示提示；后端也会返回 `Conflict`，避免覆盖 DLSS5 的代理入口。
    - 同时检查 REFramework 的 `dinput8.dll`：存在 REFramework manifest 时禁用/拒绝 `dinput8.dll` 代理槽，避免帧生成覆盖 REFramework。
-   - `proxy_status`（`fgm_proxy_status_json` / `DeploymentSnapshot::proxies`）按各资产族活动清单的代理记录列出目标目录里的代理归属（帧生成 / DLSS5 / ANR / Smooth Motion / REFramework / 其他程序）；无清单时按包哈希识别 `framegen.sm86`、`smooth-motion`、`reframework` 与 `anr-fg/current.json`，微软签名/版本信息模块（兼容 `040904B0`/`040904E4`/`04090000`/`000004B0` 代码页）直接跳过；若现代 Rust `dlss5` 清单已明确记录代理槽，目录内额外的第三方 ReShade 模块不会误归为 `DLSS5`。ANR 后端槽位空闲校验同样复用 `is_microsoft_module` 与 `ProxyStatus` 保持一致。只读，不修改文件。
+   - `proxy_status`（`fgm_proxy_status_json` / `DeploymentSnapshot::proxies`）按各资产族活动清单的代理记录列出目标目录里的代理归属（帧生成 / DLSS5 / ANR / Smooth Motion / REFramework / 其他程序）并附带 `isReShade` 标记（供 DLSS5 复用已有/残留 ReShade 槽位，避免在 DX12 目录同时写入 `dxgi.dll` 与 `d3d12.dll`）；无清单时按包哈希识别 `framegen.sm86`、`smooth-motion`、`reframework` 与 `anr-fg/current.json`，微软签名/版本信息模块（兼容 `040904B0`/`040904E4`/`04090000`/`000004B0` 代码页）直接跳过；若现代 Rust `dlss5` 清单已明确记录代理槽，目录内额外的第三方 ReShade 模块不会误归为 `DLSS5`。ANR 后端槽位空闲校验同样复用 `is_microsoft_module` 与 `ProxyStatus` 保持一致。只读，不修改文件。
 5. 获取跨进程文件锁（`state/locks/<family>-<targetHash>.lock`）。
 6. 对每个目标文件：
    - 目标是目录 → `Conflict`。

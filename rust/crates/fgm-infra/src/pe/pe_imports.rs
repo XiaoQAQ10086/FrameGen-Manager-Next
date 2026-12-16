@@ -25,24 +25,30 @@ impl PeImports {
 
     /// Returns true for AMD64/ARM64 images; unreadable files default to true.
     pub fn is_64_bit(path: &Path) -> bool {
-        let Ok(mut file) = File::open(path) else {
-            return true;
-        };
-        let Ok(file_len) = file.seek(SeekFrom::End(0)) else {
-            return true;
-        };
+        Self::pe_machine(path).is_none_or(|machine| matches!(machine, 0x8664 | 0xAA64))
+    }
+
+    /// Strict 64-bit Windows PE verification for downloaded asset binaries.
+    /// Returns false for corrupt, truncated, non-PE, or 32-bit files.
+    pub fn is_valid_pe64(path: &Path) -> bool {
+        Self::pe_machine(path).is_some_and(|machine| matches!(machine, 0x8664 | 0xAA64))
+    }
+
+    fn pe_machine(path: &Path) -> Option<u16> {
+        let mut file = File::open(path).ok()?;
+        let file_len = file.seek(SeekFrom::End(0)).ok()?;
         let mut dos = [0_u8; 64];
-        if read_at(&mut file, file_len, 0, &mut dos).is_err() || &dos[0..2] != b"MZ" {
-            return true;
+        read_at(&mut file, file_len, 0, &mut dos).ok()?;
+        if &dos[0..2] != b"MZ" {
+            return None;
         }
         let pe_offset = u32::from_le_bytes([dos[0x3c], dos[0x3d], dos[0x3e], dos[0x3f]]) as u64;
         let mut header = [0_u8; 6];
-        if read_at(&mut file, file_len, pe_offset, &mut header).is_err()
-            || &header[0..4] != b"PE\0\0"
-        {
-            return true;
+        read_at(&mut file, file_len, pe_offset, &mut header).ok()?;
+        if &header[0..4] != b"PE\0\0" {
+            return None;
         }
-        matches!(u16::from_le_bytes([header[4], header[5]]), 0x8664 | 0xAA64)
+        Some(u16::from_le_bytes([header[4], header[5]]))
     }
 
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Vec<String>, AppError> {

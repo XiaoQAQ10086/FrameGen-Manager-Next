@@ -26,11 +26,15 @@ function positionMenu(trigger, menu) {
   menu.style.width = `${Math.max(minimum, rect.width)}px`;
 }
 
-function refresh(select, trigger, menu) {
+function syncTrigger(select, trigger) {
   const selected = select.selectedIndex >= 0 ? select.options[select.selectedIndex] : null;
   trigger.textContent = selected?.textContent ?? '—';
   trigger.disabled = select.disabled;
+}
+
+function buildMenu(select, trigger, menu) {
   menu.replaceChildren();
+  const fragment = document.createDocumentFragment();
   Array.from(select.options).forEach((option, index) => {
     const item = document.createElement('button');
     item.type = 'button';
@@ -47,8 +51,14 @@ function refresh(select, trigger, menu) {
       closeOpen();
       trigger.focus();
     });
-    menu.appendChild(item);
+    fragment.appendChild(item);
   });
+  menu.appendChild(fragment);
+}
+
+function refresh(select, trigger, menu) {
+  syncTrigger(select, trigger);
+  if (openMenu === menu) buildMenu(select, trigger, menu);
 }
 
 export function enhanceSelect(select) {
@@ -81,6 +91,7 @@ export function enhanceSelect(select) {
 
   const openAndFocus = (focusMenu = false) => {
     closeOpen();
+    buildMenu(select, trigger, menu);
     document.body.appendChild(menu);
     positionMenu(trigger, menu);
     openWrap = wrap;
@@ -176,6 +187,13 @@ export function observeSelects() {
           || node.classList.contains('badges')
           || node.classList.contains('br-game-card')
           || node.classList.contains('br-result-row')
+          || node.classList.contains('br-list')
+          || node.classList.contains('br-scroll')
+          || node.classList.contains('asset-files-drawer')
+          || node.classList.contains('asset-files-list')
+          || node.classList.contains('asset-file-row')
+          || node.classList.contains('modal-head')
+          || node.classList.contains('modal-foot')
         ) {
           continue;
         }

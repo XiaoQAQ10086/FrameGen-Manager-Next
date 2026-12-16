@@ -30,6 +30,7 @@ fn settings_round_trip() {
         announcement_seen: "preview".to_string(),
         software_rendering: true,
         fluxmotion_prerelease: false,
+        reframework_channel: "stable".to_string(),
     };
 
     store.save(&settings).unwrap();

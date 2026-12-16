@@ -5,10 +5,7 @@ import {
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
-import { openDeployDialog, restoreGame } from './deploy.js';
 import { framegenPrimaryActionMeta } from './framegen-state.js';
-import { openBatchRestoreModal } from './batch-restore.js';
-import { showRemoved } from './removed.js';
 
 export function renderFramegen({ preserveScroll = false, root = null } = {}) {
   if (state.section !== 'framegen') return;
@@ -223,8 +220,10 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
     const game = gameById(target.dataset.id);
     try {
       if (action === 'removed') {
+        const { showRemoved } = await import('./removed.js');
         await showRemoved(refresh);
       } else if (action === 'batch-restore') {
+        const { openBatchRestoreModal } = await import('./batch-restore.js');
         await openBatchRestoreModal(refresh);
       } else if (action === 'scan') {
         await scan();
@@ -247,8 +246,10 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         await call('library.remove', { gameId: game.id });
         await refresh();
       } else if (action === 'deploy' && game) {
+        const { openDeployDialog } = await import('./deploy.js');
         openDeployDialog(game, refresh);
       } else if (action === 'restore' && game) {
+        const { restoreGame } = await import('./deploy.js');
         await restoreGame(game, refresh);
       } else if (action === 'open-hags') {
         await call('openHags');

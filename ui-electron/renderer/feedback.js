@@ -1,5 +1,6 @@
 import { $, call, esc, state, toast } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 let kind = 'issue';
 let unread = false;
@@ -124,9 +125,8 @@ function historyRow(item) {
 async function openHistory() {
   unread = false;
   applyFeedbackDots();
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal feedback-history-modal" role="dialog" aria-modal="true">
       <header class="modal-head"><div><h2>${t('feedbackHistory')}</h2><p class="muted">${t('feedbackHistoryHint')}</p></div>
         <button class="icon-btn" data-close type="button">✕</button></header>
@@ -134,11 +134,9 @@ async function openHistory() {
       <footer class="modal-foot"><span></span><div class="foot-actions">
         <button class="btn" data-refresh type="button">${t('feedbackRefresh')}</button>
       </div></footer>
-    </section>`;
-  $('#modal-root').appendChild(overlay);
-  const close = () => overlay.remove();
+    </section>`,
+  });
   overlay.querySelector('[data-close]').onclick = close;
-  overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
   const list = overlay.querySelector('[data-role="feedback-history-list"]');
   const load = async (markRead = false) => {
     list.innerHTML = `<div class="feedback-loading"><span class="spinner"></span>${t('feedbackLoading')}</div>`;

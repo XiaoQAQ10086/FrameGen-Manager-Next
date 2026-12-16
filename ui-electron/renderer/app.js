@@ -2,18 +2,11 @@ import { $, $$, applyChrome, call, errorDetail, state, toast } from './core.js';
 import { setLanguage, t } from './l10n.js';
 import { renderFramegen, refresh, refreshFramegenModes, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
-import { openDeployDialog } from './deploy.js';
-import { autoCheckUpdate } from './update.js';
-import { checkAssetUpdates } from './assets.js';
-import { autoCheckPackUpdates } from './pack-updates.js';
 import { enhanceSelects, observeSelects } from './select.js';
 import { perfMark } from './perf.js';
-import { refreshFeedbackBadge } from './feedback.js';
 import { applyTheme, initTheme } from './theme.js';
-import { initAnnouncementBar, showAnnouncementOnce } from './announcement.js';
 
 initTheme();
-initAnnouncementBar();
 perfMark('renderer-start');
 window.addEventListener('error', (event) => {
   perfMark('renderer-error', { message: String(event.message || '') });
@@ -54,6 +47,9 @@ async function renderSection(section, host) {
     } else if (section === 'anr') {
       const { renderAnr } = await import('./anr.js');
       await renderAnr(host);
+    } else if (section === 'assets') {
+      const { renderAssetsManager } = await import('./assets-manager.js');
+      await renderAssetsManager(host);
     } else if (section === 'logs') {
       const { renderLogs } = await import('./logs.js');
       await renderLogs(host);
@@ -188,8 +184,8 @@ async function boot() {
     ]);
     if (version) $('#app-version').textContent = `v${version}`;
     state.settings = settingsReply.settings || {};
+    document.documentElement.dataset.swRender = state.settings.softwareRendering ? '1' : '0';
     applyTheme(state.settings.theme);
-    initAnnouncementBar();
     const language = state.settings.language || 'system';
     setLanguage(language);
     state.paths = paths;
@@ -234,6 +230,9 @@ async function boot() {
       }
       refreshGpuPanels();
     });
+    setTimeout(() => {
+      import('./announcement.js').then(({ initAnnouncementBar }) => initAnnouncementBar()).catch(() => {});
+    }, 400);
     setTimeout(() => {
       call('gameModes', {})
         .then((modes) => {
@@ -306,7 +305,7 @@ $('#lang-select').addEventListener('change', (event) => {
     delete host.dataset.renderedAt;
   }
   applyChrome();
-  initAnnouncementBar();
+  import('./announcement.js').then(({ initAnnouncementBar }) => initAnnouncementBar()).catch(() => {});
   selectSection(state.section);
 });
 document.addEventListener('click', async (event) => {
@@ -323,7 +322,9 @@ document.addEventListener('click', async (event) => {
   }
 });
 
-setTimeout(() => refreshFeedbackBadge(), 5000);
+setTimeout(() => {
+  import('./feedback.js').then(({ refreshFeedbackBadge }) => refreshFeedbackBadge()).catch(() => {});
+}, 5000);
 async function processHotkeyQueue() {
   if (document.hidden) return;
   try {
@@ -335,11 +336,17 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.section === 'dlss5') processHotkeyQueue();
 });
 setTimeout(async () => {
+  const { checkAssetUpdates } = await import('./assets.js');
   await checkAssetUpdates();
   setTimeout(async () => {
+    const [{ autoCheckUpdate }, { autoCheckPackUpdates }] = await Promise.all([
+      import('./update.js'),
+      import('./pack-updates.js'),
+    ]);
     const update = await autoCheckUpdate();
     await autoCheckPackUpdates({ onApplied: () => refresh() });
     if (update && !update.available) {
+      const { showAnnouncementOnce } = await import('./announcement.js');
       const showWhenClear = (attempt = 0) => {
         if (document.querySelector('.overlay')) {
           if (attempt < 120) setTimeout(() => showWhenClear(attempt + 1), 1000);
@@ -351,7 +358,7 @@ setTimeout(async () => {
     }
   }, 3000);
 }, 2500);
-boot().then(() => {
+boot().then(async () => {
   const params = new URLSearchParams(location.search);
   const page = params.get('page');
   const lang = params.get('lang');
@@ -361,10 +368,11 @@ boot().then(() => {
   }
   if (page) selectSection(page);
   if (params.get('demo') === 'deploy' && state.games.length) {
+    const { openDeployDialog } = await import('./deploy.js');
     openDeployDialog(state.games[0], refresh);
   }
   if (params.get('perf') === '1' && params.get('perfnav') === '1') {
-    const pages = ['smooth-motion', 'dlss5', 'anr', 'logs', 'about', 'donate', 'framegen'];
+    const pages = ['smooth-motion', 'dlss5', 'anr', 'assets', 'logs', 'about', 'donate', 'framegen'];
     setTimeout(async () => {
       for (const section of pages) {
         selectSection(section);

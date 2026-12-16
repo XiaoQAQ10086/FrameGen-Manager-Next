@@ -132,7 +132,6 @@ html[data-theme="dark"] .model-warning { color: #ff8f8f; }
   box-shadow: var(--shadow);
   padding: var(--space-4);
   margin-bottom: var(--space-3);
-  animation: riseIn .34s var(--ease) both;
 }
 .ctitle { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
 .ctitle::before { content: ""; width: 3px; height: 13px; border-radius: 999px; background: linear-gradient(180deg, #79b8ff, var(--accent)); flex: 0 0 auto; }

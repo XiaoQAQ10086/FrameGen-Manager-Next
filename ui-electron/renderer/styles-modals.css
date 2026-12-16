@@ -47,8 +47,14 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background: rgba(12, 18, 30, .40);
-  animation: dimIn .16s var(--ease) both;
+  background: rgba(12, 18, 30, .42);
+}
+/* Blur the static .app-shell via body.modal-open (toggled only by modal.js,
+   never body:has() or backdrop-filter). Kept subtle (2px) for high-refresh GPU
+   compositing and disabled in CPU software-rendering mode. */
+html:not([data-sw-render="1"]) body.modal-open .app-shell {
+  filter: blur(2px);
+  pointer-events: none;
 }
 .modal {
   width: min(660px, 92vw);
@@ -63,7 +69,6 @@
   background: var(--card);
   border: 1px solid var(--line);
   box-shadow: 0 16px 38px rgba(15, 30, 60, .20);
-  animation: scaleIn .22s var(--ease) both;
 }
 .modal::-webkit-scrollbar { width: 8px; }
 .modal::-webkit-scrollbar-track { background: transparent; }
@@ -147,7 +152,7 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 122, 2
 @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- shell */
-.app-shell { display: flex; flex-direction: column; height: 100%; padding-top: var(--space-2); }
+.app-shell { display: flex; flex-direction: column; height: 100%; padding-top: var(--space-2); contain: layout style; }
 .topbar {
   display: flex;
   align-items: center;

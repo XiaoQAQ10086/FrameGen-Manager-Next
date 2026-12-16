@@ -1,7 +1,8 @@
 #!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
-    [switch]$SkipPackage
+    [switch]$SkipPackage,
+    [switch]$PerfCheck
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,4 +70,9 @@ if ($overHard.Count -gt 0) {
 
 Write-Host ""
 Write-Host "File limits OK (Rust src + Electron tree)" -ForegroundColor Green
+if ($PerfCheck) {
+    Invoke-Step "runtime perf budget" {
+        & (Join-Path $PSScriptRoot "check-perf-budget.ps1")
+    }
+}
 Write-Host "Rust + Electron gate passed." -ForegroundColor Green

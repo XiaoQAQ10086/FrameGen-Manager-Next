@@ -40,6 +40,7 @@ pub struct ProxyEntry {
     pub module: String,
     pub owner: ProxyOwner,
     pub owned_by_framegen: bool,
+    pub is_reshade: bool,
 }
 
 const CANDIDATES: [&str; 10] = [
@@ -163,6 +164,7 @@ impl ProxyStatus {
                 continue;
             }
             let lower = module.to_ascii_lowercase();
+            let is_reshade = ReShadeInstaller::is_reshade_module(&path);
             let owner = owners
                 .iter()
                 .find(|(path, _)| path == &lower)
@@ -175,6 +177,7 @@ impl ProxyStatus {
                     target_directory,
                     module,
                     data_root,
+                    is_reshade,
                     has_dlss5_manifest,
                     has_explicit_dlss5_proxy,
                 )
@@ -186,6 +189,7 @@ impl ProxyStatus {
                 module: module.to_string(),
                 owner,
                 owned_by_framegen: owner == ProxyOwner::Framegen,
+                is_reshade,
             });
         }
         entries
@@ -196,6 +200,7 @@ fn matches_known_proxy(
     target_directory: &Path,
     module: &str,
     data_root: Option<&Path>,
+    is_reshade: bool,
     has_dlss5_manifest: bool,
     has_explicit_dlss5_proxy: bool,
 ) -> Option<ProxyOwner> {
@@ -230,9 +235,8 @@ fn matches_known_proxy(
         return Some(ProxyOwner::Anr);
     }
 
-    let path = target_directory.join(module);
     if !has_explicit_dlss5_proxy
-        && ReShadeInstaller::is_reshade_module(&path)
+        && is_reshade
         && (has_dlss5_manifest
             || target_directory.join("GITC-Uplift").is_dir()
             || target_directory.join("Shaders").join("Uplift.fx").is_file()

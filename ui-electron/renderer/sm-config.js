@@ -92,6 +92,7 @@ export async function openSmConfigModal({ game, mode, enabled, onChanged }) {
       <section class="modal dlss-modal" role="dialog" aria-modal="true">
         <header class="modal-head">
           <h2>${esc(t('smConfigTitle', { game: game.name }))}</h2>
+          <button class="icon-btn" data-sm-close type="button" aria-label="${esc(t('close'))}">✕</button>
         </header>
         <div class="dlss-detail">
           <div class="deploy-picker">
@@ -180,6 +181,7 @@ export async function openSmConfigModal({ game, mode, enabled, onChanged }) {
   slotSelect?.addEventListener('change', syncChainVisibility);
   syncChainVisibility();
 
+  $('[data-sm-close]', overlay).onclick = close;
   $('[data-sm-cancel]', overlay).onclick = close;
   $('[data-sm-open-logs]', overlay)?.addEventListener('click', () => {
     if (info.logDir) call('openPath', { path: info.logDir }).catch((e) => toast(e.message, 'error'));

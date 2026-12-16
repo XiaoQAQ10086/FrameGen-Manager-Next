@@ -44,11 +44,13 @@ export async function openBatchRestoreModal(onDone) {
         <header class="modal-head">
           <div>
             <h2 id="br-title">${t('batchRestoreTitle')}</h2>
-            <p class="muted">${t('batchRestoreScanning')}</p>
+            <p class="muted" data-br-subtitle>${t('batchRestoreScanning')}</p>
           </div>
           <button class="icon-btn" data-br-close type="button" aria-label="${esc(t('close'))}">×</button>
         </header>
-        <div class="br-body"><div class="br-empty">${t('batchRestoreScanning')}</div></div>
+        <div data-br-content style="display:contents">
+          <div class="br-body"><div class="br-empty">${t('batchRestoreScanning')}</div></div>
+        </div>
       </section>`,
     canClose: () => !running,
     onClose: () => {
@@ -84,40 +86,46 @@ export async function openBatchRestoreModal(onDone) {
   }
 }
 
-function renderEmpty(modal, close) {
+function setContent(modal, subtitle, html) {
+  const sub = modal.querySelector('[data-br-subtitle]');
+  const slot = modal.querySelector('[data-br-content]');
+  if (sub && slot) {
+    sub.textContent = subtitle;
+    slot.innerHTML = html;
+    return;
+  }
   modal.innerHTML = `
     <header class="modal-head">
       <div>
         <h2 id="br-title">${t('batchRestoreTitle')}</h2>
-        <p class="muted">${t('batchRestoreSubtitleEmpty')}</p>
+        <p class="muted" data-br-subtitle>${esc(subtitle)}</p>
       </div>
       <button class="icon-btn" data-br-close type="button" aria-label="${esc(t('close'))}">×</button>
     </header>
+    <div data-br-content style="display:contents">${html}</div>`;
+}
+
+function renderEmpty(modal, close) {
+  setContent(modal, t('batchRestoreSubtitleEmpty'), `
     <div class="br-empty">${t('batchRestoreEmpty')}</div>
     <footer class="modal-foot">
       <span></span>
       <div class="foot-actions">
         <button class="btn primary" data-br-close type="button">${t('close')}</button>
       </div>
-    </footer>`;
+    </footer>`);
   modal.querySelector('[data-br-close]')?.focus?.();
 }
 
 function renderInspectError(modal, error, close) {
-  modal.innerHTML = `
-    <header class="modal-head">
-      <div>
-        <h2 id="br-title">${t('batchRestoreTitle')}</h2>
-      </div>
-      <button class="icon-btn" data-br-close type="button" aria-label="${esc(t('close'))}">×</button>
-    </header>
+  setContent(modal, '', `
     <p class="asset-warning">${esc(error?.message || t('errUnknown'))}</p>
     <footer class="modal-foot">
       <span></span>
       <div class="foot-actions">
         <button class="btn" data-br-close type="button">${t('close')}</button>
       </div>
-    </footer>`;
+    </footer>`);
   modal.querySelector('[data-br-close]')?.focus?.();
 }
 
@@ -198,18 +206,10 @@ function renderSelection(modal, model, { onClose, onStart }) {
       </div>`;
   }).join('');
 
-  modal.innerHTML = `
-    <header class="modal-head">
-      <div>
-        <h2 id="br-title">${t('batchRestoreTitle')}</h2>
-        <p class="muted">${esc(t('batchRestoreSubtitle', {
-          games: model.games.length,
-          items: summary.totalSelectable,
-        }))}</p>
-      </div>
-      <button class="icon-btn" data-br-close type="button" aria-label="${esc(t('close'))}">×</button>
-    </header>
-
+  setContent(modal, t('batchRestoreSubtitle', {
+    games: model.games.length,
+    items: summary.totalSelectable,
+  }), `
     <div class="br-toolbar">
       <label class="br-cat-pill br-all-pill ${summary.selectedCount > 0 ? 'active' : ''}">
         <input type="checkbox" data-br-all ${summary.allChecked ? 'checked' : ''} ${summary.totalSelectable === 0 ? 'disabled' : ''}>
@@ -240,7 +240,7 @@ function renderSelection(modal, model, { onClose, onStart }) {
         <button class="btn" data-br-close type="button">${t('cancel')}</button>
         <button class="btn danger" data-br-start type="button" ${summary.selectedCount === 0 ? 'disabled' : ''}>${esc(t('batchRestoreStart', { count: summary.selectedCount }))}</button>
       </div>
-    </footer>`;
+    </footer>`);
 
   syncIndeterminate(modal, model);
 
@@ -264,7 +264,6 @@ function renderSelection(modal, model, { onClose, onStart }) {
   };
 
   modal.querySelector('[data-br-start]').onclick = () => onStart();
-  modal.querySelector('[data-br-close]')?.addEventListener('click', () => onClose());
 }
 
 function syncIndeterminate(modal, model) {

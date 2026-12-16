@@ -434,6 +434,7 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
             "module": entry.module,
             "owner": entry.owner.key(),
             "ownedByFramegen": entry.owned_by_framegen,
+            "isReShade": entry.is_reshade,
         })).collect::<Vec<Value>>(),
     }))
 }

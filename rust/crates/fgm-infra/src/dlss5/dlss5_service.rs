@@ -137,9 +137,17 @@ impl Dlss5Service {
         });
         if let Some(proxy_module) = proxy_module {
             let module = module.as_deref().unwrap_or_default();
+            let module_hash = sha256_hex(module);
+            let previous_manifest =
+                BackupStore::new(paths.backups()).load_manifest(Self::FAMILY, target_directory)?;
+            ensure_no_competing_reshade_proxy(
+                target_directory,
+                proxy_module,
+                &module_hash,
+                previous_manifest.as_ref(),
+            )?;
             let proxy_path = TargetPath::combine(target_directory, proxy_module)?;
             if proxy_path.is_file() && !ReShadeInstaller::is_reshade_module(&proxy_path) {
-                let module_hash = sha256_hex(module);
                 let same_module = FileHasher::sha256_file(&proxy_path)
                     .is_ok_and(|hash| hash.eq_ignore_ascii_case(&module_hash));
                 if !same_module {
@@ -153,7 +161,7 @@ impl Dlss5Service {
                 relative_path: proxy_module.to_string(),
                 source: None,
                 content: Some(module.to_vec()),
-                sha256: sha256_hex(module),
+                sha256: module_hash,
                 size: module.len() as i64,
                 role: "proxy".to_string(),
             });
@@ -277,6 +285,62 @@ impl Dlss5Service {
             Err(error) => Err(error),
         }
     }
+}
+
+fn ensure_no_competing_reshade_proxy(
+    target_directory: &Path,
+    chosen_proxy: &str,
+    module_hash: &str,
+    previous: Option<&fgm_domain::deployment::DeploymentManifest>,
+) -> Result<(), AppError> {
+    let active_previous = previous.filter(|manifest| {
+        !matches!(
+            manifest.state,
+            fgm_domain::deployment::DeploymentManifestState::Planned
+                | fgm_domain::deployment::DeploymentManifestState::RolledBack
+                | fgm_domain::deployment::DeploymentManifestState::Restored
+        )
+    });
+    for candidate in PROXY_CANDIDATES {
+        if candidate.eq_ignore_ascii_case(chosen_proxy)
+            || candidate.eq_ignore_ascii_case("vulkan-1.dll")
+        {
+            continue;
+        }
+        let other_path = target_directory.join(candidate);
+        if !other_path.is_file() {
+            continue;
+        }
+        let other_hash = FileHasher::sha256_file(&other_path).ok();
+        let is_reshade = ReShadeInstaller::is_reshade_module(&other_path)
+            || other_hash
+                .as_deref()
+                .is_some_and(|hash| hash.eq_ignore_ascii_case(module_hash));
+        if !is_reshade {
+            continue;
+        }
+        let will_be_deleted = active_previous.is_some_and(|manifest| {
+            manifest.files.iter().any(|record| {
+                record.role.eq_ignore_ascii_case("proxy")
+                    && record.relative_path.eq_ignore_ascii_case(candidate)
+                    && !record.existed_before
+                    && other_hash
+                        .as_deref()
+                        .is_some_and(|hash| hash.eq_ignore_ascii_case(&record.sha256))
+            })
+        });
+        if !will_be_deleted {
+            return Err(AppError::new(ErrorCode::Conflict)
+                .with("existingModule", candidate)
+                .with("module", chosen_proxy)
+                .with("path", other_path.display().to_string())
+                .with(
+                    "reason",
+                    "another ReShade proxy module is already present in the target directory",
+                ));
+        }
+    }
+    Ok(())
 }
 
 fn canonical_proxy(api: GraphicsApi, proxy: &str) -> Option<&'static str> {

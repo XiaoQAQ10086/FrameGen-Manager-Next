@@ -154,6 +154,8 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
             .map_err(|error| format!("{:?}", error.code))
             .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string())),
         "assets.upgrade" => request(crate::fgm_assets_upgrade_json, payload(body)),
+        "assets.inventory" => envelope(crate::commands_packs::assets_inventory(payload(body))),
+        "assets.revertPack" => envelope(crate::commands_packs::assets_revert_pack(payload(body))),
         "packs.check" => envelope(crate::commands_packs::packs_check(payload(body))),
         "packs.install" => envelope(crate::commands_packs::packs_install(payload(body))),
         "library.list" => take(crate::fgm_library_list_json()),
@@ -211,6 +213,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "dlss5.setHotkey" => request(crate::fgm_dlss5_set_hotkey_json, payload(body)),
         "dlss5.processHotkeyQueue" => take(fgm_dlss5_process_hotkey_queue_json()),
         "anr.current" => take(crate::fgm_anr_current_json()),
+        "anr.checkOnline" => envelope(crate::commands_anr::anr_check_online(payload(body))),
         "anr.import" => request(crate::fgm_anr_import_json, payload(body)),
         "anr.download" => request(crate::fgm_anr_download_json, payload(body)),
         "anr.deploy" => request(crate::fgm_anr_deploy_json, payload(body)),

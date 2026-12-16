@@ -312,11 +312,18 @@ fn prepare_record(
         return Ok(record);
     }
 
-    // The file on disk is the previous pack version, not a user file. Keep a
-    // rollback copy outside the manifest and inherit the original backup, so a
-    // later uninstall deletes it (or restores the user's pre-install file)
-    // instead of leaving the old pack version behind.
-    if previous_record.is_some_and(|old| current.eq_ignore_ascii_case(&old.sha256)) {
+    // The file on disk is the previous pack version, or an app-created config
+    // (such as ReShade.ini) that the game mutated at runtime. Keep a rollback
+    // copy outside the manifest and inherit any original backup instead of
+    // turning an app-created config into a permanent user backup.
+    let owned_runtime_config = previous_record.is_some_and(|old| {
+        !old.existed_before
+            && old.role.eq_ignore_ascii_case("config")
+            && file.role.eq_ignore_ascii_case("config")
+    });
+    if owned_runtime_config
+        || previous_record.is_some_and(|old| current.eq_ignore_ascii_case(&old.sha256))
+    {
         if let Some(old) = previous_record
             && old.existed_before
             && let Some(relative) = reusable

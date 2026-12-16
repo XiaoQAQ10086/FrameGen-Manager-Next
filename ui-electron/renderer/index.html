@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="styles-modals.css" />
   <link rel="stylesheet" href="batch-restore.css" />
+  <link rel="stylesheet" href="assets-manager.css" />
   <link rel="stylesheet" href="styles-views.css" />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="announcement.css" />
@@ -33,7 +34,8 @@
         <button type="button" data-page="smooth-motion" class="nav-item"><span data-nav="navSmoothMotion"></span></button>
         <button type="button" data-page="dlss5" class="nav-item"><span data-nav="navDlss5"></span></button>
         <button type="button" data-page="anr" class="nav-item"><span data-nav="navAnr"></span></button>
-        <button type="button" data-page="logs" class="nav-item"><span class="nav-icon" aria-hidden="true">≡</span><span data-nav="navLogs"></span></button>
+        <button type="button" data-page="assets" class="nav-item"><span data-nav="navAssets"></span></button>
+        <button type="button" data-page="logs" class="nav-item"><span data-nav="navLogs"></span></button>
         <button type="button" data-page="about" class="nav-item"><span class="nav-icon" aria-hidden="true">ⓘ</span><span data-nav="navAbout"></span></button>
         <button type="button" data-page="donate" class="nav-item"><span class="nav-icon" aria-hidden="true">♡</span><span data-nav="navDonate"></span></button>
       </nav>
@@ -65,15 +67,14 @@
     <div class="announcement-bar hidden" id="announcement-bar"></div>
     <div class="pack-update-bar hidden" id="pack-update-bar" role="status" aria-live="polite"></div>
 
-    <div class="global-progress hidden" id="global-progress" role="status" aria-live="polite">
-      <div class="gp-head"><span class="gp-phase"></span><span class="gp-percent"></span><button class="gp-cancel" data-action="cancel-op" type="button">取消</button></div>
-      <div class="gp-subject"></div>
-      <div class="gp-track"><i></i></div>
-    </div>
-
     <main id="view" class="view"></main>
   </div>
 
+  <div class="global-progress hidden" id="global-progress" role="status" aria-live="polite">
+    <div class="gp-head"><span class="gp-phase"></span><span class="gp-percent"></span><button class="gp-cancel" data-action="cancel-op" type="button">取消</button></div>
+    <div class="gp-subject"></div>
+    <div class="gp-track"><i></i></div>
+  </div>
   <div id="modal-root"></div>
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="app.js"></script>

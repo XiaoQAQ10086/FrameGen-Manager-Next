@@ -105,4 +105,37 @@ test('formats FileNotFound, Conflict, AccessDenied and InvalidArgument context d
   });
   assert.doesNotMatch(fallbackConflict, /^Conflict$/);
   assert.match(fallbackConflict, /帧生成|冲突/);
+
+  const duplicateReShade = formatErrorMessage({
+    command: 'dlss5.install',
+    error: {
+      code: 'Conflict',
+      context: [['existingModule', 'dxgi.dll'], ['module', 'd3d12.dll']],
+    },
+    t,
+  });
+  assert.match(duplicateReShade, /dxgi\.dll/);
+  assert.match(duplicateReShade, /d3d12\.dll/);
+  assert.match(duplicateReShade, /ReShade/);
+
+  const layoutChanged = formatErrorMessage({
+    command: 'packs.install',
+    error: {
+      code: 'PackInvalid',
+      context: [['packId', 'reframework'], ['layoutChanged', 'true']],
+    },
+    t,
+  });
+  assert.match(layoutChanged, /结构/);
+  assert.match(layoutChanged, /reframework/);
+
+  const minAppReq = formatErrorMessage({
+    command: 'packs.install',
+    error: {
+      code: 'PackInvalid',
+      context: [['packId', 'framegen.sm86'], ['minAppVersion', '3.0.0']],
+    },
+    t,
+  });
+  assert.match(minAppReq, /3\.0\.0/);
 });

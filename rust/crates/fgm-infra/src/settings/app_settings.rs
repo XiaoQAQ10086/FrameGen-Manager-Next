@@ -28,6 +28,9 @@ pub struct AppSettings {
     /// Opt-in to FluxMotion GitHub pre-release (preview) incremental updates.
     #[serde(default = "default_true")]
     pub fluxmotion_prerelease: bool,
+    /// REFramework update & deployment channel: "nightly" (universal) or "stable" (per-game).
+    #[serde(default = "default_reframework_channel")]
+    pub reframework_channel: String,
 }
 
 impl Default for AppSettings {
@@ -43,6 +46,7 @@ impl Default for AppSettings {
             announcement_seen: String::new(),
             software_rendering: false,
             fluxmotion_prerelease: true,
+            reframework_channel: default_reframework_channel(),
         }
     }
 }
@@ -53,6 +57,10 @@ const fn default_schema_version() -> u32 {
 
 fn default_theme() -> String {
     "system".to_string()
+}
+
+fn default_reframework_channel() -> String {
+    "nightly".to_string()
 }
 
 const fn default_true() -> bool {

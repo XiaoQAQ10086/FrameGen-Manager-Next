@@ -641,3 +641,76 @@ fn installs_explicit_compatible_proxy_and_canonicalizes_case() {
     );
     assert!(!fixture.target.join("dxgi.dll").exists());
 }
+
+#[test]
+fn refuses_second_reshade_proxy_when_leftover_reshade_exists() {
+    let fixture = Fixture::new("dlss5-dual-reshade-guard");
+    // Simulate a leftover ReShade dxgi.dll sitting in the game directory with
+    // no active DLSS5 manifest (for example restored from an older backup).
+    fs::write(fixture.target.join("dxgi.dll"), b"module").unwrap();
+
+    let error = fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("d3d12.dll"))
+        .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(
+        error
+            .context
+            .iter()
+            .any(|(key, value)| key == "existingModule" && value == "dxgi.dll")
+    );
+    assert!(
+        error
+            .context
+            .iter()
+            .any(|(key, value)| key == "module" && value == "d3d12.dll")
+    );
+    assert!(!fixture.target.join("d3d12.dll").exists());
+
+    // Reusing the existing dxgi.dll slot succeeds without writing a second DLL.
+    let report = fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("dxgi.dll"))
+        .unwrap();
+    assert_eq!(report.proxy_module, "dxgi.dll");
+    assert!(!fixture.target.join("d3d12.dll").exists());
+}
+
+#[test]
+fn switching_app_owned_dlss5_proxy_slot_removes_old_proxy() {
+    let fixture = Fixture::new("dlss5-switch-owned-proxy");
+    fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("dxgi.dll"))
+        .unwrap();
+    assert!(fixture.target.join("dxgi.dll").is_file());
+
+    let report = fixture
+        .install_with(fgm_domain::library::GraphicsApi::Dx12, Some("d3d12.dll"))
+        .unwrap();
+    assert_eq!(report.proxy_module, "d3d12.dll");
+    assert!(fixture.target.join("d3d12.dll").is_file());
+    assert!(!fixture.target.join("dxgi.dll").exists());
+}
+
+#[test]
+fn redeploying_after_runtime_ini_mutation_still_deletes_ini_on_uninstall() {
+    let fixture = Fixture::new("dlss5-redeploy-runtime-ini");
+    fixture.install().unwrap();
+
+    // Gameplay causes ReShade to rewrite our newly-created ReShade.ini.
+    fs::write(
+        fixture.target.join("ReShade.ini"),
+        "[GENERAL]\r\nTutorialProgress=4\r\n",
+    )
+    .unwrap();
+
+    // Redeploying must keep ReShade.ini owned by the app rather than backing it
+    // up as a pre-existing user file.
+    fixture.install().unwrap();
+
+    let report = fixture.uninstall().unwrap();
+    assert!(report.conflicts.is_empty());
+    assert_eq!(report.restored_files, 0);
+    assert!(!fixture.target.join("ReShade.ini").exists());
+    assert!(!fixture.target.join("dxgi.dll").exists());
+}

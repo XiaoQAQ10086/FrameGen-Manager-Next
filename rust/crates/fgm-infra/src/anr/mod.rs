@@ -6,7 +6,7 @@ pub mod anr_package_service;
 pub mod anr_report;
 
 pub use anr_deployment_service::AnrDeploymentService;
-pub use anr_online_service::AnrOnlineService;
+pub use anr_online_service::{AnrOnlineRelease, AnrOnlineService};
 pub use anr_package_info::AnrPackageInfo;
 pub use anr_package_kind::AnrPackageKind;
 pub use anr_package_service::AnrPackageService;

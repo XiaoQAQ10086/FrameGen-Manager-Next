@@ -104,3 +104,19 @@ test('buildProxySelectState filters proxies by API, disables occupied slots, and
   assert.equal(unknown.disabled, true);
   assert.equal(unknown.selectedValue, 'auto');
 });
+
+test('autoProxy and buildProxySelectState prefer reusing an existing ReShade proxy slot', async () => {
+  const { autoProxy, buildProxySelectState } = await import(stateUrl);
+  const ownerLabel = (owner) => `owner:${owner}`;
+
+  // Residual ReShade on d3d12.dll is reused instead of installing a second ReShade on dxgi.dll.
+  assert.equal(autoProxy('dx12', new Map(), stubT, new Set(['d3d12.dll'])), 'd3d12.dll');
+  const dx12 = buildProxySelectState('dx12', new Map(), 'auto', stubT, ownerLabel, new Set(['d3d12.dll']));
+  assert.equal(dx12.allOccupied, false);
+  assert.match(dx12.options[0].label, /d3d12\.dll/);
+  assert.equal(dx12.options[1].disabled, false);
+  assert.equal(dx12.options[2].disabled, false);
+
+  // Residual ReShade on dxgi.dll stays on dxgi.dll instead of falling back to d3d12.dll.
+  assert.equal(autoProxy('dx12', new Map(), stubT, new Set(['dxgi.dll'])), 'dxgi.dll');
+});

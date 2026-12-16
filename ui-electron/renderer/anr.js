@@ -5,6 +5,7 @@ import {
   toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 import { loadCovers } from './covers.js';
 import { showRestoreIssues } from './deploy.js';
 import { openBatchRestoreModal } from './batch-restore.js';
@@ -174,9 +175,14 @@ async function chooseProxy(game) {
     return null;
   }
   return new Promise((resolve) => {
-    const overlay = document.createElement('div');
-    overlay.className = 'overlay';
-    overlay.innerHTML = `
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const { overlay, close } = openModal({
+      html: `
       <section class="modal deploy-modal" role="dialog" aria-modal="true">
         <header class="modal-head"><div><h2>${esc(game.name)}</h2><p class="muted">${t('optionProxySlot')}</p></div></header>
         <p class="hint">${t('anrProxyHint')}</p>
@@ -187,12 +193,14 @@ async function chooseProxy(game) {
           <button class="btn" data-anr-cancel type="button">${t('cancel')}</button>
           <button class="btn success" data-anr-go type="button">${t('deploy')}</button>
         </div></footer>
-      </section>`;
-    const close = (value) => { overlay.remove(); resolve(value); };
-    overlay.querySelector('[data-anr-cancel]').onclick = () => close(null);
-    overlay.querySelector('[data-anr-go]').onclick = () => close(overlay.querySelector('[data-anr-proxy]').value);
-    overlay.addEventListener('click', (event) => { if (event.target === overlay) close(null); });
-    document.querySelector('#modal-root').appendChild(overlay);
+      </section>`,
+      onClose: () => finish(null),
+    });
+    overlay.querySelector('[data-anr-cancel]').onclick = () => { finish(null); close(); };
+    overlay.querySelector('[data-anr-go]').onclick = () => {
+      finish(overlay.querySelector('[data-anr-proxy]').value);
+      close();
+    };
   });
 }
 

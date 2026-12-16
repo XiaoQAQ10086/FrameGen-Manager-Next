@@ -1,5 +1,6 @@
 import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, proxyOwnerLabel, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 import { loadCovers } from './covers.js';
 import { openBatchRestoreModal } from './batch-restore.js';
 import { showRemoved } from './removed.js';
@@ -17,6 +18,7 @@ let inspections = {};
 let modelStatus = null;
 let selected = null;
 let detail = null;
+let detailClose = null;
 let detailApi = 'auto';
 let detailProxy = 'auto';
 let recording = false;
@@ -244,12 +246,12 @@ function openDetail(root, game) {
   detailApi = isUnknownApi ? '' : 'auto';
   detailProxy = 'auto';
   const occupiedProxies = new Map();
+  const reshadeProxies = new Set();
   const reply = inspections[game.id] || {};
   const actionMeta = dlss5ActionMeta(reply, t);
-  detail?.remove();
-  detail = document.createElement('div');
-  detail.className = 'overlay';
-  detail.innerHTML = `
+  detailClose?.();
+  const modal = openModal({
+    html: `
     <section class="modal dlss-modal" role="dialog" aria-modal="true">
       <header class="modal-head">
         <div><h2 title="${esc(game.name)}">${esc(game.name)}</h2><p class="muted">${esc(prettyPath(game.targetDirectory))}</p></div>
@@ -285,11 +287,25 @@ function openDetail(root, game) {
           <button class="btn success" data-action="install" type="button" ${actionMeta.disabled ? 'disabled' : ''} ${actionMeta.title ? `title="${esc(actionMeta.title)}"` : ''}>${actionMeta.label}</button>
         </div>
       </footer>
-    </section>`;
-  $('#modal-root').appendChild(detail);
+    </section>`,
+    onClose: () => {
+      activeHotkeyCleanup?.();
+      detail = null;
+      detailClose = null;
+    },
+  });
+  detail = modal.overlay;
+  detailClose = modal.close;
   const syncProxyOptions = () => {
     const effectiveApi = resolveEffectiveApi(game);
-    const proxyState = buildProxySelectState(effectiveApi, occupiedProxies, detailProxy, t, proxyOwnerLabel);
+    const proxyState = buildProxySelectState(
+      effectiveApi,
+      occupiedProxies,
+      detailProxy,
+      t,
+      proxyOwnerLabel,
+      reshadeProxies,
+    );
     detailProxy = proxyState.selectedValue;
     const proxySelect = detail?.querySelector('[data-detail="proxy"]');
     if (proxySelect) {
@@ -318,22 +334,24 @@ function openDetail(root, game) {
   call('proxyStatus', { targetDir: game.targetDirectory })
     .then((status) => {
       for (const entry of status.proxies || []) {
-        if (entry.owner && entry.owner !== 'dlss5') {
-          occupiedProxies.set(String(entry.module).toLowerCase(), entry.owner);
+        const moduleName = String(entry.module || '').toLowerCase();
+        if (!moduleName) continue;
+        const reusableReShade = Boolean(entry.isReShade)
+          && (!entry.owner || entry.owner === 'dlss5' || entry.owner === 'other');
+        if (reusableReShade) {
+          reshadeProxies.add(moduleName);
+        } else if (entry.owner && entry.owner !== 'dlss5') {
+          occupiedProxies.set(moduleName, entry.owner);
         }
       }
       syncProxyOptions();
     })
     .catch(() => {});
-  const close = () => {
-    activeHotkeyCleanup?.();
-    detail?.remove();
-    detail = null;
-  };
+  const close = () => detailClose?.();
   $('[data-action="close-detail"]', detail).onclick = close;
   $('[data-action="open-folder"]', detail).onclick = () => call('openPath', { path: game.targetDirectory });
   $('[data-action="record-hotkey"]', detail).onclick = () => recordHotkey(game);
-  $('[data-action="install"]', detail).onclick = () => install(root, game, occupiedProxies);
+  $('[data-action="install"]', detail).onclick = () => install(root, game, occupiedProxies, reshadeProxies);
   $('[data-action="uninstall"]', detail).onclick = () => uninstall(root, game);
   detail.onchange = (event) => {
     if (event.target.dataset.detail === 'api') {
@@ -341,11 +359,6 @@ function openDetail(root, game) {
       syncProxyOptions();
     }
     if (event.target.dataset.detail === 'proxy') detailProxy = event.target.value;
-  };
-  detail.onclick = (event) => {
-    if (event.target === detail) {
-      close();
-    }
   };
 }
 
@@ -356,7 +369,7 @@ function resolveEffectiveApi(game) {
   return known === 'unknown' ? '' : known;
 }
 
-async function install(root, game, occupiedProxies = new Map()) {
+async function install(root, game, occupiedProxies = new Map(), reshadeProxies = new Set()) {
   const api = resolveEffectiveApi(game);
   if (!api) {
     toast(t('dlss5ApiRequired'), 'warn');
@@ -364,7 +377,7 @@ async function install(root, game, occupiedProxies = new Map()) {
   }
   const proxy = api === 'vulkan'
     ? undefined
-    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies, t) : detailProxy);
+    : (detailProxy === 'auto' ? autoProxy(api, occupiedProxies, t, reshadeProxies) : detailProxy);
   if (api !== 'vulkan' && !proxy) {
     toast(t('dlss5ProxyAllBusy'), 'warn');
     return;
@@ -387,8 +400,7 @@ async function install(root, game, occupiedProxies = new Map()) {
       api,
       proxy,
     });
-    detail?.remove();
-    detail = null;
+    detailClose?.();
     cachedAt = 0;
     await load(root);
     renderWall(root);
@@ -410,8 +422,7 @@ async function uninstall(root, game) {
   showProgress(t('dlss5Uninstall'));
   try {
     const reply = await call('dlss5.uninstall', { targetDir: game.targetDirectory });
-    detail?.remove();
-    detail = null;
+    detailClose?.();
     cachedAt = 0;
     await load(root);
     renderWall(root);

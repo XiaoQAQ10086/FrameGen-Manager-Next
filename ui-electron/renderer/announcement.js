@@ -1,5 +1,6 @@
 import { $, call, esc, state } from './core.js';
 import { language, t } from './l10n.js';
+import { openModal } from './modal.js';
 
 /**
  * Announcement content. Bump `id` whenever a new notice should be shown once.
@@ -209,9 +210,8 @@ export function openAnnouncement(target = latestAnnouncement()) {
   const announcement = target || latestAnnouncement();
   if (!announcement?.id || dialogOpen) return false;
   dialogOpen = true;
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal announcement-modal" role="dialog" aria-modal="true" aria-labelledby="announcement-title">
       <header class="announcement-head">
         <div class="announcement-mark" aria-hidden="true">
@@ -230,22 +230,18 @@ export function openAnnouncement(target = latestAnnouncement()) {
         <span class="muted small">${esc(t('announcementOnceHint'))}</span>
         <button class="btn success" data-announcement-confirm type="button">${esc(t('announcementConfirm'))}</button>
       </footer>
-    </section>`;
-  $('#modal-root').appendChild(overlay);
+    </section>`,
+    onClose: () => {
+      if (!dialogOpen) return;
+      dialogOpen = false;
+      markSeen(announcement.id);
+    },
+  });
   const body = $('.announcement-body', overlay);
   if (body) body.scrollTop = 0;
 
-  const close = () => {
-    if (!dialogOpen) return;
-    dialogOpen = false;
-    markSeen(announcement.id);
-    overlay.remove();
-  };
   $('[data-announcement-close]', overlay).onclick = close;
   $('[data-announcement-confirm]', overlay).onclick = close;
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
-  });
   overlay.querySelectorAll('[data-announcement-link]').forEach((button) => {
     button.onclick = () => window.fgm.openUrl(button.dataset.announcementLink);
   });
@@ -258,9 +254,8 @@ export function openAnnouncementTimeline() {
   if (!ANNOUNCEMENTS.length || timelineOpen) return false;
   timelineOpen = true;
   const announcements = [...ANNOUNCEMENTS].sort(byDateDesc);
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal announcement-timeline-modal" role="dialog" aria-modal="true" aria-labelledby="announcement-timeline-title">
       <header class="announcement-head">
         <div class="announcement-mark" aria-hidden="true">
@@ -297,18 +292,13 @@ export function openAnnouncementTimeline() {
         <span class="muted small">${esc(t('announcementTimelineFooter'))}</span>
         <button class="btn" data-timeline-close type="button">${esc(t('announcementClose'))}</button>
       </footer>
-    </section>`;
-  $('#modal-root').appendChild(overlay);
-
-  const close = () => {
-    timelineOpen = false;
-    overlay.remove();
-  };
+    </section>`,
+    onClose: () => {
+      timelineOpen = false;
+    },
+  });
   overlay.querySelectorAll('[data-timeline-close]').forEach((button) => {
     button.onclick = close;
-  });
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
   });
   overlay.querySelectorAll('[data-announcement-id]').forEach((button) => {
     button.onclick = () => {

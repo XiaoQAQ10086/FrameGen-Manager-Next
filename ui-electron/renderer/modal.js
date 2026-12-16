@@ -1,3 +1,9 @@
+/** Keeps body.modal-open in sync with mounted overlays (avoids costly body:has() invalidations). */
+function syncModalOpen() {
+  const hasOverlay = Boolean(document.querySelector('#modal-root .overlay'));
+  document.body.classList.toggle('modal-open', hasOverlay);
+}
+
 /** Mounts a modal overlay with backdrop/Escape handling and focus restoration. */
 export function openModal({ html, closeOnBackdrop = true, canClose = () => true, onClose } = {}) {
   const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -7,13 +13,17 @@ export function openModal({ html, closeOnBackdrop = true, canClose = () => true,
 
   let closed = false;
   const onKey = (event) => {
-    if (event.key === 'Escape' && canClose()) close();
+    if (event.key !== 'Escape' || !canClose()) return;
+    const root = document.querySelector('#modal-root');
+    if (root && root.lastElementChild !== overlay) return;
+    close();
   };
   const close = () => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey);
     overlay.remove();
+    syncModalOpen();
     previousFocus?.focus?.();
     onClose?.();
   };
@@ -23,5 +33,6 @@ export function openModal({ html, closeOnBackdrop = true, canClose = () => true,
   });
   document.addEventListener('keydown', onKey);
   document.querySelector('#modal-root')?.appendChild(overlay);
+  syncModalOpen();
   return { overlay, close };
 }

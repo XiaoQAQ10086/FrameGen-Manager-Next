@@ -82,7 +82,9 @@ function renderBox(root) {
   if (!box) return;
   const text = filteredText();
   box.textContent = text || t('logsEmpty');
-  box.scrollTop = box.scrollHeight;
+  requestAnimationFrame(() => {
+    if (box.isConnected) box.scrollTop = box.scrollHeight;
+  });
 }
 
 async function load(root, current = serial) {

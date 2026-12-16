@@ -117,21 +117,22 @@ pub extern "C" fn fgm_operation_progress_json() -> *mut c_char {
     })
 }
 
-/// Requests cancellation of the current operation.
+/// Requests cancellation of all active operations on the stack so concurrent
+/// checks (such as packs.check + anr.checkOnline) cancel together cleanly.
 #[unsafe(no_mangle)]
 pub extern "C" fn fgm_operation_cancel_json() -> *mut c_char {
     execute(|| {
-        let current = REGISTRY
+        let active: Vec<Arc<OperationState>> = REGISTRY
             .stack
             .lock()
-            .ok()
-            .and_then(|stack| stack.last().cloned());
-        match current {
-            Some(state) => {
-                state.cancelled.store(true, Ordering::Relaxed);
-                json!({ "ok": true, "cancelled": true })
-            }
-            None => json!({ "ok": false, "code": "NoActiveOperation" }),
+            .map(|stack| stack.clone())
+            .unwrap_or_default();
+        if active.is_empty() {
+            return json!({ "ok": false, "code": "NoActiveOperation" });
         }
+        for state in active {
+            state.cancelled.store(true, Ordering::Relaxed);
+        }
+        json!({ "ok": true, "cancelled": true })
     })
 }

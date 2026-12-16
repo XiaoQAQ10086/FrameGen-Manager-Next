@@ -30,7 +30,11 @@ function formatConflict({ context, t }) {
     return t('errConflictMode', { owner: labels[owner] || owner });
   }
 
+  const existingModule = readErrorContext(context, 'existingModule');
   const conflictModule = readErrorContext(context, 'module');
+  if (existingModule && conflictModule) {
+    return t('errDuplicateReShadeProxy', { existing: existingModule, target: conflictModule });
+  }
   if (conflictModule) return t('errProxyConflict', { target: conflictModule });
 
   return t('errConflictGeneric');
@@ -119,6 +123,14 @@ export function formatErrorMessage({ command = '', payload = {}, error = {}, t, 
     }
     case 'PackInvalid': {
       const packId = readErrorContext(context, 'packId');
+      const minAppVersion = readErrorContext(context, 'minAppVersion');
+      const layoutChanged = readErrorContext(context, 'layoutChanged');
+      if (minAppVersion) {
+        return t('errPackMinAppRequired', { version: minAppVersion });
+      }
+      if (layoutChanged) {
+        return t('errPackLayoutChanged', { id: packId || 'pack' });
+      }
       return packId ? t('errPackInvalidId', { id: packId }) : t('errPackInvalid');
     }
     case 'PackHashMismatch': {

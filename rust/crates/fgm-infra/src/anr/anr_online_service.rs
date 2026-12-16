@@ -19,10 +19,75 @@ const MIRRORS: [&str; 3] = [
     "https://ghproxy.net/",
 ];
 
+/// Lightweight online release metadata for ANR without downloading the archive.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnrOnlineRelease {
+    pub version: String,
+    pub asset_name: Option<String>,
+    pub size: Option<u64>,
+}
+
 /// Downloads the latest ANR full package and imports it.
 pub struct AnrOnlineService;
 
 impl AnrOnlineService {
+    /// Checks GitHub for the newest ANR release tag/size without downloading the zip.
+    pub fn check_latest(
+        data_root: &Path,
+        cancelled: &AtomicBool,
+    ) -> Result<AnrOnlineRelease, AppError> {
+        match Self::check_from_api(DEFAULT_RELEASE_API, data_root, cancelled) {
+            Ok(release) => Ok(release),
+            Err(error) if !cancelled.load(Ordering::Relaxed) => {
+                let tag = latest_tag(cancelled)
+                    .map_err(|fallback| fallback.with("apiReason", first_reason(&error)))?;
+                Ok(AnrOnlineRelease {
+                    version: tag.trim_start_matches(['v', 'V']).to_string(),
+                    asset_name: None,
+                    size: None,
+                })
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn check_from_api(
+        api_url: &str,
+        data_root: &Path,
+        cancelled: &AtomicBool,
+    ) -> Result<AnrOnlineRelease, AppError> {
+        let release_path = release_json_path(data_root);
+        if let Some(parent) = release_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                AppError::new(ErrorCode::Internal)
+                    .with("path", parent.display().to_string())
+                    .with("reason", error.to_string())
+            })?;
+        }
+        Downloader::download(api_url, &release_path, cancelled)?;
+        let text = std::fs::read_to_string(&release_path).map_err(|error| {
+            AppError::new(ErrorCode::Internal).with("reason", error.to_string())
+        })?;
+        let _ = std::fs::remove_file(&release_path);
+
+        let release: Value = serde_json::from_str(&text).map_err(|error| {
+            AppError::new(ErrorCode::NetworkError).with("reason", error.to_string())
+        })?;
+        let version = release
+            .get("tag_name")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .trim_start_matches(['v', 'V'])
+            .to_string();
+        let installer = select_installer(&release).ok();
+        Ok(AnrOnlineRelease {
+            version,
+            asset_name: installer.as_ref().map(|item| item.name.clone()),
+            size: installer.map(|item| item.size),
+        })
+    }
+
     pub fn download_latest(
         data_root: &Path,
         cancelled: &AtomicBool,

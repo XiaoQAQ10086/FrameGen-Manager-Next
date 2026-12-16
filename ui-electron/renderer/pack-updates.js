@@ -13,6 +13,19 @@ let currentReport = null;
 let shownSignature = '';
 let installing = false;
 
+export function getLastPackCheckReport() {
+  return currentReport;
+}
+
+export function setLastPackCheckReport(report, onApplied) {
+  currentReport = report || null;
+  if (report) {
+    renderBanner(report, onApplied);
+  } else {
+    hideBanner();
+  }
+}
+
 const FAMILY_LABELS = {
   'framegen.sm86': 'assetFamilyFramegen',
   'smooth-motion.fluxmotion': 'assetFamilySmoothMotion',

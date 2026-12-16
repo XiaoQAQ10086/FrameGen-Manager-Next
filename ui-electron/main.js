@@ -76,8 +76,7 @@ const LIGHT_WINDOW_BACKGROUND = '#F3F6FB';
 const DARK_WINDOW_BACKGROUND = '#0D141F';
 
 function settingsTheme() {
-  const settings = readAppSettings();
-  return settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system';
+  return bootSettings.theme === 'dark' || bootSettings.theme === 'light' ? bootSettings.theme : 'system';
 }
 
 function themedWindowBackground(theme = settingsTheme()) {

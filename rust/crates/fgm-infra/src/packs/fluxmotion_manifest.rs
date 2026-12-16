@@ -16,6 +16,8 @@ pub struct FluxMotionManifest {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
     #[serde(default)]
+    pub min_app_version: Option<String>,
+    #[serde(default)]
     pub project: String,
     #[serde(default)]
     pub repo: String,
@@ -69,19 +71,23 @@ impl FluxMotionManifest {
             )
         })?;
         if parsed.schema_version != 1 {
-            return Err(AppError::new(ErrorCode::PackInvalid).with(
-                "reason",
-                format!(
-                    "unsupported FluxMotion manifest schema_version {}",
-                    parsed.schema_version
-                ),
-            ));
+            return Err(AppError::new(ErrorCode::PackInvalid)
+                .with("layoutChanged", "true")
+                .with(
+                    "reason",
+                    format!(
+                        "unsupported FluxMotion manifest schema_version {}",
+                        parsed.schema_version
+                    ),
+                ));
         }
         if parsed.version.trim().is_empty() || parsed.files.is_empty() {
-            return Err(AppError::new(ErrorCode::PackInvalid).with(
-                "reason",
-                "FluxMotion manifest.json is missing version or files",
-            ));
+            return Err(AppError::new(ErrorCode::PackInvalid)
+                .with("layoutChanged", "true")
+                .with(
+                    "reason",
+                    "FluxMotion manifest.json is missing version or files",
+                ));
         }
         Ok(parsed)
     }
@@ -196,6 +202,20 @@ pub fn build_asset_pack_with_title(
         }
     }
 
+    let has_core = files
+        .iter()
+        .flatten()
+        .any(|file| file.role.eq_ignore_ascii_case("runtime"));
+    let has_proxy = files.iter().flatten().any(|file| file.proxy_slot);
+    if !has_core || !has_proxy {
+        return Err(AppError::new(ErrorCode::PackInvalid)
+            .with("layoutChanged", "true")
+            .with(
+                "reason",
+                "upstream FluxMotion layout changed: missing required core runtime or proxy DLL",
+            ));
+    }
+
     // Ensure default proxy (`version.dll`) comes first so PackDeploymentPlanner
     // picks it automatically when no explicit `proxySlot` option is supplied.
     files.sort_by_key(|item| {
@@ -241,7 +261,13 @@ pub fn build_asset_pack_with_title(
             .trim_start_matches(['v', 'V'])
             .to_string(),
         display_name,
-        min_app_version: "2.0.0".to_string(),
+        min_app_version: manifest
+            .min_app_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("2.0.0")
+            .to_string(),
         gpu_routes: vec!["Sm86".to_string(), "Sm75".to_string()],
         owned_directories: vec!["fluxmotion".to_string()],
         files,
@@ -301,6 +327,7 @@ pub fn synthesize_from_directory(
 
     Ok(FluxMotionManifest {
         schema_version: 1,
+        min_app_version: None,
         project: "FluxMotion".to_string(),
         repo: "XiaoQAQ10086/FluxMotion".to_string(),
         version: version.trim_start_matches(['v', 'V']).to_string(),

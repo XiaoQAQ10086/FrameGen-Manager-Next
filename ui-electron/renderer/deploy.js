@@ -2,6 +2,7 @@ import {
   $, apiLabel, call, esc, hideProgress, prettyPath, showProgress, state, toast,
 } from './core.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 export async function restoreGame(game, refresh) {
   showProgress(t('restore'));
@@ -31,9 +32,8 @@ export function showRestoreIssues(game, conflicts, warnings) {
     ...conflicts.map((path) => `${t('restoreConflictFile')}: ${path}`),
     ...warnings.map((text) => `${t('restoreWarningFile')}: ${text}`),
   ];
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.innerHTML = `
+  const { overlay, close } = openModal({
+    html: `
     <section class="modal confirm-modal" role="dialog" aria-modal="true">
       <header class="modal-head"><h2>${t('restoreIssuesTitle')}</h2></header>
       <p class="confirm-warning">${t('restoreIssuesHint')}</p>
@@ -45,24 +45,19 @@ export function showRestoreIssues(game, conflicts, warnings) {
           <button class="btn success" data-close type="button">${t('ok')}</button>
         </div>
       </footer>
-    </section>`;
-  const close = () => overlay.remove();
+    </section>`,
+  });
   overlay.querySelector('[data-close]').onclick = close;
   overlay.querySelector('[data-open]').onclick = () => {
     call('openPath', { path: game.targetDirectory }).catch((error) => toast(error.message, 'error'));
   };
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
-  });
-  $('#modal-root').appendChild(overlay);
 }
 
 export function openDeployDialog(game, refresh) {
   const mode = state.modes[game.id] || {};
   const deployed = (mode.framegen || 'notDeployed') !== 'notDeployed';
-  const modal = document.createElement('div');
-  modal.className = 'overlay';
-  modal.innerHTML = `
+  const { overlay: modal, close } = openModal({
+    html: `
     <section class="modal deploy-modal" role="dialog" aria-modal="true">
       <header class="modal-head">
         <div class="modal-game-head">
@@ -102,8 +97,8 @@ export function openDeployDialog(game, refresh) {
           <button class="btn success" data-deploy type="button">${t('deploy')}</button>
         </div>
       </footer>
-    </section>`;
-  $('#modal-root').appendChild(modal);
+    </section>`,
+  });
   $('[data-pick-target]', modal).onclick = async () => {
     try {
       const picked = await call('pickExecutable', { title: t('pickExeTitle') });
@@ -112,7 +107,7 @@ export function openDeployDialog(game, refresh) {
         gameId: game.id,
         executable: picked.path,
       });
-      modal.remove();
+      close();
       toast(t('targetExeUpdated'));
       await refresh();
     } catch (error) {
@@ -195,9 +190,7 @@ export function openDeployDialog(game, refresh) {
       }
     })
     .catch(() => {});
-  const close = () => modal.remove();
   $('[data-close]', modal).onclick = close;
-  modal.onclick = (event) => { if (event.target === modal) close(); };
   $('[data-restore]', modal).onclick = async () => {
     close();
     await restoreGame(game, refresh);

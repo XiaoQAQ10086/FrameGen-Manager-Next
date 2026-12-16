@@ -31,7 +31,8 @@
 | `deploy` / `restore` / `inspect` | 帧生成部署、还原、检查 |
 | `sm.inspect` / `sm.inspectMany` / `sm.enable` / `sm.disable` / `sm.restore` | Smooth Motion |
 | `dlss5.*` | DLSS5 安装/检查/还原/卸载/热键/旧版清理 |
-| `anr.*` | ANR 当前包/导入/下载/部署/还原 |
+| `anr.*` | ANR 当前包/在线检查/导入/下载/部署/还原 |
+| `assets.inventory` / `assets.revertPack` / `packs.check` / `packs.install` | 资产管理清单、在线增量检查与更新、回退至内置基线版 |
 | `logs.tail` / `logs.clear` / `diagnostics.export` | 日志与诊断 |
 | `openFolder` / `openPath` / `openHags` / `restartComputer` | 系统动作 |
 | `update.*` | 更新检查/下载/安装/打开 |
@@ -42,12 +43,12 @@
 
 ## 界面
 
-- 顶栏：品牌图标/名称/版本/标语、7 个导航项、语言标签 + 下拉、最小化/最大化/关闭；无系统标题栏（`frame:false`），顶栏空白处可拖动，双击空白处最大化/还原，按钮区 `no-drag`。窗口通过 DWM `DWMWA_WINDOW_CORNER_PREFERENCE` 在 Windows 11 上四角圆角；Win10 保持方角，不使用 `SetWindowRgn`，避免非矩形窗口拖动时产生残影；默认 1360×880、最小 1360×820，保证导航和工具区不被挤压；导航右侧对齐，白色胶囊由 JS 按选中项定位，300ms 贝塞尔滑动。
-- 下拉选择器使用旧版 `custom-select` 行为：隐藏原生 `<select>`，用胶囊按钮 + body 级浮层菜单；选中项用强调色浅底加粗，不再显示 ✓；点击外部/Esc/滚动关闭。
+- 顶栏：品牌图标/名称/版本/标语、8 个导航项（`DLSS-G 帧生成`、`Smooth Motion`、`DLSS5`、`ANR 帧生成`、`资产管理`、`日志与反馈`、`关于`、`打赏`）、语言标签 + 下拉、最小化/最大化/关闭；无系统标题栏（`frame:false`），顶栏空白处可拖动，双击空白处最大化/还原，按钮区 `no-drag`。窗口通过 DWM `DWMWA_WINDOW_CORNER_PREFERENCE` 在 Windows 11 上四角圆角；Win10 保持方角，不使用 `SetWindowRgn`，避免非矩形窗口拖动时产生残影；默认 1360×880、最小 1360×820，保证导航和工具区不被挤压；导航右侧对齐，白色胶囊由 JS 按选中项定位，300ms 贝塞尔滑动。
+- 下拉选择器使用旧版 `custom-select` 行为：隐藏原生 `<select>`，用胶囊按钮 + body 级浮层菜单；选项节点在用户点击展开时才按需懒渲染（避免含多个下拉框的弹窗在首帧批量建 DOM）；选中项用强调色浅底加粗，不再显示 ✓；点击外部/Esc/滚动关闭。
 - 帧生成页：列表头 + 340px 侧栏（GPU/HAGS、显卡型号伪装、资产文件夹、来源）+ 游戏卡片。
 - 游戏卡片：52×70 封面/首字母、名称、来源/API/状态徽章、盘符大写路径、部署/启动/打开目录/移除。
-- 部署/更新/公告弹窗：纯色暗化遮罩（无全屏 `backdrop-filter` 模糊）+ 不透明卡片主体 + 独立滚动层（`will-change: scroll-position`），保证高刷屏上下滚动流畅。
-- 动效：`motion.css` 统一提供页面/面板/卡片入场、导航滑动、按钮按压、弹窗、Toast、缩略图淡入；遵循 `prefers-reduced-motion`。
+- 部署/更新/公告弹窗：所有弹窗统一经 `modal.js` 的 `openModal()` 挂载并维护 `body.modal-open` 类名（禁止 `body:has()` 全页选择器与全屏 `backdrop-filter`），仅对独立兄弟层 `.app-shell` 施加一次静态轻模糊（`filter: blur(2px)`，软件渲染模式下自动跳过），弹窗动效统一收口在 `motion.css`（120–150ms 轻量位移淡入），兼顾景深层次与高刷屏开窗流畅度。
+- 动效：`motion.css` 统一提供页面淡入、导航滑动、按钮按压、弹窗与 Toast 入场；遵循 `prefers-reduced-motion`。
 
 ## 打包与体积
 
@@ -58,16 +59,17 @@
 ## 测试与门禁
 
 - `cargo fmt --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`cargo test --workspace`。
-- `ui-electron`：`npm run check`、`npm test`（native addon 版本/paths/未知命令）、`npm run package`。
-- 门禁脚本：`build/verify-rust-electron.ps1`；CI 使用 Node 24 + npm ci + 该脚本，不再安装 Flutter。
+- `ui-electron`：`npm run check`、`npm test`（含 native addon 冒烟与 `perf-contract.test.js` 静态性能契约）、`npm run package`。
+- 门禁脚本：`build/verify-rust-electron.ps1`（加 `-PerfCheck` 或单独运行 `build/check-perf-budget.ps1` 可执行真机冷启动与切页耗时预算门禁）；CI 使用 Node 24 + npm ci + 该脚本，不再安装 Flutter。
 - 构建前关闭运行中的 `FrameGen-Manager-Next.exe` / `electron.exe`，否则原生插件被占用、`build:native` 复制失败。
 
 ## 已实现页面
 
 - 帧生成：列表、卡片、部署/还原、移除、已移除弹窗、扫描、手动添加、启动、打开目录、GPU 顶号、资产目录、来源。
 - Smooth Motion：兼容性面板、来源、说明、每局开启/关闭、启动/目录/移除；状态在内存缓存，切回页面立即渲染，10 秒内不重复读取 NVAPI。
-- DLSS5 / ReShade：封面墙、检查、详情弹窗、安装/还原、启动/移除；详情显示当前 ReShade 呼出快捷键（默认 Home），录制时按钮显示“录制中...”，保存后保持弹窗打开；未部署时修改会保存在 pending 存储、下次安装写入 `ReShade.ini`；还原按钮仅在已部署时可点。
+- DLSS5：封面墙、检查、详情弹窗、安装/还原、启动/移除；详情显示当前 ReShade 呼出快捷键（默认 Home），录制时按钮显示“录制中...”，保存后保持弹窗打开；未部署时修改会保存在 pending 存储、下次安装写入 `ReShade.ini`；还原按钮仅在已部署时可点。
 - ANR：组件包在线下载/导入/网盘、当前 GPU、要求说明、每局部署/还原。
+- 资产管理：秒开本地元数据清单（零冷启动/切页哈希阻塞），集中展示 4 个内置资产包（帧生成、Smooth Motion、REFramework、DLSS5）以及按需下载/导入资产（ANR 帧生成包、DLSS5 渲染模型）的版本号、来源标签、文件数与总大小；支持卡片内原地展开完整文件清单、打开目录、统一「检查全部更新」与「一键全部更新」（并行检测 `packs.json`、FluxMotion Releases 与 ANR 在线源）、单包在线增量更新、已下载更新包安全「回退内置版」以及 ANR 下载/导入与 DLSS5 模型导入/切换/删除，更新或回退后自动联动已部署游戏对账。
 - 日志：读取、格式化、打开目录、清理、导出诊断包。
 - 关于：版本、更新检查/下载/安装、GitHub、许可证、启动扫描、RE Engine 开关、反馈。
 - 打赏：微信/支付宝二维码。

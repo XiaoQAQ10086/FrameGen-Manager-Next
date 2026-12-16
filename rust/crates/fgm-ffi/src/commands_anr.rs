@@ -188,3 +188,14 @@ pub(crate) fn anr_download(request: &str) -> Result<Value, AppError> {
     let info = result?;
     Ok(json!({ "ok": true, "package": info }))
 }
+
+pub(crate) fn anr_check_online(request: &str) -> Result<Value, AppError> {
+    let request: AnrDownloadRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let operation = super::commands_operation::begin("anrCheck");
+    let result = fgm_infra::anr::AnrOnlineService::check_latest(paths.root(), &operation.cancelled);
+    super::commands_operation::finish_op(&operation);
+    let release = result?;
+    Ok(json!({ "ok": true, "release": release }))
+}

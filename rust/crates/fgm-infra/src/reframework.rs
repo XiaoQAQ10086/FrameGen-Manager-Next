@@ -58,7 +58,13 @@ impl ReframeworkService {
         if target_directory.join("dinput8.dll").is_file() {
             return Ok(false);
         }
-        let Some(pack_directory) = PackLocator::find(Self::PACK_ID) else {
+        let pack_directory = if settings.reframework_channel.eq_ignore_ascii_case("stable") {
+            crate::packs::ReframeworkReleaseService::find_stable_pack_for_exe(paths, game_exe)
+                .or_else(|| PackLocator::find(Self::PACK_ID))
+        } else {
+            PackLocator::find(Self::PACK_ID)
+        };
+        let Some(pack_directory) = pack_directory else {
             return Ok(false);
         };
         Self::install_before_deploy_from(

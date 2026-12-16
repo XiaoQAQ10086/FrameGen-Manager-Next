@@ -1,13 +1,13 @@
 import { $, call, esc, prettyPath, state, toast } from './core.js';
 import { loadCovers } from './covers.js';
 import { t } from './l10n.js';
+import { openModal } from './modal.js';
 
 export async function showRemoved(refresh) {
   const reply = await call('library.removed');
   const games = reply.games || [];
-  const modal = document.createElement('div');
-  modal.className = 'overlay';
-  modal.innerHTML = `
+  const { overlay: modal, close } = openModal({
+    html: `
     <section class="modal removed-modal" role="dialog" aria-modal="true">
       <header class="modal-head">
         <div><h2>${t('removedTitle')}</h2><p class="muted">${t('removedHint')}</p></div>
@@ -16,14 +16,10 @@ export async function showRemoved(refresh) {
       <div class="removed-list">
         ${games.length ? games.map(row).join('') : `<div class="removed-empty">${t('removedEmpty')}</div>`}
       </div>
-    </section>`;
-  $('#modal-root').appendChild(modal);
+    </section>`,
+  });
   loadCovers();
-  const close = () => modal.remove();
   $('[data-close]', modal).onclick = close;
-  modal.onclick = (event) => {
-    if (event.target === modal) close();
-  };
   modal.addEventListener('click', async (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;

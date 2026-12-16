@@ -14,6 +14,7 @@ use crate::hashing::FileHasher;
 use crate::pack_json::PackJson;
 use crate::pack_payload::PackPayloadValidator;
 use crate::paths::{AppPaths, TargetPath};
+use crate::pe::PeImports;
 
 use super::fluxmotion_github::{ResolvedRelease, resolve_latest_release};
 use super::fluxmotion_manifest::{
@@ -22,7 +23,7 @@ use super::fluxmotion_manifest::{
 use super::pack_download::{download_verified, io_error, prune_old_versions, single_segment};
 use super::pack_index::{PackInstallReport, PackUpdateCandidate};
 use super::pack_locator::PackLocator;
-use super::pack_version::is_newer_pack;
+use super::pack_version::{app_satisfies_min, is_newer_pack};
 
 const RELEASE_META_FILE: &str = "release-meta.json";
 
@@ -238,6 +239,19 @@ fn stage_single_zip_release(
     } else {
         synthesize_from_directory(&extract_dir, &resolved.version, &resolved.tag)?
     };
+    if let Some(min_app) = manifest.min_app_version.as_deref()
+        && !min_app.trim().is_empty()
+        && !app_satisfies_min(min_app, app_version)
+    {
+        return Err(AppError::new(ErrorCode::PackInvalid)
+            .with("packId", FLUXMOTION_PACK_ID)
+            .with("minAppVersion", min_app.trim().to_string())
+            .with("layoutChanged", "true")
+            .with(
+                "reason",
+                "upstream FluxMotion release requires a newer app version",
+            ));
+    }
 
     // Verify every extracted file against manifest size + sha256, then perform
     // file-level delta staging against existing local cache files.
@@ -270,6 +284,19 @@ fn stage_single_zip_release(
                 .with("path", rel)
                 .with("expected", expected_hash)
                 .with("actual", actual_hash));
+        }
+        let lower_rel = rel.to_ascii_lowercase();
+        if (lower_rel.ends_with(".dll") || lower_rel.ends_with(".asi"))
+            && !PeImports::is_valid_pe64(&extracted)
+        {
+            return Err(AppError::new(ErrorCode::PackInvalid)
+                .with("packId", FLUXMOTION_PACK_ID)
+                .with("path", rel)
+                .with("layoutChanged", "true")
+                .with(
+                    "reason",
+                    "extracted binary is not a valid 64-bit Windows PE",
+                ));
         }
 
         let dest = TargetPath::combine(staging, &rel)?;
