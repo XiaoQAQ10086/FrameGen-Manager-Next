@@ -17,7 +17,10 @@ pub use sm_profile_record::SmProfileRecord;
 pub use sm_profile_store::SmProfileStore;
 pub use sm_profile_target::SmProfileTarget;
 pub use smooth_motion_change::SmoothMotionChange;
-pub use smooth_motion_components::{SmoothMotionComponents, SmoothMotionDeployOptions};
+pub use smooth_motion_components::{
+    LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID, SmoothMotionComponents,
+    SmoothMotionDeployOptions, SmoothMotionEngine,
+};
 pub use smooth_motion_facade::SmoothMotionFacade;
 pub use smooth_motion_service::SmoothMotionService;
 pub use smooth_motion_state::SmoothMotionState;

@@ -82,4 +82,4 @@
 - 有失败项时不保存指纹，下次启动重试；全部成功后才保存。REFramework 失败不阻塞其他资产的清除。
 - 有冲突/残留时保留 manifest，列入失败列表；运行时目录和日志按各功能清理规则处理。
 - ANR 是用户导入的外部包，不参与内置资产版本检查；但可在「资产管理」页通过 `anr.checkOnline` / `anr.download` 统一检查和下载最新在线包。
-- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号，并将 DLSS5 拆分为独立「DLSS5 板块」（`dlss5.reshade`、`dlss5.gitc` 与渲染模型）；通过 `packs.check` / `packs.install` 并行检查并执行所有内置资产的在线增量更新，通过 `assets.revertPack` 独立回退至内置基线，更新或回退后自动再次执行 `assets.reconcile`。
+- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号（其中原版 Smooth Motion `smooth-motion.rtx30` / `smooth-motion.rtx20` 标记为仅随包内置、不参与在线增量更新；FluxMotion `smooth-motion.fluxmotion` 允许在线增量更新），并将 DLSS5 拆分为独立「DLSS5 板块」（`dlss5.reshade`、`dlss5.gitc` 与渲染模型）；通过 `packs.check` / `packs.install` 并行检查并执行所有支持在线更新资产的增量更新，通过 `assets.revertPack` 独立回退至内置基线，更新或回退后自动再次执行 `assets.reconcile`。

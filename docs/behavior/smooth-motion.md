@@ -136,6 +136,11 @@ RTX 3070 / 621.01：
 - RTSS/Afterburner 冲突：RTSS 注入 `RTSSHooks64.dll` 后会调用 `version.dll` 的版本查询接口；Smooth Motion 的 `version.dll` 代理在部分游戏（如 WoW）会形成 VERSION.dll → RTSSHooks64 → VERSION.dll 递归并触发 `0xC00000FD` STACK_OVERFLOW。检测到 `RTSS.exe` / `RTSSHooksLoader*.exe` 时，只在 Smooth Motion 页显示红色警告（帧生成页不再显示），建议在 RTSS 中把该游戏的 Application detection level 设为 `None`，或退出 RTSS 后再启动游戏。管理器不自动修改 RTSS 配置。
 - 与帧生成的互斥仍然生效（同一游戏不允许同时开启帧生成与 Smooth Motion）。
 
+- **双引擎并存与按需选择（2026-12-17）**：
+  - 同时内置**原版 Smooth Motion**（`smooth-motion.rtx30` `1.0.0` / `smooth-motion.rtx20` `2.8.5`）与 **FluxMotion**（`smooth-motion.fluxmotion`），用户可在 Smooth Motion 页面左侧「Smooth Motion 引擎选择」面板一键切换（设置保存在 `app.json` 的 `smoothMotionEngine`，默认 `legacy` 原版 SM）。
+  - **更新策略分离**：原版 Smooth Motion（`rtx30` / `rtx20`）**仅随安装包内置，不做在线增量更新**（资产管理页显示“仅随包内置”标签，不参与 `packs.check`）；FluxMotion 继续支持 GitHub Releases 在线增量更新与单游戏/全库增量同步。
+  - **无缝升级与自由切换**：启动对账 `assets.reconcile` 不再强制清空同版本的原版 SM，旧版 2.6.7 与 2.6.8–2.6.10 已部署游戏升级后均原样保留；游戏卡片明确标出当前已部署的引擎徽章（`原版 SM` / `FluxMotion`），且当已部署引擎与左侧当前选中引擎不同时提供一键「切至原版 SM / 切至 FluxMotion」按钮（安全卸载旧引擎并部署新引擎）。
+
 ## FluxMotion 引擎切换与文件级增量在线更新（2026-12-15）
 
 - **底层引擎替换（界面保持名称 Smooth Motion）**：

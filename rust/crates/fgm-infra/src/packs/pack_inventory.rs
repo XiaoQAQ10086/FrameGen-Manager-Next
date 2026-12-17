@@ -11,6 +11,7 @@ use crate::dlss5::Dlss5ModelStore;
 use crate::pack_json::PackJson;
 use crate::paths::{AppPaths, TargetPath};
 use crate::settings::SettingsStore;
+use crate::smooth_motion::{LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID};
 
 use super::dlss5_inventory::inspect_dlss5_components;
 use super::dlss5_release::{DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseService};
@@ -22,12 +23,19 @@ use super::reframework_release::{
 };
 
 /// Ordered list of standard asset packs managed by the Asset Management page.
-pub const MANAGED_PACK_IDS: [&str; 4] = [
+pub const MANAGED_PACK_IDS: [&str; 6] = [
     "framegen.sm86",
+    LEGACY_SM_RTX30_PACK_ID,
+    LEGACY_SM_RTX20_PACK_ID,
     FLUXMOTION_PACK_ID,
     "reframework",
     "dlss5.reshade-gitc",
 ];
+
+fn supports_online_update(pack_id: &str) -> bool {
+    !pack_id.eq_ignore_ascii_case(LEGACY_SM_RTX30_PACK_ID)
+        && !pack_id.eq_ignore_ascii_case(LEGACY_SM_RTX20_PACK_ID)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,9 +177,10 @@ impl PackInventoryService {
             || normalized.eq_ignore_ascii_case(DLSS5_GITC_ID);
         if normalized.contains('/')
             || (!is_dlss5_component
-                && !MANAGED_PACK_IDS
-                    .iter()
-                    .any(|id| id.eq_ignore_ascii_case(&normalized)))
+                && (!supports_online_update(&normalized)
+                    || !MANAGED_PACK_IDS
+                        .iter()
+                        .any(|id| id.eq_ignore_ascii_case(&normalized))))
         {
             return Err(AppError::new(ErrorCode::InvalidArgument)
                 .with("packId", pack_id.to_string())
@@ -237,15 +246,22 @@ fn inspect_pack(
                 .map(|pack| (dir, pack))
         })
         .map(|(dir, pack)| format_pack_version_label(&pack.id, dir, &pack.version));
-    let supports_online_update = true;
+    let online_supported = supports_online_update(pack_id);
 
     let Some(dir) = active_dir else {
-        return missing_or_unreadable_pack(pack_id, bundled_version, "missing", false, None);
+        return missing_or_unreadable_pack(
+            pack_id,
+            bundled_version,
+            "missing",
+            false,
+            online_supported,
+            None,
+        );
     };
 
-    let is_downloaded = is_under_dir(&dir, data_packs);
-    let downloaded_override = data_packs.join(pack_id).is_dir();
-    let can_revert = is_downloaded && downloaded_override && bundled_version.is_some();
+    let is_downloaded = online_supported && is_under_dir(&dir, data_packs);
+    let can_revert =
+        is_downloaded && data_packs.join(pack_id).is_dir() && bundled_version.is_some();
     let source = if is_downloaded {
         "downloaded"
     } else {
@@ -258,6 +274,7 @@ fn inspect_pack(
             bundled_version,
             source,
             can_revert,
+            online_supported,
             Some(dir.display().to_string()),
         );
     };
@@ -274,7 +291,7 @@ fn inspect_pack(
         bundled_version,
         source: source.to_string(),
         can_revert,
-        supports_online_update,
+        supports_online_update: online_supported,
         directory: Some(dir.display().to_string()),
         total_bytes,
         file_count,
@@ -287,6 +304,7 @@ fn missing_or_unreadable_pack(
     bundled_version: Option<String>,
     source: &str,
     can_revert: bool,
+    supports_online_update: bool,
     directory: Option<String>,
 ) -> ManagedPackInventory {
     ManagedPackInventory {
@@ -296,7 +314,7 @@ fn missing_or_unreadable_pack(
         bundled_version,
         source: source.to_string(),
         can_revert,
-        supports_online_update: true,
+        supports_online_update,
         directory,
         total_bytes: 0,
         file_count: 0,
@@ -396,33 +414,26 @@ fn push_extra_file(
 }
 
 fn inspect_anr(paths: &AppPaths) -> AnrAssetInventory {
-    let fallback_dir = paths.packs().join("anr-fg");
     let Some(info) = AnrPackageService::load_current(paths.root()) else {
         return AnrAssetInventory {
             installed: false,
             version: None,
             kind: None,
-            directory: fallback_dir.display().to_string(),
+            directory: paths.packs().join("anr-fg").display().to_string(),
             total_bytes: 0,
             file_count: 0,
             files: Vec::new(),
         };
     };
-
     let mut files = Vec::new();
     collect_directory_files(&info.payload_directory, &info.payload_directory, &mut files);
-    files.sort_by(|a, b| {
-        a.relative_path
-            .to_ascii_lowercase()
-            .cmp(&b.relative_path.to_ascii_lowercase())
-    });
+    files.sort_by_key(|a| a.relative_path.to_ascii_lowercase());
     let total_bytes = files.iter().map(|entry| entry.size).sum();
     let file_count = files.len();
     let kind = match info.kind {
         AnrPackageKind::Full => "full",
         AnrPackageKind::Addon => "addon",
     };
-
     AnrAssetInventory {
         installed: true,
         version: Some(info.version),
@@ -448,10 +459,9 @@ fn collect_directory_files(root: &Path, current: &Path, out: &mut Vec<AssetFileE
                 .ok()
                 .map(|p| normalize_rel(&p.to_string_lossy()))
                 .unwrap_or_else(|| entry.file_name().to_string_lossy().into_owned());
-            let size = entry.metadata().map_or(0, |meta| meta.len());
             out.push(AssetFileEntry {
                 relative_path: rel,
-                size,
+                size: entry.metadata().map_or(0, |meta| meta.len()),
                 role: "payload".to_string(),
                 exists: true,
             });
@@ -461,45 +471,37 @@ fn collect_directory_files(root: &Path, current: &Path, out: &mut Vec<AssetFileE
 
 fn inspect_dlss5_models(paths: &AppPaths) -> Dlss5ModelInventory {
     let active_id = Dlss5ModelStore::active(paths).map(|model| model.id);
-    let list = Dlss5ModelStore::list(paths);
-    let models: Vec<Dlss5ModelAssetEntry> = list
+    let models: Vec<Dlss5ModelAssetEntry> = Dlss5ModelStore::list(paths)
         .into_iter()
-        .map(|model| {
-            let exists = model.path.is_file();
-            let active = active_id.as_deref() == Some(model.id.as_str());
-            Dlss5ModelAssetEntry {
-                id: model.id,
-                name: model.name,
-                size: model.size,
-                exists,
-                active,
-            }
+        .map(|model| Dlss5ModelAssetEntry {
+            exists: model.path.is_file(),
+            active: active_id.as_deref() == Some(model.id.as_str()),
+            id: model.id,
+            name: model.name,
+            size: model.size,
         })
         .collect();
-    let total_bytes = models.iter().map(|model| model.size).sum();
-    let file_count = models.len();
     Dlss5ModelInventory {
         directory: Dlss5ModelStore::files_directory(paths)
             .display()
             .to_string(),
         active_id,
-        total_bytes,
-        file_count,
+        total_bytes: models.iter().map(|model| model.size).sum(),
+        file_count: models.len(),
         models,
     }
 }
 
 fn format_pack_version_label(pack_id: &str, pack_dir: &Path, version: &str) -> String {
     if pack_id.eq_ignore_ascii_case(REFRAMEWORK_PACK_ID) {
-        return ReframeworkReleaseService::local_nightly_label(pack_dir, version);
+        ReframeworkReleaseService::local_nightly_label(pack_dir, version)
+    } else if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
+        FluxMotionReleaseService::local_release_title(pack_dir, version)
+    } else if pack_id.eq_ignore_ascii_case(DLSS5_PACK_ID) {
+        Dlss5ReleaseService::local_version_label(pack_dir, version)
+    } else {
+        version.to_string()
     }
-    if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
-        return FluxMotionReleaseService::local_release_title(pack_dir, version);
-    }
-    if pack_id.eq_ignore_ascii_case(DLSS5_PACK_ID) {
-        return Dlss5ReleaseService::local_version_label(pack_dir, version);
-    }
-    version.to_string()
 }
 
 fn normalize_rel(path: &str) -> String {

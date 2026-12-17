@@ -75,6 +75,13 @@ impl DeploymentSnapshot {
             .map(|manifest| manifest.pack_version.clone())
     }
 
+    pub fn pack_id(&self, family: &str) -> Option<String> {
+        self.manifests
+            .get(family)
+            .and_then(Option::as_ref)
+            .map(|manifest| manifest.pack_id.clone())
+    }
+
     pub fn files_present(&self, family: &str, target_directory: &Path) -> Option<bool> {
         let manifest = self.manifests.get(family).and_then(Option::as_ref)?;
         Some(

@@ -42,6 +42,9 @@
   "assetUpdateClose": "Got it",
   "assetFamilyFramegen": "Frame Generation",
   "assetFamilySmoothMotion": "Smooth Motion",
+  "assetFamilySmoothMotionRtx30": "Smooth Motion Legacy (RTX 30)",
+  "assetFamilySmoothMotionRtx20": "Smooth Motion Legacy (RTX 20)",
+  "assetFamilySmoothMotionFlux": "Smooth Motion (FluxMotion)",
   "assetFamilyDlss5": "DLSS5",
   "assetFamilyDlss5Reshade": "ReShade",
   "assetFamilyDlss5Gitc": "GITC Uplift",
@@ -865,6 +868,23 @@
   "smSubmitIssue": "Report a bug on GitHub Issues",
   "smFeedbackNote": "If you encounter any bugs, please open a GitHub Issue or join the QQ feedback groups (Group 1: 1125445047, Group 2: 181592939).",
   "smEnginePanelTitle": "Engine version & delta updates",
+  "smEngineSelectTitle": "Smooth Motion engine",
+  "smEngineLegacy": "Legacy SM (Recommended)",
+  "smEngineFluxmotion": "FluxMotion",
+  "smEngineUpdatePolicyLabel": "Update policy",
+  "smEngineLegacyHint": "Legacy Smooth Motion is bundled with the installer (no online delta updates) and requires driver 616.64 / 617.42. Switch to FluxMotion for driver-agnostic support and online delta updates.",
+  "smLegacyNotesBody": "Uses the bundled Legacy Smooth Motion component (RTX 30 uses 1.0.0; RTX 20 uses 2.8.5) and configures the NVIDIA driver profile. Requires driver 616.64 or 617.42. Do not use in online games with anti-cheat.",
+  "smEngineBadgeLegacy": "Legacy SM",
+  "smEngineBadgeFluxmotion": "FluxMotion",
+  "smSwitchToLegacy": "Switch to Legacy SM",
+  "smSwitchToFluxmotion": "Switch to FluxMotion",
+  "smSwitchingEngine": "Switching Smooth Motion engine…",
+  "smEngineSwitched": "Switched to {engine}. Newly enabled games will use this engine.",
+  "@smEngineSwitched": {
+    "placeholders": {
+      "engine": {}
+    }
+  },
   "smEngineVersionLabel": "Installed engine",
   "smPrereleaseToggle": "Receive pre-release updates",
   "smCheckEngineUpdate": "Check for updates",

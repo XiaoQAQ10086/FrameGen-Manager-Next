@@ -220,6 +220,7 @@ export async function openSmConfigModal({ game, mode, enabled, onChanged }) {
         game: game.name,
         exePath: game.renderExe,
         targetDir: game.targetDirectory,
+        engine: 'fluxmotion',
         proxySlot,
         chainExisting,
         ini: toIniPairs(config),

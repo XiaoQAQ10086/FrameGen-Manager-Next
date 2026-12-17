@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.11
+
+【更新】
+1.Smooth Motion 提供两种项目的选择：补回2.6.10移除的pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version，现在可以自由选择Fluxmotion与原来的项目
+
 ## 2.6.10
 
 【新增】

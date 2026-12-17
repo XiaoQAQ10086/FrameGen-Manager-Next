@@ -133,5 +133,32 @@ fn refuses_revert_for_unknown_or_unbundled_pack() {
     .unwrap_err();
     assert_eq!(missing_baseline.code, ErrorCode::PackNotFound);
 
+    // Bundled-only legacy SM packs never support online update or revert.
+    let bundled = root.join("bundled");
+    write_pack(
+        &bundled.join(LEGACY_SM_RTX30_PACK_ID),
+        LEGACY_SM_RTX30_PACK_ID,
+        "1.0.0",
+        &[("version.dll", b"rtx30")],
+    );
+    let inv =
+        PackInventoryService::inspect_with_roots("2.6.10", &paths, std::slice::from_ref(&bundled));
+    let rtx30 = inv
+        .packs
+        .iter()
+        .find(|p| p.id == LEGACY_SM_RTX30_PACK_ID)
+        .unwrap();
+    assert!(!rtx30.supports_online_update);
+    assert!(!rtx30.can_revert);
+    assert_eq!(rtx30.source, "bundled");
+    let refused = PackInventoryService::revert_downloaded_pack_with_roots(
+        LEGACY_SM_RTX30_PACK_ID,
+        "2.6.10",
+        &paths,
+        &[bundled],
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::InvalidArgument);
+
     let _ = std::fs::remove_dir_all(root);
 }

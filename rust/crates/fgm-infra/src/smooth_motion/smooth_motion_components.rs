@@ -41,23 +41,68 @@ const LEGACY_ORPHAN_FILES: [(&str, &str); 4] = [
     ),
 ];
 
+pub const LEGACY_SM_RTX30_PACK_ID: &str = "smooth-motion.rtx30";
+pub const LEGACY_SM_RTX20_PACK_ID: &str = "smooth-motion.rtx20";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SmoothMotionEngine {
+    #[default]
+    Legacy,
+    FluxMotion,
+}
+
+impl SmoothMotionEngine {
+    pub fn from_str_opt(raw: Option<&str>) -> Self {
+        match raw.map(str::trim) {
+            Some(v) if v.eq_ignore_ascii_case("fluxmotion") => Self::FluxMotion,
+            _ => Self::Legacy,
+        }
+    }
+
+    pub fn from_pack_id(pack_id: &str) -> Self {
+        if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
+            Self::FluxMotion
+        } else {
+            Self::Legacy
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::FluxMotion => "fluxmotion",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct SmoothMotionDeployOptions {
+    pub engine: SmoothMotionEngine,
     pub proxy_slot: Option<String>,
     pub chain_existing: bool,
     pub ini: Vec<IniSetting>,
 }
 
-/// Deploys and restores the Smooth Motion (FluxMotion) component files through
-/// the shared engine while preserving backward compatibility with legacy packs.
+/// Deploys and restores Smooth Motion component files (bundled original RTX 30/20
+/// packs and FluxMotion) through the shared deployment engine.
 pub struct SmoothMotionComponents;
 
 impl SmoothMotionComponents {
     pub const FAMILY: &'static str = "smooth-motion";
     pub const PACK_ID: &'static str = FLUXMOTION_PACK_ID;
 
-    pub fn pack_id(_route: GpuRoute) -> &'static str {
-        Self::PACK_ID
+    pub fn pack_id(route: GpuRoute) -> &'static str {
+        Self::pack_id_for_engine(SmoothMotionEngine::FluxMotion, route)
+    }
+
+    pub fn pack_id_for_engine(engine: SmoothMotionEngine, route: GpuRoute) -> &'static str {
+        match engine {
+            SmoothMotionEngine::FluxMotion => FLUXMOTION_PACK_ID,
+            SmoothMotionEngine::Legacy => match route {
+                GpuRoute::Sm75 => LEGACY_SM_RTX20_PACK_ID,
+                _ => LEGACY_SM_RTX30_PACK_ID,
+            },
+        }
     }
 
     pub fn deploy(
@@ -85,7 +130,7 @@ impl SmoothMotionComponents {
         app_version: &str,
         paths: &AppPaths,
     ) -> Result<DeploymentReport, AppError> {
-        let pack_id = Self::pack_id(route);
+        let pack_id = Self::pack_id_for_engine(options.engine, route);
         let pack_directory = PackLocator::find(pack_id)
             .ok_or_else(|| AppError::new(ErrorCode::PackNotFound).with("packId", pack_id))?;
         Self::deploy_from_with_options(
@@ -153,22 +198,35 @@ impl SmoothMotionComponents {
         }
 
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
+        let supports_proxy_slot = pack.files.iter().flatten().any(|file| file.proxy_slot);
         let mut options = BTreeMap::new();
-        if let Some(slot) = deploy_options
-            .proxy_slot
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
+        options.insert(
+            "engine".to_string(),
+            SmoothMotionEngine::from_pack_id(&pack.id)
+                .as_str()
+                .to_string(),
+        );
+        if supports_proxy_slot
+            && let Some(slot) = deploy_options
+                .proxy_slot
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
         {
             options.insert("proxySlot".to_string(), slot.to_string());
         }
 
+        let ini_overrides: &[IniSetting] = if pack.ini.is_some() {
+            &deploy_options.ini
+        } else {
+            &[]
+        };
         let plan = PackDeploymentPlanner::plan(
             &pack,
             pack_directory,
             target_directory,
             &options,
-            &deploy_options.ini,
+            ini_overrides,
             Some(app_version),
         )?;
 
@@ -177,14 +235,14 @@ impl SmoothMotionComponents {
             .as_deref()
             .unwrap_or("version.dll")
             .to_string();
-        if !options.contains_key("proxySlot") {
+        if supports_proxy_slot && !options.contains_key("proxySlot") {
             options.insert("proxySlot".to_string(), active_proxy.clone());
         }
 
         let chained = maybe_chain_existing_proxy(
             target_directory,
             &active_proxy,
-            deploy_options.chain_existing,
+            supports_proxy_slot && deploy_options.chain_existing,
             &paths.backups(),
         )?;
         if let Some((ref original_name, ref target_name)) = chained {

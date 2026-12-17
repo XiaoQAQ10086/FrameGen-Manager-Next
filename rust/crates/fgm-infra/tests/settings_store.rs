@@ -31,6 +31,7 @@ fn settings_round_trip() {
         software_rendering: true,
         fluxmotion_prerelease: false,
         reframework_channel: "stable".to_string(),
+        smooth_motion_engine: "fluxmotion".to_string(),
     };
 
     store.save(&settings).unwrap();

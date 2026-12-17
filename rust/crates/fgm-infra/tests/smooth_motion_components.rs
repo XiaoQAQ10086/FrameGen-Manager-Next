@@ -10,7 +10,10 @@ use fgm_infra::deployment::{DeploymentEngine, DeploymentFile};
 use fgm_infra::hashing::FileHasher;
 use fgm_infra::pack_json::PackJson;
 use fgm_infra::paths::AppPaths;
-use fgm_infra::smooth_motion::{FluxMotionSync, SmoothMotionComponents, SmoothMotionDeployOptions};
+use fgm_infra::smooth_motion::{
+    FluxMotionSync, LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID, SmoothMotionComponents,
+    SmoothMotionDeployOptions, SmoothMotionEngine,
+};
 
 #[test]
 fn maps_every_nvidia_route_to_a_pack() {
@@ -25,6 +28,18 @@ fn maps_every_nvidia_route_to_a_pack() {
             "smooth-motion.fluxmotion"
         );
     }
+    assert_eq!(
+        SmoothMotionComponents::pack_id_for_engine(SmoothMotionEngine::Legacy, GpuRoute::Sm86),
+        LEGACY_SM_RTX30_PACK_ID
+    );
+    assert_eq!(
+        SmoothMotionComponents::pack_id_for_engine(SmoothMotionEngine::Legacy, GpuRoute::Sm75),
+        LEGACY_SM_RTX20_PACK_ID
+    );
+    assert_eq!(
+        SmoothMotionComponents::pack_id_for_engine(SmoothMotionEngine::FluxMotion, GpuRoute::Sm75),
+        "smooth-motion.fluxmotion"
+    );
 }
 
 #[test]
@@ -123,6 +138,7 @@ fn chains_existing_third_party_proxy_and_restores_original_name() {
 
     // With chain_existing=true, third-party DLL becomes version-original.dll.
     let opts = SmoothMotionDeployOptions {
+        engine: SmoothMotionEngine::FluxMotion,
         proxy_slot: Some("version.dll".to_string()),
         chain_existing: true,
         ini: Vec::new(),

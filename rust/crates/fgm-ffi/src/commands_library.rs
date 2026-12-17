@@ -238,7 +238,9 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
     let request: ModesRequest = parse(request)?;
     let paths = data_paths(request.data_dir.as_deref())?;
     let framegen_pack_version = pack_version("framegen.sm86");
-    let smooth_motion_pack_version = pack_version(fgm_infra::packs::FLUXMOTION_PACK_ID);
+    let smooth_flux_version = pack_version(fgm_infra::packs::FLUXMOTION_PACK_ID);
+    let smooth_rtx30_version = pack_version(fgm_infra::smooth_motion::LEGACY_SM_RTX30_PACK_ID);
+    let smooth_rtx20_version = pack_version(fgm_infra::smooth_motion::LEGACY_SM_RTX20_PACK_ID);
     let dlss5_version = pack_version("dlss5.reshade-gitc");
     let anr_pack_version =
         AnrPackageService::load_current(paths.root()).map(|package| package.version);
@@ -301,8 +303,28 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                     })
                 })
                 .collect::<Vec<Value>>();
-            let smooth_component =
-                Some(snapshot.state("smooth-motion", smooth_motion_pack_version.as_deref()));
+            let smooth_pack_id = snapshot.pack_id("smooth-motion");
+            let smooth_engine = smooth_pack_id
+                .as_deref()
+                .map(|id| fgm_infra::smooth_motion::SmoothMotionEngine::from_pack_id(id).as_str());
+            let smooth_expected_version = match smooth_pack_id.as_deref() {
+                Some(id)
+                    if id.eq_ignore_ascii_case(
+                        fgm_infra::smooth_motion::LEGACY_SM_RTX30_PACK_ID,
+                    ) =>
+                {
+                    smooth_rtx30_version.as_deref()
+                }
+                Some(id)
+                    if id.eq_ignore_ascii_case(
+                        fgm_infra::smooth_motion::LEGACY_SM_RTX20_PACK_ID,
+                    ) =>
+                {
+                    smooth_rtx20_version.as_deref()
+                }
+                _ => smooth_flux_version.as_deref(),
+            };
+            let smooth_component = Some(snapshot.state("smooth-motion", smooth_expected_version));
             let smooth_files_ok = snapshot
                 .files_present("smooth-motion", target)
                 .unwrap_or(true);
@@ -329,7 +351,9 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                 "smoothMotionComponent": smooth_component,
                 "smoothMotionFilesOk": smooth_files_ok,
                 "smoothMotionVersion": smooth_installed_version,
-                "smoothMotionPackVersion": smooth_motion_pack_version,
+                "smoothMotionPackVersion": smooth_expected_version,
+                "smoothMotionPackId": smooth_pack_id,
+                "smoothMotionEngine": smooth_engine,
                 "smoothMotionOptions": smooth_options,
             })
         })

@@ -8,9 +8,11 @@ use fgm_infra::deployment::{BackupStore, DeploymentInspector};
 use fgm_infra::pack_json::PackJson;
 use fgm_infra::packs::{FLUXMOTION_PACK_ID, PackLocator};
 use fgm_infra::paths::AppPaths;
+use fgm_infra::settings::SettingsStore;
 use fgm_infra::smooth_motion::{
-    FluxMotionConfig, FluxMotionSync, SmoothMotionChange, SmoothMotionComponents,
-    SmoothMotionDeployOptions, resolve_log_info,
+    FluxMotionConfig, FluxMotionSync, LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID,
+    SmoothMotionChange, SmoothMotionComponents, SmoothMotionDeployOptions, SmoothMotionEngine,
+    resolve_log_info,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,6 +31,8 @@ struct SmEnableRequest {
     game: String,
     exe_path: String,
     target_dir: String,
+    #[serde(default)]
+    engine: Option<String>,
     #[serde(default)]
     proxy_slot: Option<String>,
     #[serde(default)]
@@ -86,7 +90,14 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
         }
     }
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
+    let configured_engine = request.engine.or_else(|| {
+        SettingsStore::new(paths.config().join("app.json"))
+            .load()
+            .ok()
+            .map(|s| s.smooth_motion_engine)
+    });
     let options = SmoothMotionDeployOptions {
+        engine: SmoothMotionEngine::from_str_opt(configured_engine.as_deref()),
         proxy_slot: request.proxy_slot,
         chain_existing: request.chain_existing,
         ini: request.ini,
@@ -337,12 +348,38 @@ pub(crate) fn sm_pack_info() -> Result<Value, AppError> {
             pack.as_ref().map_or("", |item| item.version.as_str()),
         )
     });
+    let legacy_meta = |pack_id: &str| {
+        let pdir = PackLocator::find(pack_id);
+        let loaded = pdir
+            .as_deref()
+            .and_then(|path| PackJson::load(&path.join("pack.json")).ok());
+        json!({
+            "packId": pack_id,
+            "version": loaded.as_ref().map(|item| item.version.clone()),
+            "displayName": loaded.as_ref().map(|item| item.display_name.clone()),
+            "directory": pdir.map(|path| path.display().to_string()),
+        })
+    };
+    let engine = AppPaths::create_default(None)
+        .ok()
+        .and_then(|paths| {
+            SettingsStore::new(paths.config().join("app.json"))
+                .load()
+                .ok()
+        })
+        .map(|s| SmoothMotionEngine::from_str_opt(Some(&s.smooth_motion_engine)).as_str())
+        .unwrap_or("legacy");
     Ok(json!({
         "ok": true,
+        "engine": engine,
         "packId": FLUXMOTION_PACK_ID,
         "version": pack.as_ref().map(|item| item.version.clone()),
         "releaseTitle": release_title,
         "displayName": pack.as_ref().map(|item| item.display_name.clone()),
         "directory": dir.map(|path| path.display().to_string()),
+        "legacy": {
+            "rtx30": legacy_meta(LEGACY_SM_RTX30_PACK_ID),
+            "rtx20": legacy_meta(LEGACY_SM_RTX20_PACK_ID),
+        },
     }))
 }

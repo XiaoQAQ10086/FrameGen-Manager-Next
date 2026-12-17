@@ -113,11 +113,8 @@ impl AssetUpdateService {
             let Some((current_version, pack_directory)) = bundled_pack(&pack_id) else {
                 continue;
             };
-            let legacy_sm_migration = effective == "smooth-motion"
-                && !manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID);
-            if !legacy_sm_migration
-                && (manifest.pack_version.is_empty()
-                    || !is_newer_pack(&current_version, &manifest.pack_version))
+            if manifest.pack_version.is_empty()
+                || !is_newer_pack(&current_version, &manifest.pack_version)
             {
                 continue;
             }
@@ -160,11 +157,6 @@ impl AssetUpdateService {
                     reason: first_reason(&error),
                 }),
             }
-        }
-        if let Some((flux_version, _)) = bundled_pack(FLUXMOTION_PACK_ID)
-            && legacy_sm::sweep_orphaned_legacy(paths, &flux_version, &mut seen, &mut report)
-        {
-            deferred = true;
         }
         if report.failed.is_empty() && !deferred {
             save_fingerprint(paths, &backup_fingerprint(paths));
@@ -273,15 +265,7 @@ fn effective_family(family: &str) -> &str {
 fn pack_id(family: &str, manifest: &DeploymentManifest) -> Option<String> {
     match family {
         "framegen.sm86" => Some("framegen.sm86".to_string()),
-        "smooth-motion" => {
-            if manifest.pack_id.eq_ignore_ascii_case("smooth-motion.rtx30")
-                || manifest.pack_id.eq_ignore_ascii_case("smooth-motion.rtx20")
-            {
-                Some(FLUXMOTION_PACK_ID.to_string())
-            } else {
-                Some(manifest.pack_id.clone()).filter(|id| !id.is_empty())
-            }
-        }
+        "smooth-motion" => Some(manifest.pack_id.clone()).filter(|id| !id.is_empty()),
         "dlss5" => Some(Dlss5Service::PACK_ID.to_string()),
         "reframework" => Some("reframework".to_string()),
         _ => None,
