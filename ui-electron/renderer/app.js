@@ -97,7 +97,6 @@ function selectSection(section) {
   if (section === 'logs') {
     document.querySelector('.nav-item[data-page="logs"]')?.classList.remove('has-feedback');
   }
-  moveIndicator();
   const renderedAt = Number(host.dataset.renderedAt || 0);
   const modeDirty = section === 'framegen' && state.modesDirty;
   if (modeDirty) {
@@ -111,6 +110,7 @@ function selectSection(section) {
   }
   perfMark('page-switch-sync', { section, ms: performance.now() - switchStart });
   requestAnimationFrame(() => {
+    moveIndicator();
     const scroll = scrollMemory.get(section);
     view.scrollTop = scroll?.view || 0;
     const list = host.querySelector('.game-list');
@@ -131,9 +131,11 @@ function moveIndicator() {
   indicator.style.top = `${active.offsetTop}px`;
   indicator.style.bottom = 'auto';
   indicator.style.height = `${active.offsetHeight}px`;
-  if (nav.scrollWidth > nav.clientWidth) {
+  if (nav.scrollWidth > nav.clientWidth + 2) {
     const centered = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
     nav.scrollTo({ left: Math.max(0, centered), behavior: 'smooth' });
+  } else if (nav.scrollLeft > 0) {
+    nav.scrollLeft = 0;
   }
 }
 

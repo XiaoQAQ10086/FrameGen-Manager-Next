@@ -12,7 +12,11 @@ const PACK_TITLE_KEYS = {
   'smooth-motion.fluxmotion': 'assetFamilySmoothMotion',
   reframework: 'assetFamilyReframework',
   'dlss5.reshade-gitc': 'assetFamilyDlss5',
+  'dlss5.reshade': 'assetFamilyDlss5Reshade',
+  'dlss5.gitc': 'assetFamilyDlss5Gitc',
 };
+
+const DLSS5_PACK_IDS = new Set(['dlss5.reshade', 'dlss5.gitc', 'dlss5.reshade-gitc']);
 
 export function packTitle(pack) {
   const key = PACK_TITLE_KEYS[String(pack?.id || '').toLowerCase()];
@@ -266,6 +270,8 @@ export function renderAssetsPageMarkup({ inventory, packReport, anrOnline, hasCh
     reframeworkChannel: inventory.reframeworkChannel || 'nightly',
     reframeworkStable: inventory.reframeworkStable || null,
   };
+  const corePacks = packs.filter((pack) => !DLSS5_PACK_IDS.has(String(pack.id || '').toLowerCase()));
+  const dlss5Packs = packs.filter((pack) => DLSS5_PACK_IDS.has(String(pack.id || '').toLowerCase()));
   return `
     <section class="page assets-page">
       <header class="listhead">
@@ -285,13 +291,19 @@ export function renderAssetsPageMarkup({ inventory, packReport, anrOnline, hasCh
       <div class="assets-scroll">
         <section class="assets-section">
           <div class="ctitle">${esc(t('assetsSectionBuiltin'))}</div>
-          <div class="assets-grid">${packs.map((pack) => packCardMarkup(pack, ctx)).join('')}</div>
+          <div class="assets-grid">${corePacks.map((pack) => packCardMarkup(pack, ctx)).join('')}</div>
+        </section>
+        <section class="assets-section">
+          <div class="ctitle">${esc(t('assetsSectionDlss5'))}</div>
+          <div class="assets-grid">
+            ${dlss5Packs.map((pack) => packCardMarkup(pack, ctx)).join('')}
+            ${dlss5ModelsCardMarkup(inventory.dlss5Models, ctx)}
+          </div>
         </section>
         <section class="assets-section">
           <div class="ctitle">${esc(t('assetsSectionExtra'))}</div>
           <div class="assets-grid">
             ${anrCardMarkup(inventory.anr, ctx)}
-            ${dlss5ModelsCardMarkup(inventory.dlss5Models, ctx)}
           </div>
         </section>
       </div>

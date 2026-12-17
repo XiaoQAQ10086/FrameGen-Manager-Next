@@ -7,10 +7,18 @@ use crate::hashing::{FileHasher, sha256_hex};
 use crate::library::{LibraryService, path_key};
 use crate::pack_json::PackJson;
 use crate::packs::PackLocator;
-use crate::paths::{AppPaths, TargetPath};
+use crate::paths::AppPaths;
 
-use super::dlss5_service::{Dlss5Service, PROXY_CANDIDATES, installer_source};
+use super::dlss5_service::{Dlss5Service, PROXY_CANDIDATES};
 use super::reshade_installer::ReShadeInstaller;
+
+/// Verified SHA-256 hashes of historical ReShade Add-on DLLs shipped by C# 2.x
+/// (ReShade 6.8.0 x64 & x86), kept so legacy users upgrading past 6.9.0 still
+/// get clean verified proxy removal.
+const LEGACY_CSHARP_RESHADE_HASHES: [&str; 2] = [
+    "0cee63f9c9f13f3ac909c5b4903f4dbb4b719a7ab3b4f13b0deaf83c814b94f7",
+    "da430e0a9c6eecefa0d1b27d05e16c426fb5d04e808b194d914eaac4b31bc0f8",
+];
 
 pub(super) fn is_csharp_manifest(manifest: &DeploymentManifest) -> bool {
     !manifest.options.contains_key("packDir")
@@ -36,11 +44,14 @@ fn legacy_csharp_proxy_hash(
                 .find(|game| path_key(&game.target_directory) == target)
                 .and_then(|game| game.render_exe)
         })?;
-    let pack_directory = PackLocator::find(Dlss5Service::PACK_ID)?;
+    let pack_directory = PackLocator::find_bundled_for_app(
+        Dlss5Service::PACK_ID,
+        fgm_domain::version::VERSION,
+        paths,
+    )
+    .or_else(|| PackLocator::find(Dlss5Service::PACK_ID))?;
     let pack = PackJson::load(&pack_directory.join("pack.json")).ok()?;
-    let source = installer_source(&pack.steps)?;
-    let setup = TargetPath::combine(&pack_directory, &source).ok()?;
-    let module = ReShadeInstaller::extract_module(&setup, &game_exe).ok()?;
+    let module = ReShadeInstaller::load_pack_module(&pack_directory, &pack, &game_exe).ok()?;
     Some(sha256_hex(&module))
 }
 
@@ -58,9 +69,13 @@ pub(super) fn cleanup_csharp_reshade(
         if !proxy.is_file() || !ReShadeInstaller::is_reshade_module(&proxy) {
             continue;
         }
-        let ours = module_hash.as_deref().is_some_and(|expected| {
-            FileHasher::sha256_file(&proxy)
-                .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+        let ours = FileHasher::sha256_file(&proxy).is_ok_and(|actual| {
+            module_hash
+                .as_deref()
+                .is_some_and(|expected| actual.eq_ignore_ascii_case(expected))
+                || LEGACY_CSHARP_RESHADE_HASHES
+                    .iter()
+                    .any(|expected| actual.eq_ignore_ascii_case(expected))
         });
         if !ours {
             remaining = true;

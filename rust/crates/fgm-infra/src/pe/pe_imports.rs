@@ -34,6 +34,11 @@ impl PeImports {
         Self::pe_machine(path).is_some_and(|machine| matches!(machine, 0x8664 | 0xAA64))
     }
 
+    /// Strict 32-bit x86 Windows PE verification for downloaded 32-bit binaries.
+    pub fn is_valid_pe32(path: &Path) -> bool {
+        Self::pe_machine(path).is_some_and(|machine| machine == 0x014C)
+    }
+
     fn pe_machine(path: &Path) -> Option<u16> {
         let mut file = File::open(path).ok()?;
         let file_len = file.seek(SeekFrom::End(0)).ok()?;

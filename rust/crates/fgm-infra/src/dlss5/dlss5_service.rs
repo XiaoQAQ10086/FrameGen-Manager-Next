@@ -105,10 +105,19 @@ impl Dlss5Service {
             };
             Some(canonical)
         };
-        let setup_path = verified_installer_path(pack_directory, &pack)?;
         let module = match proxy_module {
-            Some(_) => Some(ReShadeInstaller::extract_module(&setup_path, game_exe)?),
+            Some(_) => Some(ReShadeInstaller::load_pack_module(
+                pack_directory,
+                &pack,
+                game_exe,
+            )?),
             None => {
+                let setup_path = ReShadeInstaller::resolve_bundled_vulkan_installer(
+                    pack_directory,
+                    &pack,
+                    app_version,
+                    paths,
+                )?;
                 super::dlss5_vulkan::install_vulkan_layer(&setup_path, game_exe, target_directory)?;
                 None
             }
@@ -230,9 +239,14 @@ impl Dlss5Service {
         })
     }
 
-    /// Removes a pre-2.4 deployment during an asset update. C# 2.x tracked the
-    /// GITC pack files but left the ReShade proxy and INI outside its manifest,
-    /// so those need a verified cleanup as well.
+    /// Removes a prior DLSS5 deployment during an asset update.
+    ///
+    /// - Rust deployments remove verified pack files and the old managed ReShade
+    ///   proxy DLL (restoring any pre-existing user ReShade backup, or reporting
+    ///   a conflict if modified), while keeping `ReShade.ini` so user hotkeys
+    ///   and presets survive redeployment.
+    /// - C# 2.x deployments left the ReShade proxy and INI outside the manifest,
+    ///   so those go through verified legacy cleanup.
     pub fn clear_for_update(
         target_directory: &Path,
         paths: &AppPaths,
@@ -240,7 +254,13 @@ impl Dlss5Service {
         let store = BackupStore::new(paths.backups());
         let previous = store.load_manifest(Self::FAMILY, target_directory)?;
         if !previous.as_ref().is_some_and(is_csharp_manifest) {
-            return Self::restore_keeping_reshade(target_directory, paths);
+            return DeploymentEngine::restore_keeping(
+                Self::FAMILY,
+                target_directory,
+                &paths.backups(),
+                &paths.state().join("locks"),
+                &["config"],
+            );
         }
         let mut report = DeploymentEngine::restore(
             Self::FAMILY,
@@ -401,10 +421,6 @@ pub(super) fn verified_installer_path(
     Ok(setup_path)
 }
 
-pub(super) fn installer_source(steps: &[Option<AssetPackStep>]) -> Option<String> {
-    installer_spec(steps).map(|(source, _)| source)
-}
-
 fn installer_spec(steps: &[Option<AssetPackStep>]) -> Option<(String, String)> {
     for step in steps.iter().flatten() {
         if !step.kind.eq_ignore_ascii_case("runInstaller") {
@@ -428,69 +444,5 @@ fn installer_spec(steps: &[Option<AssetPackStep>]) -> Option<(String, String)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn maps_apis_to_proxy_modules() {
-        assert_eq!(
-            Dlss5Service::proxy_for(GraphicsApi::Dx12).unwrap(),
-            "dxgi.dll"
-        );
-        assert_eq!(
-            Dlss5Service::proxy_for(GraphicsApi::Dx11).unwrap(),
-            "dxgi.dll"
-        );
-        assert_eq!(
-            Dlss5Service::proxy_for(GraphicsApi::Dx9).unwrap(),
-            "d3d9.dll"
-        );
-        assert!(Dlss5Service::proxy_for(GraphicsApi::Vulkan).is_err());
-        assert_eq!(
-            Dlss5Service::proxy_for(GraphicsApi::OpenGl).unwrap(),
-            "opengl32.dll"
-        );
-        assert!(Dlss5Service::proxy_for(GraphicsApi::Unknown).is_err());
-    }
-
-    #[test]
-    fn enforces_proxy_compatibility_per_api() {
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx12, "dxgi.dll"),
-            Some("dxgi.dll")
-        );
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx12, "D3D12.DLL"),
-            Some("d3d12.dll")
-        );
-        assert_eq!(canonical_proxy(GraphicsApi::Dx12, "d3d11.dll"), None);
-        assert_eq!(canonical_proxy(GraphicsApi::Dx12, "d3d9.dll"), None);
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx11, "dxgi.dll"),
-            Some("dxgi.dll")
-        );
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx11, "d3d11.dll"),
-            Some("d3d11.dll")
-        );
-        assert_eq!(canonical_proxy(GraphicsApi::Dx11, "d3d12.dll"), None);
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx10, "dxgi.dll"),
-            Some("dxgi.dll")
-        );
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx10, "d3d10.dll"),
-            Some("d3d10.dll")
-        );
-        assert_eq!(
-            canonical_proxy(GraphicsApi::Dx9, "d3d9.dll"),
-            Some("d3d9.dll")
-        );
-        assert_eq!(canonical_proxy(GraphicsApi::Dx9, "dxgi.dll"), None);
-        assert_eq!(
-            canonical_proxy(GraphicsApi::OpenGl, "opengl32.dll"),
-            Some("opengl32.dll")
-        );
-        assert_eq!(canonical_proxy(GraphicsApi::Vulkan, "dxgi.dll"), None);
-    }
-}
+#[path = "dlss5_service_tests.rs"]
+mod tests;

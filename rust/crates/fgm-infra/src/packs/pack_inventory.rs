@@ -12,6 +12,8 @@ use crate::pack_json::PackJson;
 use crate::paths::{AppPaths, TargetPath};
 use crate::settings::SettingsStore;
 
+use super::dlss5_inventory::inspect_dlss5_components;
+use super::dlss5_release::{DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseService};
 use super::fluxmotion_manifest::FLUXMOTION_PACK_ID;
 use super::fluxmotion_release::FluxMotionReleaseService;
 use super::pack_locator::PackLocator;
@@ -114,10 +116,17 @@ impl PackInventoryService {
             .cloned()
             .collect();
 
-        let packs = MANAGED_PACK_IDS
+        let mut packs: Vec<ManagedPackInventory> = MANAGED_PACK_IDS
             .iter()
+            .filter(|id| !id.eq_ignore_ascii_case(DLSS5_PACK_ID))
             .map(|id| inspect_pack(id, app_version, roots, &bundled_roots, &data_packs))
             .collect();
+        packs.extend(inspect_dlss5_components(
+            app_version,
+            roots,
+            &bundled_roots,
+            &data_packs,
+        ));
         let anr = inspect_anr(paths);
         let dlss5_models = inspect_dlss5_models(paths);
         let channel = SettingsStore::new(paths.config().join("app.json"))
@@ -156,10 +165,13 @@ impl PackInventoryService {
         roots: &[PathBuf],
     ) -> Result<String, AppError> {
         let normalized = SafePath::normalize_relative(pack_id)?;
+        let is_dlss5_component = normalized.eq_ignore_ascii_case(DLSS5_RESHADE_ID)
+            || normalized.eq_ignore_ascii_case(DLSS5_GITC_ID);
         if normalized.contains('/')
-            || !MANAGED_PACK_IDS
-                .iter()
-                .any(|id| id.eq_ignore_ascii_case(&normalized))
+            || (!is_dlss5_component
+                && !MANAGED_PACK_IDS
+                    .iter()
+                    .any(|id| id.eq_ignore_ascii_case(&normalized)))
         {
             return Err(AppError::new(ErrorCode::InvalidArgument)
                 .with("packId", pack_id.to_string())
@@ -172,6 +184,15 @@ impl PackInventoryService {
             .filter(|root| !same_path_key(root, &data_packs))
             .cloned()
             .collect();
+        if is_dlss5_component {
+            return Dlss5ReleaseService::revert_component_with_roots(
+                &normalized,
+                app_version,
+                paths,
+                roots,
+                &bundled_roots,
+            );
+        }
         let Some(bundled_dir) =
             PackLocator::find_in_for_app(&bundled_roots, &normalized, app_version)
         else {
@@ -216,47 +237,29 @@ fn inspect_pack(
                 .map(|pack| (dir, pack))
         })
         .map(|(dir, pack)| format_pack_version_label(&pack.id, dir, &pack.version));
-    let supports_online_update = !pack_id.eq_ignore_ascii_case("dlss5.reshade-gitc");
+    let supports_online_update = true;
 
     let Some(dir) = active_dir else {
-        return ManagedPackInventory {
-            id: pack_id.to_string(),
-            display_name: pack_id.to_string(),
-            active_version: None,
-            bundled_version,
-            source: "missing".to_string(),
-            can_revert: false,
-            supports_online_update,
-            directory: None,
-            total_bytes: 0,
-            file_count: 0,
-            files: Vec::new(),
-        };
+        return missing_or_unreadable_pack(pack_id, bundled_version, "missing", false, None);
     };
 
     let is_downloaded = is_under_dir(&dir, data_packs);
     let downloaded_override = data_packs.join(pack_id).is_dir();
     let can_revert = is_downloaded && downloaded_override && bundled_version.is_some();
+    let source = if is_downloaded {
+        "downloaded"
+    } else {
+        "bundled"
+    };
 
     let Ok(pack) = PackJson::load(&dir.join("pack.json")) else {
-        return ManagedPackInventory {
-            id: pack_id.to_string(),
-            display_name: pack_id.to_string(),
-            active_version: None,
+        return missing_or_unreadable_pack(
+            pack_id,
             bundled_version,
-            source: if is_downloaded {
-                "downloaded"
-            } else {
-                "bundled"
-            }
-            .to_string(),
+            source,
             can_revert,
-            supports_online_update,
-            directory: Some(dir.display().to_string()),
-            total_bytes: 0,
-            file_count: 0,
-            files: Vec::new(),
-        };
+            Some(dir.display().to_string()),
+        );
     };
 
     let files = collect_pack_files(&dir, &pack);
@@ -269,18 +272,35 @@ fn inspect_pack(
         display_name: pack.display_name,
         active_version: Some(active_version),
         bundled_version,
-        source: if is_downloaded {
-            "downloaded"
-        } else {
-            "bundled"
-        }
-        .to_string(),
+        source: source.to_string(),
         can_revert,
         supports_online_update,
         directory: Some(dir.display().to_string()),
         total_bytes,
         file_count,
         files,
+    }
+}
+
+fn missing_or_unreadable_pack(
+    pack_id: &str,
+    bundled_version: Option<String>,
+    source: &str,
+    can_revert: bool,
+    directory: Option<String>,
+) -> ManagedPackInventory {
+    ManagedPackInventory {
+        id: pack_id.to_string(),
+        display_name: pack_id.to_string(),
+        active_version: None,
+        bundled_version,
+        source: source.to_string(),
+        can_revert,
+        supports_online_update: true,
+        directory,
+        total_bytes: 0,
+        file_count: 0,
+        files: Vec::new(),
     }
 }
 
@@ -329,6 +349,14 @@ fn collect_pack_files(pack_dir: &Path, pack: &AssetPack) -> Vec<AssetFileEntry> 
                 .find(|(key, _)| key.eq_ignore_ascii_case("source"))
         {
             push_extra_file(pack_dir, source, "installer", &mut seen, &mut entries);
+        }
+    }
+
+    if pack.id.eq_ignore_ascii_case(DLSS5_PACK_ID) {
+        for extra in Dlss5ReleaseService::extra_inventory_files(pack_dir) {
+            if seen.insert(extra.relative_path.to_ascii_lowercase()) {
+                entries.push(extra);
+            }
         }
     }
 
@@ -467,6 +495,9 @@ fn format_pack_version_label(pack_id: &str, pack_dir: &Path, version: &str) -> S
     }
     if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
         return FluxMotionReleaseService::local_release_title(pack_dir, version);
+    }
+    if pack_id.eq_ignore_ascii_case(DLSS5_PACK_ID) {
+        return Dlss5ReleaseService::local_version_label(pack_dir, version);
     }
     version.to_string()
 }

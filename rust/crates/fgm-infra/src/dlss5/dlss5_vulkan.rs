@@ -51,6 +51,7 @@ pub(super) fn install_vulkan_layer(
 pub(super) fn uninstall_vulkan_layer(
     pack_directory: &Path,
     game_exe: &Path,
+    paths: &crate::paths::AppPaths,
 ) -> Result<(), AppError> {
     if !crate::platform::is_elevated() {
         return Err(AppError::new(ErrorCode::AccessDenied).with(
@@ -59,7 +60,12 @@ pub(super) fn uninstall_vulkan_layer(
         ));
     }
     let pack = crate::pack_json::PackJson::load(&pack_directory.join("pack.json"))?;
-    let setup_path = super::dlss5_service::verified_installer_path(pack_directory, &pack)?;
+    let setup_path = super::reshade_installer::ReShadeInstaller::resolve_bundled_vulkan_installer(
+        pack_directory,
+        &pack,
+        fgm_domain::version::VERSION,
+        paths,
+    )?;
     let arguments = [
         game_exe.display().to_string(),
         "--headless".to_string(),

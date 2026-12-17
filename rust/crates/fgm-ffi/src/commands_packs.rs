@@ -6,9 +6,9 @@ use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::version::VERSION;
 use fgm_infra::fs::AtomicFile;
 use fgm_infra::packs::{
-    FLUXMOTION_PACK_ID, FluxMotionReleaseService, PackCheckReport, PackIndexSource,
-    PackInventoryService, PackLocator, PackUpdateService, REFRAMEWORK_PACK_ID,
-    ReframeworkReleaseService,
+    DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseService, FLUXMOTION_PACK_ID,
+    FluxMotionReleaseService, PackCheckReport, PackIndexSource, PackInventoryService, PackLocator,
+    PackUpdateService, REFRAMEWORK_PACK_ID, ReframeworkReleaseService,
 };
 use fgm_infra::paths::AppPaths;
 use fgm_infra::settings::SettingsStore;
@@ -153,23 +153,53 @@ fn run_packs_check(
     if cancelled.load(Ordering::Relaxed) {
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
+    let (idx_res, flux_res, ref_res, dlss5_res) = std::thread::scope(|scope| {
+        let h1 = scope.spawn(|| PackUpdateService::check(urls, VERSION, cancelled));
+        let h2 = scope.spawn(|| {
+            FluxMotionReleaseService::check(include_prerelease, VERSION, paths, cancelled)
+        });
+        let h3 = scope
+            .spawn(|| ReframeworkReleaseService::check(ref_channel, VERSION, paths, cancelled));
+        let h4 = scope.spawn(|| Dlss5ReleaseService::check_components(VERSION, paths, cancelled));
+        (
+            h1.join()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
+            h2.join()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
+            h3.join()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
+            h4.join()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
+        )
+    });
+
+    for err in [
+        idx_res.as_ref().err(),
+        flux_res.as_ref().err(),
+        ref_res.as_ref().err(),
+        dlss5_res.as_ref().err(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if err.code == ErrorCode::OperationCancelled {
+            return Err(err.clone());
+        }
+    }
+
     let mut any_succeeded = false;
     let mut last_error: Option<AppError> = None;
-    let mut report = match PackUpdateService::check(urls, VERSION, cancelled) {
+    let mut report = match idx_res {
         Ok(report) => {
             any_succeeded = true;
             report
         }
-        Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
         Err(error) => {
             last_error = Some(error);
             PackCheckReport::default()
         }
     };
-    if cancelled.load(Ordering::Relaxed) {
-        return Err(AppError::new(ErrorCode::OperationCancelled));
-    }
-    match FluxMotionReleaseService::check(include_prerelease, VERSION, paths, cancelled) {
+    match flux_res {
         Ok(Some(flux_candidate)) => {
             any_succeeded = true;
             report
@@ -177,20 +207,14 @@ fn run_packs_check(
                 .retain(|item| !item.id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID));
             report.updates.push(flux_candidate);
         }
-        Ok(None) => {
-            any_succeeded = true;
-        }
-        Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
+        Ok(None) => any_succeeded = true,
         Err(error) => {
             if last_error.is_none() {
                 last_error = Some(error);
             }
         }
     }
-    if cancelled.load(Ordering::Relaxed) {
-        return Err(AppError::new(ErrorCode::OperationCancelled));
-    }
-    match ReframeworkReleaseService::check(ref_channel, VERSION, paths, cancelled) {
+    match ref_res {
         Ok(Some(ref_candidate)) => {
             any_succeeded = true;
             report
@@ -198,10 +222,23 @@ fn run_packs_check(
                 .retain(|item| !item.id.eq_ignore_ascii_case(REFRAMEWORK_PACK_ID));
             report.updates.push(ref_candidate);
         }
-        Ok(None) => {
-            any_succeeded = true;
+        Ok(None) => any_succeeded = true,
+        Err(error) => {
+            if last_error.is_none() {
+                last_error = Some(error);
+            }
         }
-        Err(error) if error.code == ErrorCode::OperationCancelled => return Err(error),
+    }
+    match dlss5_res {
+        Ok(dlss5_candidates) => {
+            any_succeeded = true;
+            report.updates.retain(|item| {
+                !item.id.eq_ignore_ascii_case(DLSS5_PACK_ID)
+                    && !item.id.eq_ignore_ascii_case(DLSS5_RESHADE_ID)
+                    && !item.id.eq_ignore_ascii_case(DLSS5_GITC_ID)
+            });
+            report.updates.extend(dlss5_candidates);
+        }
         Err(error) => {
             if last_error.is_none() {
                 last_error = Some(error);
@@ -240,6 +277,19 @@ pub(crate) fn packs_install(request: &str) -> Result<Value, AppError> {
         ReframeworkReleaseService::install(
             channel,
             request.stable_games.as_deref(),
+            VERSION,
+            &paths,
+            &operation.cancelled,
+            |done, total| {
+                super::commands_operation::report_total(&operation, total);
+                super::commands_operation::report_bytes(&operation, done);
+            },
+        )
+    } else if Dlss5ReleaseService::is_dlss5_pack_id(&request.pack_id)
+        && std::env::var_os("FGM_PACK_INDEX_URL").is_none()
+    {
+        Dlss5ReleaseService::install_component(
+            &request.pack_id,
             VERSION,
             &paths,
             &operation.cancelled,

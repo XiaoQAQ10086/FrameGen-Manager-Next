@@ -1,16 +1,16 @@
 {
-  "version": "2.6.9",
-  "notes": "【新增】\n1. 新增「资产管理」板块：集中展示所有内置与已下载/导入资产（帧生成、Smooth Motion、REFramework、DLSS5、ANR 帧生成、DLSS5 渲染模型）的版本号、来源状态、文件数与占用大小，支持原地展开完整文件清单与一键打开目录\n2. 支持在线增量更新与统一管理：顶部新增「检查全部更新」与「一键全部更新」，已在线更新的内置资产包支持一键安全回退至软件内置基线版本\n3. REFramework 新增「每夜版（通用·推荐）」与「正式版（官方稳定版）」双通道切换\n\n【修复】\n1. 修复部分 UE5 DX12 游戏（如《泰坦之旅 2》）在卸载并重新部署 DLSS5 后，因残留 ReShade `dxgi.dll` 被误判为“其他程序”而自动追加 `d3d12.dll` 导致双 ReShade 冲突并报错“需要 DX12 电脑”的问题；后端同步新增同目录双 ReShade 硬拦截，并修复游戏运行期改写自建 `ReShade.ini` 后重新部署导致卸载残留的问题\n2. 加固上游资源包在线更新的结构安全防线：隔离暂存、64 位 PE 文件头与核心文件契约校验，上游出现重大结构变更或不兼容版本时零损坏中止并保留当前可用资产\n\n**本次更新内容总结：修复一些BUG、解决提出问题的用户、更新最新的版本号**",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.9",
+  "version": "2.6.10",
+  "notes": "【新增】\n1. 内置 DLSS5 ReShade 资产升级至官方 6.9.0 Add-on，与 GITC Uplift 2.1.0 同步随包内置\n2. 支持 ReShade 与 GITC Uplift 直连上游在线增量更新：\n   - 资产管理页新增独立「DLSS5 板块」，将 ReShade、GITC Uplift 与 DLSS5 渲染模型拆分为独立卡片，支持分别查看版本与文件清单、单独在线增量更新以及单独一键回退至内置版本\n   - 更新 ReShade 时仅下载单个官方安装包，在隔离暂存目录内静态提取并校验 64/32 位 DLL（不运行远程 EXE），100+ 个着色器与未变更组件 100% 本地复用；更新 GITC Uplift 时自动校验 SHA256SUMS.txt 并支持国内镜像竞速\n\n【改进与修复】\n1. 优化旧版 6.8.0 升级至 6.9.0 时的 DLSS5 资产对账清理：自动校验并清除旧版受管 ReShade 代理与 GITC 文件（部署前已有自装 ReShade 则恢复原备份，用户手动改过的文件报冲突保留），同时保留 ReShade.ini 快捷键与自定义设置，引导重新部署新版 6.9.0\n\n**本次更新总结：滚木**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.10",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.9-win-Setup.exe",
-    "size": 232155088,
-    "sha256": "C75BAC987D152671EB2C26D3474C21D897688DEB4B3CBCABFADAFF3A710A68E8",
+    "name": "FrameGenManagerNext-2.6.10-win-Setup.exe",
+    "size": 232322535,
+    "sha256": "31AB5AAF665E3AA8DAA380F73007C88902A5269F8B260A4258BD2075C6B41E1A",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.9/FrameGenManagerNext-2.6.9-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.9/FrameGenManagerNext-2.6.9-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.9/FrameGenManagerNext-2.6.9-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.9/FrameGenManagerNext-2.6.9-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.10/FrameGenManagerNext-2.6.10-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.10/FrameGenManagerNext-2.6.10-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.10/FrameGenManagerNext-2.6.10-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.10/FrameGenManagerNext-2.6.10-win-Setup.exe"
     ]
   }
 }

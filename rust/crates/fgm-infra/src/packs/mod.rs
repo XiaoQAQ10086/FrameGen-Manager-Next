@@ -1,3 +1,7 @@
+mod dlss5_inventory;
+pub mod dlss5_release;
+mod dlss5_stage;
+mod dlss5_upstream;
 mod fluxmotion_github;
 pub mod fluxmotion_manifest;
 pub mod fluxmotion_release;
@@ -11,6 +15,10 @@ mod reframework_github;
 pub mod reframework_release;
 mod reframework_stage;
 
+pub use dlss5_release::{
+    DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseMeta, Dlss5ReleaseService,
+    RESHADE_DLL_32_REL, RESHADE_DLL_64_REL,
+};
 pub use fluxmotion_manifest::FLUXMOTION_PACK_ID;
 pub use fluxmotion_release::FluxMotionReleaseService;
 pub use pack_index::{

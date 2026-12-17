@@ -32,6 +32,8 @@ const FAMILY_LABELS = {
   'smooth-motion.rtx30': 'assetFamilySmoothMotion',
   'smooth-motion.rtx20': 'assetFamilySmoothMotion',
   'dlss5.reshade-gitc': 'assetFamilyDlss5',
+  'dlss5.reshade': 'assetFamilyDlss5Reshade',
+  'dlss5.gitc': 'assetFamilyDlss5Gitc',
   reframework: 'assetFamilyReframework',
 };
 
@@ -211,19 +213,9 @@ export async function autoCheckPackUpdates({ onApplied } = {}) {
     const summary = summarizePackCheck(report);
     if (summary.mode === 'none') return false;
     currentReport = report;
+    // Show only the non-intrusive top bar on background startup checks so we
+    // never interrupt cold-start user interactions with a sudden blur modal.
     renderBanner(report, onApplied);
-    const sig = packUpdateSignature(report);
-    if (sig && sig !== shownSignature) {
-      const showWhenClear = (attempt = 0) => {
-        if (document.querySelector('.overlay')) {
-          if (attempt < 120) setTimeout(() => showWhenClear(attempt + 1), 1000);
-          return;
-        }
-        shownSignature = sig;
-        showPackUpdateModal(currentReport, onApplied);
-      };
-      showWhenClear();
-    }
     return true;
   } catch {
     return false;

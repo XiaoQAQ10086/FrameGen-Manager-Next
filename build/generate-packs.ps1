@@ -455,16 +455,16 @@ Add-PackTree `
     -PayloadDir $workspace.PayloadDir `
     -Files $files
 
-$installerRelative = 'ReShade_Setup_6.8.0_Addon.exe'
+$installerRelative = 'ReShade_Setup_6.9.0_Addon.exe'
 $installer = Copy-PayloadOnly `
-    -SourceRoot $dlss5Root `
+    -SourceRoot (Join-Path $RepoRoot 'build\vendor\reshade-6.9.0') `
     -SourceRelative $installerRelative `
     -PayloadDir $workspace.PayloadDir
 
 Write-PackManifest `
     -Id 'dlss5.reshade-gitc' `
-    -Version '6.8.2' `
-    -DisplayName 'DLSS5 ReShade 6.8.0 + GITC Uplift 2.0.0' `
+    -Version '7.60900.20100' `
+    -DisplayName 'DLSS5 ReShade 6.9.0 + GITC Uplift 2.1.0' `
     -GpuRoutes @('Sm86', 'Sm75') `
     -OwnedDirectories @('GITC-Uplift') `
     -Files $files `

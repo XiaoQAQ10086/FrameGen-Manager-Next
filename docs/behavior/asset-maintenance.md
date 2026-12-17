@@ -18,7 +18,7 @@
 |---|---|---|
 | 帧生成 | 游戏目标目录 | 部署引擎还原原文件 |
 | Smooth Motion | 游戏目标目录 | 还原文件并关闭驱动级 SM 设置 |
-| DLSS5 | 游戏目标目录 | Rust 部署：清除 pack 文件和 `GITC-Uplift` 目录，保留 ReShade 代理与 `ReShade.ini`；C# 2.x 部署：pack 文件清除后，额外删除与 bundled ReShade 模块哈希一致的旧代理，并清理/备份旧 `ReShade.ini`、日志、Preset。两种情况都不卸载 REFramework |
+| DLSS5 | 游戏目标目录 | Rust 部署：校验并清除旧版受管 ReShade 代理（若部署前存在用户原 ReShade 则从备份恢复，若被修改则报冲突保留）、GITC 文件和 `GITC-Uplift` 目录，同时保留 `ReShade.ini`；C# 2.x 部署：pack 文件清除后，额外按内置/历史 6.8.0 ReShade 哈希校验删除旧代理，并备份清理旧 `ReShade.ini`、日志、Preset。两种情况都不卸载 REFramework |
 | REFramework | 游戏目标目录 | 自动原位升级：移除旧版本部署文件后用新 pack 重新部署，复用原有备份，并弹窗告知 |
 
 只有某个功能确实存在版本变化的部署时，才显示该功能；例如只有 SM 更新，弹窗只显示 SM。
@@ -39,8 +39,8 @@
 
 - 帧生成 / SM：还原报告必须 `Conflicts=0`；SM 的驱动设置写回是尽力而为，失败只记录日志，不阻塞文件清除。
 - REFramework 自动升级：新 pack 写入并校验通过，manifest 的 `PackVersion` 更新为新版本；旧版本不在新 pack 里的文件必须被移除；原始备份记录保留，卸载时仍能恢复用户最初的文件。
-- DLSS5：Rust 部署清除报告 `Conflicts=0`，保留代理/INI；C# 2.x 部署额外用 bundled ReShade 模块哈希校验并删除旧代理，旧 `ReShade.ini` 先备份到 `state/legacy-dlss5/` 再清理，日志和 Preset 一并删除。无法校验的 ReShade 代理保留并写入 warning。
-- 成功清除：丢弃该部署的 pack 记录；Rust DLSS5 保留代理/INI 的 `Restored` manifest；C# DLSS5 清理后不保留代理/INI。REFramework 升级成功则保留 manifest 和原始备份。
+- DLSS5：Rust 部署清除报告 `Conflicts=0`，移除受管旧代理（或恢复用户原代理备份）并保留 `ReShade.ini`；C# 2.x 部署额外用内置及历史 6.8.0 ReShade 模块哈希校验并删除旧代理，旧 `ReShade.ini` 先备份到 `state/legacy-dlss5/` 再清理，日志和 Preset 一并删除。无法校验的 ReShade 代理保留并写入 warning。
+- 成功清除：丢弃该部署的 pack 记录；Rust DLSS5 保留 `ReShade.ini` 的 `Restored` manifest；C# DLSS5 清理后不保留代理/INI。REFramework 升级成功则保留 manifest 和原始备份。
 - 失败：保留 manifest 和备份，列出错误码和原因；用户关闭游戏/杀毒软件后，REFramework 下次启动自动重试，其他资产按清除流程重试。
 - 用户修改过的文件不会被强删；会作为失败/冲突列出。
 - 目标目录不存在且已不在游戏库中的记录视为失效残留：对账时删除对应 manifest、备份目录、锁文件和 SM profile，不再弹“未能清除”。目录暂时不可用但游戏仍在库中（如外接盘离线）时保留记录并跳过，不误删备份。
@@ -82,4 +82,4 @@
 - 有失败项时不保存指纹，下次启动重试；全部成功后才保存。REFramework 失败不阻塞其他资产的清除。
 - 有冲突/残留时保留 manifest，列入失败列表；运行时目录和日志按各功能清理规则处理。
 - ANR 是用户导入的外部包，不参与内置资产版本检查；但可在「资产管理」页通过 `anr.checkOnline` / `anr.download` 统一检查和下载最新在线包。
-- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号；通过 `packs.check` / `packs.install` 执行在线增量更新，并通过 `assets.revertPack` 仅删除 `<data>/packs/<packId>` 下的下载覆盖目录以安全回退至软件内置基线，更新或回退后自动再次执行 `assets.reconcile`。
+- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号，并将 DLSS5 拆分为独立「DLSS5 板块」（`dlss5.reshade`、`dlss5.gitc` 与渲染模型）；通过 `packs.check` / `packs.install` 并行检查并执行所有内置资产的在线增量更新，通过 `assets.revertPack` 独立回退至内置基线，更新或回退后自动再次执行 `assets.reconcile`。

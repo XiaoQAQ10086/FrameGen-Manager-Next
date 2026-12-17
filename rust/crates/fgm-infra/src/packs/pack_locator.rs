@@ -21,6 +21,20 @@ impl PackLocator {
         Self::find_in_for_app(&Self::roots(), pack_id, app_version)
     }
 
+    /// Finds the bundled (non-user-downloaded) baseline pack directory.
+    pub fn find_bundled_for_app(
+        pack_id: &str,
+        app_version: &str,
+        paths: &AppPaths,
+    ) -> Option<PathBuf> {
+        let data_packs = paths.packs().to_string_lossy().to_lowercase();
+        let bundled_roots: Vec<PathBuf> = Self::roots()
+            .into_iter()
+            .filter(|root| root.to_string_lossy().to_lowercase() != data_packs)
+            .collect();
+        Self::find_in_for_app(&bundled_roots, pack_id, app_version)
+    }
+
     /// Returns the active resolved version for every discoverable pack id.
     pub fn active_versions(app_version: &str) -> BTreeMap<String, String> {
         let roots = Self::roots();

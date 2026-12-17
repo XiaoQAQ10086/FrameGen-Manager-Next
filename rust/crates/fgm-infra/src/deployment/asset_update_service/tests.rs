@@ -286,10 +286,7 @@ fn clearing_dlss5_keeps_reshade_and_an_upgraded_reframework() {
         b"ref-new"
     );
     assert!(!target.join("gitc-uplift.addon64").exists());
-    assert_eq!(
-        std::fs::read(target.join("dxgi.dll")).unwrap(),
-        b"reshade-proxy"
-    );
+    assert!(!target.join("dxgi.dll").exists());
     assert_eq!(
         std::fs::read(target.join("ReShade.ini")).unwrap(),
         b"[INPUT]\n"

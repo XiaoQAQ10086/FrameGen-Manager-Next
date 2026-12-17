@@ -126,9 +126,11 @@ impl Dlss5Service {
         if vulkan {
             match (pack_directory, game_exe) {
                 (Some(pack_directory), Some(game_exe)) => {
-                    if let Err(error) =
-                        super::dlss5_vulkan::uninstall_vulkan_layer(&pack_directory, &game_exe)
-                    {
+                    if let Err(error) = super::dlss5_vulkan::uninstall_vulkan_layer(
+                        &pack_directory,
+                        &game_exe,
+                        paths,
+                    ) {
                         report.warnings.push(format!(
                             "vulkan layer: {}",
                             super::dlss5_service::first_reason(&error)

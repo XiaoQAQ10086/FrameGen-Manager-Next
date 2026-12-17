@@ -356,7 +356,7 @@ fn clearing_a_csharp_dlss5_deployment_removes_untracked_reshade_files() {
         .join("packs");
     let setup = packs
         .join("dlss5.reshade-gitc")
-        .join("ReShade_Setup_6.8.0_Addon.exe");
+        .join("ReShade_Setup_6.9.0_Addon.exe");
     if !setup.is_file() {
         return;
     }

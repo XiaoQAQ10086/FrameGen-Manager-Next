@@ -6,6 +6,7 @@
 ## Rust 迁移状态（Phase 4）
 
 - `fgm-infra/src/dlss5/reshade_zip.rs`：解析 setup EXE 末尾追加的 ZIP（EOCD/central directory/local header），支持 stored 和 DEFLATE（`flate2`），只取文件名匹配的条目；不支持 ZIP64。
+- `fgm-infra/src/packs/dlss5_release.rs` / `dlss5_upstream.rs` / `dlss5_stage.rs`：支持 **ReShade（直连 `https://reshade.me/`）+ GITC Uplift（直连 `ghostinthecamera/GITC-Uplift` Releases，含 ETag + Atom 兜底、`SHA256SUMS.txt` 与国内镜像竞速）** 双上游独立卡片与文件级增量更新（资产管理页归入「DLSS5 板块」拆分为 `dlss5.reshade` 与 `dlss5.gitc`）。更新哪个组件就仅下载哪个组件，100+ 个 `effects/` 着色器与未变更组件 100% 本地复用；ReShade 更新包在隔离暂存目录内纯静态解包 `ReShade64.dll`/`ReShade32.dll` 并校验 PE64/PE32 与 `ProductName` 含 ReShade，绝不执行远程 EXE（生成 `trust = verified` 且无 `runInstaller` 步骤的 `pack.json` + `release-meta.json`）；Vulkan 全局层注册安全回退至内置校验安装器。更新落地后自动失效指纹触发 `assets.reconcile`，对已部署游戏执行 `clear_for_update`（校验并移除旧版受管 ReShade 代理与 GITC 文件，或恢复用户原有 ReShade 备份，同时保留 `ReShade.ini`）并弹窗引导重新部署。
 - `fgm-infra/src/dlss5/reshade_installer.rs`：
   - 根据渲染 EXE 是否 AMD64/ARM64 选择 `ReShade64.dll` / `ReShade32.dll`。
   - 目标已有模块时读取 PE `ProductName`，只有包含 `ReShade` 才允许覆盖；否则返回 `Conflict`，不误删第三方 `dxgi.dll`。
@@ -56,14 +57,14 @@
 - C# 2.x 的 DLSS5 manifest 不记录 ReShade 代理/INI；卸载时额外按 bundled ReShade 哈希校验并清理代理、`ReShade.ini`、日志和 Preset，修复“还原后仍有 ReShade 残留”。
 
 1. 校验目标目录、pack schema、安装器 SHA-256。
-2. 通过统一部署引擎部署 pack 中的文件（当前 pack `7.0.0`，GITC Uplift `2.1.0`）：
+2. 通过统一部署引擎部署 pack 中的文件（当前内置 pack `7.60900.20100`，ReShade `6.9.0` + GITC Uplift `2.1.0`）：
    - `gitc-uplift.addon64`、`gitc-uplift.addon32`、`gitc-uplift-helper64.exe`（2.1.0）
    - `GITC-Uplift/nvngx_dlssnr.dll`（用户导入的渲染模型，不再内置）
    - `reshade-shaders/Shaders/...`、`reshade-shaders/Textures/...`
    - `Uplift.fx`、`UpliftMask.fx`
    - GITC 2.0.0 起 NR 每次启动默认关闭，需在 ReShade 面板或热键开启；要恢复旧行为，在 `ReShade.ini` 的 `[Uplift]` 写 `StartEnabled=1`。pack 版本升到 7.0.0，已部署用户会检测到资产更新并收到清除/重新部署提示。
 3. 非 Vulkan 优先离线安装 ReShade（不联网、不运行 setup）：
-   - 从 `ReShade_Setup_6.8.0_Addon.exe` 的 512 字节步进内嵌 ZIP 取出 `ReShade64.dll`（32 位游戏取 `ReShade32.dll`）。该 DLL 与官方 setup 写出的文件哈希一致。
+   - 从 `ReShade_Setup_6.9.0_Addon.exe` 的 512 字节步进内嵌 ZIP 取出 `ReShade64.dll`（32 位游戏取 `ReShade32.dll`）。该 DLL 与官方 setup 写出的文件哈希一致。
    - 按最终代理写成代理文件名：自动模式下 DX10/11/12 使用 `dxgi.dll`，DX9 使用 `d3d9.dll`，OpenGL 使用 `opengl32.dll`。详情页的代理入口下拉框按当前图形 API **动态过滤**，只展示当前 API 允许的合法代理名（DX12 → `dxgi.dll`/`d3d12.dll`、DX11 → `dxgi.dll`/`d3d11.dll`、DX10 → `dxgi.dll`/`d3d10.dll`、DX9 → `d3d9.dll`、OpenGL → `opengl32.dll`）；被其他功能占用的合法槽位保留展示并灰显标注占用者（`自动` 自动避让），全部合法槽位都被占用时阻止安装并提示冲突列表；选择 Vulkan 或尚未选定未知 API 时禁用代理选择器，Vulkan 同步展示联网安装器提示；切换 API 时若旧选择不再合法会自动重置回 `自动`。若目录中已存在残留或用户自装的 ReShade 模块（`proxyStatus` 返回 `isReShade: true`），DLSS5 不再将其视为“其他程序占用”而跳过切到 `d3d12.dll`，`自动` 会优先复用该 ReShade 槽位；后端 `Dlss5Service::install` 继续以 `canonical_proxy` 兜底校验，不兼容返回带 `api`/`proxy` 上下文的 `InvalidArgument`，目标位置已有非 ReShade 文件返回带 `module`/`path` 上下文的 `Conflict` 并回滚，同目录其余槽位已有不会被本次替换删除的 ReShade 代理时返回带 `existingModule`/`module`/`path` 上下文的 `Conflict` 禁止双 ReShade 共存，前端统一翻译为本地化提示。
    - 详情页用“录制快捷键”而不是预设列表：默认显示 Home（VK 36），点击后按下自定义键，Esc 取消。安装成功后写 `ReShade.ini` 的 `[INPUT] KeyOverlay=<VK>,0,0,0`；已部署游戏修改时通过 `dlss5.setHotkey` 立即写入，不需要重新部署；已有配置只覆盖该键，保留其他设置。游戏正在运行或 `ReShade.ini` 被锁时，写入进入 `state/hotkey-queue.json`，主界面启动后约 4.5 秒及之后每 30 秒重试，游戏退出后自动补写；兼容 C# 2.x 队列的 `targetDirectory` 字段，升级后旧排队键继续生效。状态查询优先读取“部署前待写入”和排队中的值，再读 INI，所以排队后重新打开详情仍显示用户选择的键，而不是 INI 里的 Home；直接写入成功时会删除同目标的旧排队值，避免旧键稍后覆盖新键。详情页“应用到已安装游戏”会把当前快捷键同步到所有已部署游戏。
    - REFramework 不再在 DLSS5 详情页逐个询问：关于页“RE 引擎”卡片提供“RE 引擎自动安装 REFramework”开关，默认开启；检测到 RE Engine 时部署帧生成或 DLSS5 都会自动安装。REFramework 使用独立 `reframework` pack（`dinput8.dll`），占用 `dinput8.dll` 入口，帧生成必须避开。详见 `docs/behavior/reframework.md`。
@@ -96,7 +97,7 @@
 
 提供两个可安全重复执行的操作：
 
-- **还原（保留 ReShade）**：`Dlss5Service::restore_keeping_reshade` → `DeploymentEngine::restore_keeping`（CLI `dlss5 restore`，FFI `fgm_dlss5_restore_json`，界面“还原（保留 ReShade）”）。只还原 role 不是 `proxy` / `config` 的文件，代理 DLL 与 `ReShade.ini` 原样保留；清单转为 `restored`，状态检查显示“未部署”且仍报告 ReShade 在位，之后可以直接重新部署或彻底卸载。内置资产版本更新触发清除时也走这条路径，并且不卸载 REFramework。
+- **还原（保留 ReShade）**：`Dlss5Service::restore_keeping_reshade` → `DeploymentEngine::restore_keeping`（CLI `dlss5 restore`，FFI `fgm_dlss5_restore_json`，界面“还原（保留 ReShade）”）。只还原 role 不是 `proxy` / `config` 的文件，代理 DLL 与 `ReShade.ini` 原样保留；清单转为 `restored`，状态检查显示“未部署”且仍报告 ReShade 在位，之后可以直接重新部署或彻底卸载。资产版本更新触发自动清除时走 `clear_for_update`（校验并清除受管旧版代理 DLL 或恢复用户原有 ReShade 备份，保留 `ReShade.ini` 且不卸载 REFramework）。
 - **卸载**：`Dlss5Service::uninstall`（CLI `dlss5 uninstall`，FFI `fgm_dlss5_uninstall_json`，界面“卸载 DLSS5”），按清单移除包括代理与 INI 在内的全部记录。
 
 1. 读取 `dlss5` 家族清单；没有清单返回 `ManifestMissing`，不猜测目录内容。
