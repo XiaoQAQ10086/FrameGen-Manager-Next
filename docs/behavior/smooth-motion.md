@@ -144,8 +144,8 @@ RTX 3070 / 621.01：
 ## FluxMotion 引擎切换与文件级增量在线更新（2026-12-15）
 
 - **底层引擎替换（界面保持名称 Smooth Motion）**：
-  - 组件包统一为 `smooth-motion.fluxmotion`（预置 `0.1.1-preview` 基线），来源仓库切换为 `https://github.com/XiaoQAQ10086/FluxMotion`；保留对旧版 `smooth-motion.rtx30` / `smooth-motion.rtx20` 清单与遗留文件（`version.dll`、`normal.asi`、`runtime-manifest.json`、`RTXMFG/`）的启动对账清理与还原兼容。
-  - 部署/关闭/还原继续保留 NVAPI 驱动配置（`0xB0D384C0`）联动与回滚机制。
+  - 组件包统一为 `smooth-motion.fluxmotion`（预置 `0.1.5-preview` 基线），来源仓库切换为 `https://github.com/XiaoQAQ10086/FluxMotion`；保留对旧版 `smooth-motion.rtx30` / `smooth-motion.rtx20` 清单与遗留文件（`version.dll`、`normal.asi`、`runtime-manifest.json`、`RTXMFG/`）的启动对账清理与还原兼容。
+  - **纯内存激活（不写入 NVIDIA DRS）**：FluxMotion 部署、关闭与还原不再写入 NVIDIA 驱动配置 `0xB0D384C0`（避免驱动在 `RDR2.exe` 等游戏中抢先预加载 `NvPresent64.dll` 导致 RTX 30 SM 8.6 补丁失效）；对旧版（`2.6.8`–`2.6.12`）或原版 SM 遗留的 `sm-profiles` 驱动开关记录，在部署 FluxMotion、增量同步或升级启动对账时自动还原清理。原版 Smooth Motion（`legacy`）继续保留 NVAPI DRS 开关联动。
 - **GitHub Releases 单包校验 + 文件级增量在线更新**：
   - `fgm-infra/src/packs/fluxmotion_release.rs` + `fluxmotion_github.rs` + `fluxmotion_manifest.rs` 接入统一 `packs.check` / `packs.install` 管道。
   - **零文件下载轻量检查**：请求 `https://api.github.com/repos/XiaoQAQ10086/FluxMotion/releases`（带 `ETag` 条件请求缓存；API 限流时自动回退无配额 `releases.atom`），仅比对 `tag_name` 与资产 `updated_at`/`size`，版本一致时 0 字节文件下载直接跳过；页面与更新弹窗展示上游 Release 标题/版本号（`releaseTitle`）。

@@ -407,12 +407,22 @@
   "dlss5CleanFirst": "Clean legacy files first",
   "dlss5DetailSubtitle": "Installs ReShade plus the GITC Uplift model/addon/shaders. GITC 2.0 starts NR off each session; enable it in the ReShade panel. RTX 20/30 only.",
   "dlss5VulkanHint": "The Vulkan layer requires the online ReShade setup; other APIs install offline.",
-  "dlss5ProxyAuto": "Auto ({proxy})",
+  "dlss5ProxyAuto": "(Auto) {proxy}",
   "dlss5ProxyVulkan": "Off (Vulkan global layer)",
   "dlss5ProxyAllBusy": "All compatible proxies occupied",
   "dlss5ProxyAllBusyHint": "All compatible proxy slots for this graphics API are occupied ({slots}). Restore the conflicting feature or change its proxy slot first.",
-  "dlss5ApiAuto": "{api} (auto)",
+  "dlss5ApiAuto": "(Auto) {api}",
   "dlss5ApiRequired": "Graphics API unknown; select one",
+  "deployAutoPrefix": "(Auto) {value}",
+  "@deployAutoPrefix": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "deployApplyAgain": "Redeploy",
+  "framegenConfigButton": "Config",
   "deployApiUpdated": "Graphics API updated.",
   "dlss5HotkeyDeferred": "Hotkey saved; it will be applied after DLSS5 is installed.",
   "dlss5OverlayKey": "ReShade hotkey",

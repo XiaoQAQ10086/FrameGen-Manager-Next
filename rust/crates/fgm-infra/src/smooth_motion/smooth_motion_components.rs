@@ -131,7 +131,15 @@ impl SmoothMotionComponents {
         paths: &AppPaths,
     ) -> Result<DeploymentReport, AppError> {
         let pack_id = Self::pack_id_for_engine(options.engine, route);
-        let pack_directory = PackLocator::find(pack_id)
+        let mut roots = PackLocator::roots();
+        let data_packs = paths.packs();
+        if !roots.iter().any(|root| {
+            root.to_string_lossy()
+                .eq_ignore_ascii_case(&data_packs.to_string_lossy())
+        }) {
+            roots.push(data_packs);
+        }
+        let pack_directory = PackLocator::find_in_for_app(&roots, pack_id, app_version)
             .ok_or_else(|| AppError::new(ErrorCode::PackNotFound).with("packId", pack_id))?;
         Self::deploy_from_with_options(
             &pack_directory,

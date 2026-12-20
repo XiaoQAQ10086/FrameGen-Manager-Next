@@ -7,7 +7,7 @@ use super::render_exe::RenderExe;
 const MAX_DEPTH: usize = 5;
 const MAX_ENTRIES: usize = 30_000;
 const MIN_EXE_SIZE: u64 = 64 * 1024;
-const EXCLUDED_PARTS: [&str; 39] = [
+const EXCLUDED_PARTS: [&str; 40] = [
     "unins",
     "vcredist",
     "dxsetup",
@@ -47,6 +47,7 @@ const EXCLUDED_PARTS: [&str; 39] = [
     "patcher",
     "updater",
     "vconsole",
+    "playrdr2",
 ];
 
 /// Scores a game directory's executables and picks the most likely render EXE.

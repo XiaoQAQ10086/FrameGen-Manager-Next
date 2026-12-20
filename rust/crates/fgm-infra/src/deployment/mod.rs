@@ -11,6 +11,7 @@ pub mod deployment_snapshot;
 pub mod deployment_summary;
 pub mod pack_plan;
 pub mod pack_planner;
+pub mod proxy_recommend;
 pub mod proxy_status;
 pub mod restore_report;
 
@@ -37,5 +38,6 @@ pub use deployment_snapshot::DeploymentSnapshot;
 pub use deployment_summary::DeploymentSummary;
 pub use pack_plan::PackPlan;
 pub use pack_planner::PackDeploymentPlanner;
+pub use proxy_recommend::{FRAMEGEN_PROXY_SLOTS, ProxyRecommendation, recommend_framegen_proxy};
 pub use proxy_status::{ProxyEntry, ProxyOwner, ProxyStatus};
 pub use restore_report::RestoreReport;

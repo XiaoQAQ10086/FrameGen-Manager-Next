@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "id":  "smooth-motion.fluxmotion",
-    "version":  "0.1.1-preview",
-    "displayName":  "Smooth Motion (FluxMotion 0.1.1-preview)",
+    "version":  "0.1.5-preview",
+    "displayName":  "Smooth Motion (FluxMotion 0.1.5-preview)",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
                       "Sm86",
@@ -15,7 +15,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "16cf787bf438951748302208983c3a3c7672eabd3accc54b4cd8c0e36b66668c",
+                      "sha256":  "bb9c5372234784c3239237ebf77323dabcf8787a13cedd5db0f4d43d44561ae9",
                       "size":  108544
                   },
                   {
@@ -24,7 +24,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "ca465985dc3d921eac7dea5fbd5e8b4abc28f78928b562e77b872d11059c64c5",
+                      "sha256":  "bc59e3907ff9acbc6d9085b30d33bddfd4c8f116446f7f06c8194a59afa01635",
                       "size":  121344
                   },
                   {
@@ -33,7 +33,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "89ff0b50d0d1836faeca5932fd7facb69c2e1724ad295d18d45a180b221740f3",
+                      "sha256":  "cae1c51ac3f37d1200abb7250eeedbb3a98a559d62cff268a3503426ff468cdf",
                       "size":  108544
                   },
                   {
@@ -42,7 +42,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "4819ee30ed60279f41e10d7a0660751a140f70cdd631f357f8a6f7257ff76531",
+                      "sha256":  "2bb418dbeace51b6a7f83b670b856372d3332444b64200e98864a3c954bafb5c",
                       "size":  128000
                   },
                   {
@@ -51,7 +51,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "3e5e43d45736e44a0cacb9b7359f6182c7eff56b9f753e6da7ebde2762d91b70",
+                      "sha256":  "2aec152862bf433e6a4e1f55d36dded5e52e87ef729d4b2b9da345b1bb223f7b",
                       "size":  107520
                   },
                   {
@@ -60,7 +60,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "02d6f9fceda598009e21119f0cab4e56784f6f397e84b97d3e76885de5fc3448",
+                      "sha256":  "cd8f05e75b80fa3a2b453b770722137c7a6996de6b12c3fe6223969a14a287b8",
                       "size":  106496
                   },
                   {
@@ -69,7 +69,7 @@
                       "role":  "proxy",
                       "required":  true,
                       "proxySlot":  true,
-                      "sha256":  "02d6f9fceda598009e21119f0cab4e56784f6f397e84b97d3e76885de5fc3448",
+                      "sha256":  "cd8f05e75b80fa3a2b453b770722137c7a6996de6b12c3fe6223969a14a287b8",
                       "size":  106496
                   },
                   {
@@ -78,8 +78,8 @@
                       "role":  "runtime",
                       "required":  true,
                       "proxySlot":  false,
-                      "sha256":  "53a8f0ea015dba3cc3dc3d832148b59c4d13b9f928b00d5a508f82c984b2e495",
-                      "size":  532480
+                      "sha256":  "1fa6806d936e857aac7994b15c7fb7f4186de781c1996697c285477a5dd952aa",
+                      "size":  558080
                   }
               ],
     "steps":  [
@@ -98,8 +98,8 @@
                 "target":  "fluxmotion.ini",
                 "template":  "fluxmotion.ini",
                 "mode":  "merge",
-                "templateSha256":  "6a5393fab976ad17f1ce630d1d8c312272533a7357e675871cde027b84fc9449",
-                "templateSize":  583,
+                "templateSha256":  "3db8a9c8f53dfc9983d32cef30f3c22100f0a00c238db3cc037ee31cbdd02abd",
+                "templateSize":  1765,
                 "stockValues":  [
                                     {
                                         "section":  "General",

@@ -1,16 +1,16 @@
 {
-  "version": "2.6.11",
-  "notes": "【更新】\n1.Smooth Motion 提供两种项目的选择：补回2.6.10移除的pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version，现在可以自由选择Fluxmotion与原来的项目",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.11",
+  "version": "2.6.13",
+  "notes": "# 更新\n\n1. 内置 FluxMotion 基线版本升级至最新 `v0.1.5-preview`\n\n# 修复\n\n1. 修复部署 FluxMotion 后在《荒野大镖客 2》等游戏中不生效的问题",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.13",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.11-win-Setup.exe",
-    "size": 232997893,
-    "sha256": "05795C05F531045212CD48074B77665EB64D509EF841CBB1FA3EC8F7C2B09BA9",
+    "name": "FrameGenManagerNext-2.6.13-win-Setup.exe",
+    "size": 232999768,
+    "sha256": "B1490ECF5051BA79030A91572378D0DC89F6662F4BC5F11E4AFBF34541882A42",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.11/FrameGenManagerNext-2.6.11-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.11/FrameGenManagerNext-2.6.11-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.11/FrameGenManagerNext-2.6.11-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.11/FrameGenManagerNext-2.6.11-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe"
     ]
   }
 }

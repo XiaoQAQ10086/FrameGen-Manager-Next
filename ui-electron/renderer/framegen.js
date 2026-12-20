@@ -86,6 +86,19 @@ export function refreshFramegenModes(root = null) {
       button.disabled = meta.blocked;
       if (meta.blocked) button.title = meta.blockedTitle;
       else button.removeAttribute('title');
+      const wantConfig = meta.deployed && meta.framegen !== 'outdated';
+      const existingConfig = $('[data-action="config"]', card);
+      if (wantConfig && !existingConfig) {
+        const cfgBtn = document.createElement('button');
+        cfgBtn.className = 'btn small';
+        cfgBtn.dataset.action = 'config';
+        cfgBtn.dataset.id = game.id;
+        cfgBtn.type = 'button';
+        cfgBtn.textContent = t('framegenConfigButton');
+        button.after(cfgBtn);
+      } else if (!wantConfig && existingConfig) {
+        existingConfig.remove();
+      }
     }
   }
   return true;
@@ -128,7 +141,7 @@ function renderSpoofPanel() {
     <div class="kv2 spoof-name"><span>${t('gpuSpoofDriverRecord')}</span><b class="badge" title="${esc(driver)}">${esc(driver)}</b></div>
     <p class="hint">${hasAdapter ? t('gpuSpoofAdminWarning') : t('gpuSpoofNoAdapter')}</p>
     <div class="spoof-picker">
-      <select data-role="spoof-preset" ${hasAdapter ? '' : 'disabled'}>${presets.map((preset) => `<option>${esc(preset)}</option>`).join('')}</select>
+      <select data-role="spoof-preset" ${hasAdapter ? '' : 'disabled'}>${presets.map((preset) => `<option value="${esc(preset)}">${esc(preset)}</option>`).join('')}</select>
       <button class="btn primary wide" data-action="spoof-apply" type="button" ${hasAdapter ? '' : `disabled title="${esc(t('gpuSpoofNoAdapter'))}"`}>${t('gpuSpoofApply')}</button>
     </div>
     <button class="btn wide" data-action="spoof-restore" type="button" ${applied ? '' : 'disabled'}>${t('gpuSpoofRestoreDriver')}</button>`;
@@ -158,6 +171,9 @@ function cardBadgesMarkup(game, mode) {
   const stateBadge = meta.deployed && assetVersion
     ? `${stateText} ${t('assetVersionLabel')}：${assetVersion}`
     : stateText;
+  const deployedProxy = meta.deployed
+    ? (mode.framegenOptions?.proxySlot || (mode.proxies || []).find((entry) => entry.ownedByFramegen)?.module || '')
+    : '';
   const occupied = (mode.proxies || []).filter((entry) => !entry.ownedByFramegen);
   return `
     <span class="badge">${esc(sourceLabel(game.source))}</span>
@@ -165,6 +181,7 @@ function cardBadgesMarkup(game, mode) {
     ${meta.deployed
       ? `<span class="badge state ${stateClass}">${esc(stateBadge)}</span>`
       : (meta.modesPending ? `<span class="badge dim">${esc(t('libraryStatusLoading'))}</span>` : '')}
+    ${deployedProxy ? `<span class="badge dim">${esc(deployedProxy)}</span>` : ''}
     ${meta.smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
     ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
     ${meta.anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}`;
@@ -189,6 +206,7 @@ function cardMarkup(game, index) {
       <div class="gpath" title="${esc(prettyPath(game.targetDirectory))}">${esc(prettyPath(game.targetDirectory))}</div>
       <div class="gactions">
         <button class="btn small ${meta.deployed ? 'danger' : 'success'}" data-action="${meta.action}" data-id="${esc(game.id)}" type="button" ${meta.blocked ? 'disabled' : ''} ${meta.blocked ? `title="${esc(meta.blockedTitle)}"` : ''}>${esc(meta.label)}</button>
+        ${meta.deployed && meta.framegen !== 'outdated' ? `<button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${esc(t('framegenConfigButton'))}</button>` : ''}
         <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${t('openFolder')}" aria-label="打开文件夹">${folderIcon}</button>
@@ -245,7 +263,7 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         if (!ok) return;
         await call('library.remove', { gameId: game.id });
         await refresh();
-      } else if (action === 'deploy' && game) {
+      } else if ((action === 'deploy' || action === 'config') && game) {
         const { openDeployDialog } = await import('./deploy.js');
         openDeployDialog(game, refresh);
       } else if (action === 'restore' && game) {

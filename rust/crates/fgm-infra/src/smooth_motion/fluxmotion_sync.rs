@@ -109,7 +109,7 @@ impl FluxMotionSync {
                 continue;
             }
 
-            let item = sync_one(&target, &mut manifest, pack_dir, pack, &store);
+            let item = sync_one(&target, &mut manifest, pack_dir, pack, &store, paths);
             if item.status == "updated" {
                 any_updated = true;
             }
@@ -129,6 +129,7 @@ fn sync_one(
     pack_dir: &Path,
     pack: &AssetPack,
     store: &BackupStore,
+    paths: &AppPaths,
 ) -> FluxMotionSyncItem {
     let old_version = manifest.pack_version.clone();
     let new_version = pack.version.clone();
@@ -227,6 +228,13 @@ fn sync_one(
             new_version,
             format!("{:?}", error.code),
         );
+    }
+
+    // Clear any pre-2.6.13 NVIDIA DRS Smooth Motion override for this FluxMotion game.
+    let sm_store = super::SmProfileStore::new(paths.backups().join("sm-profiles"));
+    if let Ok(Some(record)) = sm_store.load(target) {
+        let exe = Path::new(&record.exe_path);
+        let _ = super::SmoothMotionService::restore(&record.game, exe, paths.root());
     }
 
     FluxMotionSyncItem {

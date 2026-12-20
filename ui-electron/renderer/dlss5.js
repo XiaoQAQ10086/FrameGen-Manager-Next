@@ -11,6 +11,7 @@ import {
   buildProxySelectState,
   dlss5ActionMeta,
   formatConflictSummary,
+  isDlss5Deployed,
   tileStateTag,
 } from './dlss5-state.js';
 
@@ -128,6 +129,7 @@ function renderWall(root) {
             <span class="name" title="${esc(game.name)}">${esc(game.name)}</span>
             <span class="tag">${esc(t('dlss5ApiLabel', { api: apiLabel(game.graphicsApi) }))}</span>
             <span class="tag ${tileStateTag(reply, t)[0]}">${esc(tileStateTag(reply, t)[1])}</span>
+            ${isDlss5Deployed(reply) && reply?.proxyModule ? `<span class="tag">${esc(reply.proxyModule)}</span>` : ''}
           </span>
         </div>`;
     })

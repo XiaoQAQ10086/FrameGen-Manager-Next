@@ -127,20 +127,26 @@ export function renderSmGameCard(game, { status, mode, selectedEngine }) {
   const rawComponent = mode.smoothMotionComponent || 'notDeployed';
   const missing = mode.smoothMotionFilesOk === false && rawComponent !== 'notDeployed';
   const component = missing ? 'partial' : rawComponent;
-  const enabled = status.enabled === true;
+  const drsEnabled = status.enabled === true;
   const framegenOn = (mode.framegen || 'notDeployed') !== 'notDeployed';
   const anrOn = (mode.anr || 'notDeployed') !== 'notDeployed';
   const deployedEngine = mode.smoothMotionEngine
     ? normalizeSmEngine(mode.smoothMotionEngine)
     : null;
   const isDeployed = rawComponent !== 'notDeployed';
+  const isFluxActive = deployedEngine === 'fluxmotion' && isDeployed;
+  const enabled = isFluxActive ? true : drsEnabled;
+  const showDriverBadge = !missing
+    && (deployedEngine === 'legacy' || (!isDeployed && selectedEngine === 'legacy'));
   const outdatedFlux = deployedEngine === 'fluxmotion' && component === 'outdated';
   const canSwitch = !missing && isDeployed && deployedEngine && deployedEngine !== selectedEngine;
   const showConfig = deployedEngine === 'fluxmotion' || (!isDeployed && selectedEngine === 'fluxmotion');
   const conflict = framegenOn || anrOn;
   const blocked = !missing && conflict && !enabled;
   const blockedTitle = framegenOn ? t('smFrameGenConflict') : t('anrConflict');
-  const proxySlot = deployedEngine === 'fluxmotion' ? (mode.smoothMotionOptions?.proxySlot || '') : '';
+  const proxySlot = deployedEngine === 'fluxmotion'
+    ? (mode.smoothMotionOptions?.proxySlot || 'version.dll')
+    : (deployedEngine === 'legacy' ? 'version.dll' : '');
   const installedVersion = mode.smoothMotionVersion || '';
   const engineBadge = deployedEngine === 'fluxmotion'
     ? t('smEngineBadgeFluxmotion')
@@ -160,14 +166,14 @@ export function renderSmGameCard(game, { status, mode, selectedEngine }) {
             ${engineBadge ? `<span class="badge mode">${esc(engineBadge)}</span>` : ''}
             ${installedVersion ? `<span class="badge dim">${esc(installedVersion)}</span>` : ''}
             ${proxySlot ? `<span class="badge dim">${esc(proxySlot)}</span>` : ''}
-            ${missing ? '' : (enabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`)}
+            ${showDriverBadge ? (drsEnabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`) : ''}
             ${framegenOn ? `<span class="badge danger">${t('smFrameGenConflict')}</span>` : ''}
             ${anrOn ? `<span class="badge danger">${t('anrConflict')}</span>` : ''}
           </div>
         </div>
       </div>
       <div class="gpath" title="${esc(prettyPath(game.targetDirectory))}">${esc(prettyPath(game.targetDirectory))}</div>
-      ${status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
+      ${!isFluxActive && status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
       ${(status.profiles || []).length ? `<div class="hint">${t('smProfileLabel')}: ${esc(status.profiles.join(' / '))}</div>` : ''}
       <div class="gactions">
         <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing ? t('restore') : (enabled ? t('smDisable') : t('smEnable'))}</button>

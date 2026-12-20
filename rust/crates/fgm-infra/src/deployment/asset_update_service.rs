@@ -103,8 +103,11 @@ impl AssetUpdateService {
             if effective == "smooth-motion"
                 && manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID)
             {
-                // FluxMotion upgrades are triggered explicitly via one-click
-                // incremental game sync so user `fluxmotion.ini` is preserved.
+                // Pre-2.6.13 builds wrote NVIDIA DRS Smooth Motion = 1 for
+                // FluxMotion games, which conflicts with FluxMotion's in-process
+                // activation. Clear any leftover DRS record automatically while
+                // keeping user `fluxmotion.ini` intact for one-click game sync.
+                clear_leftover_fluxmotion_drs(&target, paths);
                 continue;
             }
             let Some(pack_id) = pack_id(effective, &manifest) else {
@@ -270,6 +273,15 @@ fn pack_id(family: &str, manifest: &DeploymentManifest) -> Option<String> {
         "reframework" => Some("reframework".to_string()),
         _ => None,
     }
+}
+
+fn clear_leftover_fluxmotion_drs(target: &Path, paths: &AppPaths) {
+    let store = crate::smooth_motion::SmProfileStore::new(paths.backups().join("sm-profiles"));
+    let Ok(Some(record)) = store.load(target) else {
+        return;
+    };
+    let exe = Path::new(&record.exe_path);
+    let _ = crate::smooth_motion::SmoothMotionService::restore(&record.game, exe, paths.root());
 }
 
 fn bundled_pack(pack_id: &str) -> Option<(String, PathBuf)> {

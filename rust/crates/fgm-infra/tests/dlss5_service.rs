@@ -464,6 +464,14 @@ fn uninstall_without_a_manifest_removes_matching_pack_files() {
             fs::copy(source, destination).unwrap();
         }
     }
+    let mut staged_pack: serde_json::Value =
+        serde_json::from_slice(&fs::read(staged.join("pack.json")).unwrap()).unwrap();
+    staged_pack["version"] = serde_json::Value::String("99.0.0".to_string());
+    fs::write(
+        staged.join("pack.json"),
+        serde_json::to_vec_pretty(&staged_pack).unwrap(),
+    )
+    .unwrap();
     let previous = std::env::var_os("FGM_PACKS_DIR");
     unsafe { std::env::set_var("FGM_PACKS_DIR", &packs) };
     fs::write(fixture.target.join("shader.fx"), b"shader").unwrap();

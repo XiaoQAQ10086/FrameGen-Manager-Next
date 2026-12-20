@@ -260,10 +260,13 @@ function bind(root) {
       } else if (action === 'sync-one' && game) {
         await syncGames(root, game.targetDirectory);
       } else if (action === 'config' && game) {
+        const mode = modes[game.id] || {};
+        const fluxActive = mode.smoothMotionEngine === 'fluxmotion'
+          && (mode.smoothMotionComponent || 'notDeployed') !== 'notDeployed';
         await openSmConfigModal({
           game,
-          mode: modes[game.id] || {},
-          enabled: statusFor(game).enabled === true,
+          mode,
+          enabled: fluxActive || statusFor(game).enabled === true,
           onChanged: () => refreshAll(root),
         });
       } else if (action === 'enable' && game) {

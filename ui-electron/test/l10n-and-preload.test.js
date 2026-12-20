@@ -31,3 +31,19 @@ test('preload feedbackHistory forwards payload argument', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '..', 'preload.js'), 'utf8');
   assert.match(source, /feedbackHistory:\s*\(payload\)\s*=>\s*ipcRenderer\.invoke\('fgm:feedbackHistory',\s*payload\)/);
 });
+
+test('deploy.js declares explicit value attributes on all proxy options so auto labels cannot corrupt proxySlot', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'renderer', 'deploy.js'), 'utf8');
+  const proxyBlock = source.match(/<select data-option="proxy">([\s\S]*?)<\/select>/);
+  assert.ok(proxyBlock, 'expected proxy <select> in deploy.js');
+  const options = [...proxyBlock[1].matchAll(/<option\b([^>]*)>/g)];
+  assert.equal(options.length, 6);
+  for (const [, attrs] of options) {
+    assert.match(attrs, /\bvalue="[a-z0-9]+\.dll"/i, `missing explicit value attribute on proxy option: <option${attrs}>`);
+  }
+});
+
+test('dlss5.js imports isDlss5Deployed used during wall rendering', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'renderer', 'dlss5.js'), 'utf8');
+  assert.match(source, /import\s*\{[\s\S]*\bisDlss5Deployed\b[\s\S]*\}\s*from\s*'\.\/dlss5-state\.js';/);
+});

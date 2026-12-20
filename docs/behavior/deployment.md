@@ -197,7 +197,7 @@ fgm-next inspect <target-dir> --family <id> [--pack-dir <dir>] [--data-dir <dir>
 - `inspect` 只读输出 `NotDeployed/Installed/Outdated/Partial/Conflict/InstalledWithoutManifest` 和明细。
 - `--data-dir` 不传时使用 `AppPaths::create_default`（`FGM_DATA_DIR` / `portable.flag` / `%LOCALAPPDATA%`）。
 
-UI：点击“部署”打开选项面板（代理入口、帧生成引擎、生成帧倍率、一致性档位、加速模式、DLSS-G 预设、超分、DLSS 光线重建；`XeSS` 时额外显示光流分辨率与无 HUD 输入，倍率收敛为 2X/3X/4X）。生成帧倍率提供 2X/3X/4X/5X/6X；选 XeSS 时 5X/6X 置灰，若已选会回落 4X，后端同时校验 `{1,2,3,4,5}` 并在 XeSS 下把 4/5 夹到 3。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。
+UI：点击“部署”或已部署游戏卡片上的“配置”按钮可打开选项面板（图形 API、代理入口、帧生成引擎、生成帧倍率、一致性档位、加速模式、DLSS-G 预设、超分、DLSS 光线重建；`XeSS` 时额外显示光流分辨率与无 HUD 输入，倍率收敛为 2X/3X/4X）。打开弹窗时通过 `proxyStatus`（结合 `PeImports` 读取渲染 EXE 及同目录引擎 DLL 导入表与占用避让、以及 `GraphicsApiDetector`）自动判断推荐代理入口与图形 API，并在软件自动判断的选项前加 `（自动）` 标注且自动选中；已被其他功能占用的槽位灰显并标出占用者。已部署游戏卡片在“已部署”徽章旁直接展示当前部署的代理入口（如 `version.dll`），并提供“配置”按钮随时查看已部署选项或直接重新部署，无需先还原。确认后把选项以 `ini` 覆盖传给 Rust 部署，并写入 manifest options（`ini.<Section>.<Key>`）；再次打开弹窗会按已部署选项预填。
 
 部署弹窗：绿色“部署”按钮；不提供“取消”按钮（右上角关闭或点遮罩退出）；“还原”只有在当前游戏的部署状态可还原、且所选目标目录与部署目录一致时才启用，否则显示灰色锁定。游戏卡片的主动作在部署成功后从“部署”变为“还原”；已部署徽章显示 `已部署 资产版本：<packVersion>`。
 

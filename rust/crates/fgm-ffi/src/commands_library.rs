@@ -444,6 +444,10 @@ pub(crate) fn forget(request: &str) -> Result<Value, AppError> {
 struct ProxyStatusRequest {
     target_dir: String,
     #[serde(default)]
+    game_exe: Option<String>,
+    #[serde(default)]
+    avoid_dinput8: bool,
+    #[serde(default)]
     data_dir: Option<String>,
 }
 
@@ -452,6 +456,19 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
     let target = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     let entries = ProxyStatus::inspect(&target, &paths.backups())?;
+    let exe = request
+        .game_exe
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(Path::new)
+        .and_then(|path| absolute(path).ok())
+        .or_else(|| fgm_infra::library::render_exe_for_target(&paths, &target));
+    let rec = fgm_infra::deployment::recommend_framegen_proxy(
+        &target,
+        exe.as_deref(),
+        &entries,
+        request.avoid_dinput8,
+    );
     Ok(json!({
         "ok": true,
         "proxies": entries.iter().map(|entry| json!({
@@ -460,6 +477,9 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
             "ownedByFramegen": entry.owned_by_framegen,
             "isReShade": entry.is_reshade,
         })).collect::<Vec<Value>>(),
+        "recommendedProxy": rec.recommended_proxy,
+        "importedProxies": rec.imported_proxies,
+        "detectedApi": rec.detected_api,
     }))
 }
 

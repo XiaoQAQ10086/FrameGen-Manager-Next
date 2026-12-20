@@ -1,8 +1,38 @@
 import {
-  $, apiLabel, call, esc, hideProgress, prettyPath, showProgress, state, toast,
+  $, call, esc, hideProgress, prettyPath, proxyOwnerLabel, showProgress, state, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
+
+const API_BASE_LABELS = {
+  dx12: 'DX12',
+  dx11: 'DX11',
+  dx10: 'DX10',
+  dx9: 'DX9',
+  vulkan: 'Vulkan',
+  opengl: 'OpenGL',
+};
+
+function autoLabel(value) {
+  return t('deployAutoPrefix', { value });
+}
+
+function applyApiLabels(modal, detectedApi, allowAutoSelect) {
+  const select = $('[data-option="graphicsApi"]', modal);
+  if (!select) return;
+  const detected = String(detectedApi || '').toLowerCase();
+  const hasDetected = Boolean(detected && detected !== 'unknown' && API_BASE_LABELS[detected]);
+  for (const option of select.options) {
+    const key = option.value.toLowerCase();
+    const base = API_BASE_LABELS[key] || t('smUnknown');
+    option.textContent = hasDetected && key === detected ? autoLabel(base) : base;
+  }
+  if (hasDetected && allowAutoSelect) {
+    select.value = detected;
+  } else {
+    select.value = select.value;
+  }
+}
 
 export async function restoreGame(game, refresh) {
   showProgress(t('restore'));
@@ -75,10 +105,10 @@ export function openDeployDialog(game, refresh) {
           <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
         </select></div></label>
         <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-option="proxy">
-          <option>version.dll</option><option>winmm.dll</option><option>dbghelp.dll</option>
-          <option>dinput8.dll</option><option>dxgi.dll</option><option>d3d12.dll</option>
+          <option value="version.dll">version.dll</option><option value="winmm.dll">winmm.dll</option><option value="dbghelp.dll">dbghelp.dll</option>
+          <option value="dinput8.dll">dinput8.dll</option><option value="dxgi.dll">dxgi.dll</option><option value="d3d12.dll">d3d12.dll</option>
         </select></div></label>
-        <label><span>${t('optionEngine')}</span><div class="select-wrap"><select data-option="engine"><option>DLSS</option><option>XeSS</option></select></div></label>
+        <label><span>${t('optionEngine')}</span><div class="select-wrap"><select data-option="engine"><option value="DLSS">DLSS</option><option value="XeSS">XeSS</option></select></div></label>
         <label><span>${t('optionFrames')}</span><div class="select-wrap"><select data-option="frames"><option value="5">6X</option><option value="4">5X</option><option value="3" selected>4X</option><option value="2">3X</option><option value="1">2X</option></select></div></label>
         <label data-dlss-only><span>${t('optionFgMode')}</span><div class="select-wrap"><select data-option="dlssgMode"><option value="Quality" selected>${t('optionFgModeQuality')}</option><option value="Performance">${t('optionFgModePerformance')}</option></select></div></label>
         <label><span>${t('optionOptimized')}</span><div class="select-wrap"><select data-option="optimized"><option value="0">${t('optionOptimized0')}</option><option value="1" selected>${t('optionOptimized1')}</option><option value="2">${t('optionOptimized2')}</option><option value="3">${t('optionOptimized3')}</option></select></div></label>
@@ -86,15 +116,15 @@ export function openDeployDialog(game, refresh) {
         <label><span>${t('optionSuperResolution')}</span><div class="select-wrap"><select data-option="superResolution"><option value="Off">${t('optionOff')}</option><option value="Auto-PERF">${t('optionSrAutoPerf')}</option><option value="Auto-INT8">${t('optionSrAutoInt8')}</option><option value="M-PERF">M-PERF</option><option value="L-PERF">L-PERF</option><option value="M-INT8">M-INT8</option><option value="L-INT8">L-INT8</option><option value="M-FP16">M-FP16</option><option value="L-FP16">L-FP16</option></select></div></label>
         <label><span>${t('optionRayReconstruction')}</span><div class="select-wrap"><select data-option="rayReconstruction"><option value="Off">${t('optionOff')}</option><option value="Performance">${t('optionRrPerformance')}</option><option value="Mixed">${t('optionRrMixed')}</option></select></div></label>
         <label data-xess class="hidden"><span>${t('optionFgMode')}</span><div class="select-wrap"><select data-option="xessMode"><option value="Quality" selected>${t('optionFgModeQuality')}</option><option value="Performance">${t('optionFgModePerformance')}</option></select></div></label>
-        <label data-xess class="hidden"><span>${t('optionFlowResolution')}</span><div class="select-wrap"><select data-option="xessFlow"><option>Coarse</option><option selected>Middle</option><option>Fine</option><option>CoarseAt4K</option></select></div></label>
-        <label data-xess class="hidden"><span>${t('optionUseHudless')}</span><div class="select-wrap"><select data-option="xessHudless"><option>Auto</option><option value="1">1</option><option value="0">0</option></select></div></label>
+        <label data-xess class="hidden"><span>${t('optionFlowResolution')}</span><div class="select-wrap"><select data-option="xessFlow"><option value="Coarse">Coarse</option><option value="Middle" selected>Middle</option><option value="Fine">Fine</option><option value="CoarseAt4K">CoarseAt4K</option></select></div></label>
+        <label data-xess class="hidden"><span>${t('optionUseHudless')}</span><div class="select-wrap"><select data-option="xessHudless"><option value="Auto">Auto</option><option value="1">1</option><option value="0">0</option></select></div></label>
       </div>
       <p class="option-note hidden" data-xess-note>${t('deployXeSSNote')}</p>
       <footer class="modal-foot">
         <span class="muted small">${t('deployCloseGameHint')}</span>
         <div class="foot-actions">
           <button class="btn" data-restore type="button" ${deployed ? '' : 'disabled'}>${t('restore')}</button>
-          <button class="btn success" data-deploy type="button">${t('deploy')}</button>
+          <button class="btn success" data-deploy type="button">${deployed ? t('deployApplyAgain') : t('deploy')}</button>
         </div>
       </footer>
     </section>`,
@@ -142,7 +172,11 @@ export function openDeployDialog(game, refresh) {
     const match = select ? [...select.options].find((option) => option.value === String(value)) : null;
     if (match) select.value = match.value;
   };
-  restoreOption('graphicsApi', String(game.graphicsApi || 'unknown').toLowerCase());
+  const initialApi = String(game.graphicsApi || 'unknown').toLowerCase();
+  restoreOption('graphicsApi', initialApi);
+  if (initialApi && initialApi !== 'unknown') {
+    applyApiLabels(modal, initialApi, false);
+  }
   restoreOption('proxy', saved.proxySlot);
   restoreOption('engine', saved['ini.FrameGeneration.Engine']);
   restoreOption('frames', saved['ini.FrameGeneration.MaxGeneratedFrames']);
@@ -156,9 +190,11 @@ export function openDeployDialog(game, refresh) {
   restoreOption('xessHudless', saved['ini.XeSSFG.UseHudless']);
   const engineSelect = $('[data-option="engine"]', modal);
   if (engineSelect) engineSelect.onchange = syncXess;
+  let userChangedApi = false;
   const apiSelect = $('[data-option="graphicsApi"]', modal);
   if (apiSelect) {
     apiSelect.onchange = async () => {
+      userChangedApi = true;
       try {
         await call('library.setGraphicsApi', { gameId: game.id, api: apiSelect.value });
         game.graphicsApi = apiSelect.value;
@@ -170,23 +206,59 @@ export function openDeployDialog(game, refresh) {
     };
   }
   syncXess();
-  call('proxyStatus', { targetDir: game.targetDirectory })
+  const reframeworkAuto = Boolean(state.settings?.autoInstallReframework)
+    && mode.engine === 'reEngine';
+  call('proxyStatus', {
+    targetDir: game.targetDirectory,
+    gameExe: game.renderExe || '',
+    avoidDinput8: reframeworkAuto,
+  })
     .then((reply) => {
-      const mode = state.modes[game.id] || {};
-      const reframeworkAuto = Boolean(state.settings?.autoInstallReframework)
-        && mode.engine === 'reEngine';
-      const occupied = new Set((reply.proxies || [])
-        .filter((entry) => !entry.ownedByFramegen)
-        .map((entry) => String(entry.module).toLowerCase()));
+      if (!modal.isConnected) return;
+      const detectedApi = String(reply.detectedApi || '').toLowerCase();
+      if (detectedApi && detectedApi !== 'unknown') {
+        applyApiLabels(modal, detectedApi, !userChangedApi && initialApi === 'unknown');
+      }
+      const occupiedOwners = new Map();
+      for (const entry of reply.proxies || []) {
+        if (!entry.ownedByFramegen) {
+          occupiedOwners.set(String(entry.module).toLowerCase(), entry.owner);
+        }
+      }
       const select = $('[data-option="proxy"]', modal);
       if (!select) return;
-      [...select.options].forEach((option) => {
+      const recommended = String(reply.recommendedProxy || '').toLowerCase();
+      let autoSlot = recommended;
+      if (!autoSlot) {
+        const firstFree = [...select.options].find((opt) => {
+          const name = opt.value.toLowerCase();
+          return !occupiedOwners.has(name) && !(reframeworkAuto && name === 'dinput8.dll');
+        });
+        autoSlot = firstFree ? firstFree.value.toLowerCase() : '';
+      }
+      for (const option of select.options) {
         const name = option.value.toLowerCase();
-        option.disabled = occupied.has(name) || (reframeworkAuto && name === 'dinput8.dll');
-      });
-      if (select.selectedOptions[0]?.disabled) {
+        const owner = occupiedOwners.get(name);
+        const refBlocked = reframeworkAuto && name === 'dinput8.dll';
+        option.disabled = Boolean(owner) || refBlocked;
+        if (owner) {
+          option.textContent = `${option.value} · ${proxyOwnerLabel(owner)}`;
+        } else if (refBlocked) {
+          option.textContent = `${option.value} · REFramework`;
+        } else if (autoSlot && name === autoSlot) {
+          option.textContent = autoLabel(option.value);
+        } else {
+          option.textContent = option.value;
+        }
+      }
+      if (!deployed && autoSlot) {
+        const autoOpt = [...select.options].find((opt) => opt.value.toLowerCase() === autoSlot && !opt.disabled);
+        if (autoOpt) select.value = autoOpt.value;
+      } else if (select.selectedOptions[0]?.disabled) {
         const free = [...select.options].find((option) => !option.disabled);
         if (free) select.value = free.value;
+      } else {
+        select.value = select.value;
       }
     })
     .catch(() => {});

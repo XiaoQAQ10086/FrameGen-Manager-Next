@@ -116,6 +116,7 @@ function cardMarkup(game, index) {
   const blocked = !packageInfo || (conflict && !deployed);
   const blockedTitle = !packageInfo ? t('anrPackageMissing') : (framegenOn ? t('framegenConflict') : t('smConflict'));
   const anrVersion = mode.anrVersion || mode.anrPackVersion;
+  const anrProxy = deployed ? ((mode.proxies || []).find((entry) => entry.owner === 'anr')?.module || '') : '';
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
   const cover = state.covers[game.id];
   return `
@@ -130,6 +131,7 @@ function cardMarkup(game, index) {
             <span class="badge">${esc(sourceLabel(game.source))}</span>
             <span class="badge">${esc(apiLabel(game.graphicsApi))}</span>
             ${deployed ? `<span class="badge ${anr === 'installed' ? 'ok' : (anr === 'conflict' ? 'danger' : 'warn')}">${esc(`${anrLabel(anr)}${anrVersion ? ` ${t('assetVersionLabel')}：${anrVersion}` : ''}`)}</span>` : ''}
+            ${anrProxy ? `<span class="badge dim">${esc(anrProxy)}</span>` : ''}
             ${framegenOn ? `<span class="badge danger">${esc(t('framegenConflict'))}</span>` : ''}
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
             ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
@@ -174,6 +176,7 @@ async function chooseProxy(game) {
     toast(t('anrProxyHint'), 'error');
     return null;
   }
+  free.label = t('deployAutoPrefix', { value: free.name });
   return new Promise((resolve) => {
     let settled = false;
     const finish = (value) => {
