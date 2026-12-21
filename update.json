@@ -1,16 +1,16 @@
 {
-  "version": "2.6.13",
-  "notes": "# 更新\n\n1. 内置 FluxMotion 基线版本升级至最新 `v0.1.5-preview`\n\n# 修复\n\n1. 修复部署 FluxMotion 后在《荒野大镖客 2》等游戏中不生效的问题",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.13",
+  "version": "2.6.14",
+  "notes": "#  更新\n- Smooth Motion跟进上游pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version到**SmoothMotion 3.0.0 Fix 40**详细的更新日志请参见上游\n- 升级渲染EXE目录识别准确度\n\n\n# 修复\n- 从旧版本升级上新版本后软件无法识别出旧版本部署DLL的问题\n\n\n**关于软件更新：为避免不必要的BUG建议每次软件更新前先进行一键还原**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.6.14",
   "installer": {
-    "name": "FrameGenManagerNext-2.6.13-win-Setup.exe",
-    "size": 232999768,
-    "sha256": "B1490ECF5051BA79030A91572378D0DC89F6662F4BC5F11E4AFBF34541882A42",
+    "name": "FrameGenManagerNext-2.6.14-win-Setup.exe",
+    "size": 233085362,
+    "sha256": "AE855F3AEB92062981AB9309B4EA890749DABEC6FA3B99FD568CE71DE6CB5A0E",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.13/FrameGenManagerNext-2.6.13-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.14/FrameGenManagerNext-2.6.14-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.14/FrameGenManagerNext-2.6.14-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.14/FrameGenManagerNext-2.6.14-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.6.14/FrameGenManagerNext-2.6.14-win-Setup.exe"
     ]
   }
 }

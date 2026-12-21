@@ -1,6 +1,7 @@
 pub mod asset_update_service;
 pub mod backup_store;
 pub mod batch_restore;
+pub mod deploy_prefs;
 pub mod deployment_engine;
 pub mod deployment_file;
 pub mod deployment_inspection;
@@ -28,6 +29,7 @@ pub use batch_restore::{
     BatchRestoreGame, BatchRestoreInventory, BatchRestoreItem, BatchRestoreItemResult,
     BatchRestoreReport, BatchRestoreService, BatchRestoreSystemItem, BatchRestoreTarget,
 };
+pub use deploy_prefs::DeployPrefs;
 pub use deployment_engine::DeploymentEngine;
 pub use deployment_file::DeploymentFile;
 pub use deployment_inspection::DeploymentInspection;

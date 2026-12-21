@@ -643,7 +643,7 @@
   "smEngineFluxmotion": "FluxMotion",
   "smEngineUpdatePolicyLabel": "更新方式",
   "smEngineLegacyHint": "原版 Smooth Motion 随安装包内置，不做在线增量更新，需配合 616.64 / 617.42 驱动；切换到 FluxMotion 可不限驱动版本并支持在线增量更新。",
-  "smLegacyNotesBody": "使用原版 Smooth Motion 组件（RTX 30 自动使用 1.0.0，RTX 20 自动使用 2.8.5）并自动配置 NVIDIA 驱动参数，要求驱动 616.64 或 617.42。请勿用于带反作弊的网络游戏。",
+  "smLegacyNotesBody": "使用原版 Smooth Motion 3.0.0 Fix 40 统一组件（原生支持 RTX 20 Turing SM 7.5 与 RTX 30+ Driver Neural，零驱动 DRS 写入、免重启、兼容 616.xx / 617.42 / 621.xx 及更新驱动，支持 DX11 / DX12 / Vulkan）。请勿用于带反作弊的网络游戏。",
   "smEngineBadgeLegacy": "原版 SM",
   "smEngineBadgeFluxmotion": "FluxMotion",
   "smSwitchToLegacy": "切至原版 SM",

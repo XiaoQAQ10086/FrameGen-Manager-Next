@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use crate::deployment::{BackupStore, RestoreReport};
-use crate::packs::FLUXMOTION_PACK_ID;
 use crate::paths::AppPaths;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::gpu::GpuRoute;
@@ -9,7 +8,7 @@ use fgm_domain::gpu::GpuRoute;
 use super::sm_profile_store::SmProfileStore;
 use super::smooth_motion_change::SmoothMotionChange;
 use super::smooth_motion_components::{
-    SmoothMotionComponents, SmoothMotionDeployOptions, SmoothMotionEngine, cleanup_runtime_dirs,
+    SmoothMotionComponents, SmoothMotionDeployOptions, cleanup_runtime_dirs,
 };
 use super::smooth_motion_service::SmoothMotionService;
 
@@ -56,26 +55,17 @@ impl SmoothMotionFacade {
             paths,
         )?;
 
-        // FluxMotion activates purely in-process and must NOT write NVIDIA DRS
-        // `Smooth Motion = 1` (which causes the driver to pre-load NvPresent64
-        // before FluxMotion patches the RTX 30 SM 8.6 gate, breaking games like RDR2).
-        if options.engine == SmoothMotionEngine::FluxMotion {
-            clear_driver_profile_if_needed(game, executable, target_directory, paths);
-            return Ok(SmoothMotionChange {
-                ok: true,
-                enabled: true,
-                profile_names: Vec::new(),
-                detail: String::new(),
-            });
-        }
-
-        match SmoothMotionService::set(game, executable, true, paths.root()) {
-            Ok(change) => Ok(change),
-            Err(error) => {
-                let _ = SmoothMotionComponents::restore(target_directory, paths);
-                Err(error.with("rollback", "components"))
-            }
-        }
+        // Both FluxMotion and SmoothMotion 3.0.0 Fix 40 (unified RTX 20/30)
+        // activate purely in-process with zero NVIDIA DRS writes. Clear any
+        // leftover pre-3.0.0 / pre-2.6.13 DRS Smooth Motion override so the
+        // driver does not pre-load NvPresent64 ahead of in-process patching.
+        clear_driver_profile_if_needed(game, executable, target_directory, paths);
+        Ok(SmoothMotionChange {
+            ok: true,
+            enabled: true,
+            profile_names: Vec::new(),
+            detail: String::new(),
+        })
     }
 
     pub fn disable(
@@ -84,19 +74,14 @@ impl SmoothMotionFacade {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<SmoothMotionChange, AppError> {
-        if is_fluxmotion_deployed(target_directory, paths) {
-            let _ = remove_components(target_directory, paths)?;
-            clear_driver_profile_if_needed(game, executable, target_directory, paths);
-            return Ok(SmoothMotionChange {
-                ok: true,
-                enabled: false,
-                profile_names: Vec::new(),
-                detail: String::new(),
-            });
-        }
-        let change = SmoothMotionService::set(game, executable, false, paths.root())?;
         let _ = remove_components(target_directory, paths)?;
-        Ok(change)
+        clear_driver_profile_if_needed(game, executable, target_directory, paths);
+        Ok(SmoothMotionChange {
+            ok: true,
+            enabled: false,
+            profile_names: Vec::new(),
+            detail: String::new(),
+        })
     }
 
     pub fn restore(
@@ -109,46 +94,32 @@ impl SmoothMotionFacade {
         Ok(change)
     }
 
-    /// Restores the NVAPI profile and returns the component `RestoreReport` so
-    /// callers such as Batch Restore can surface file conflicts instead of
-    /// silently reporting success.
+    /// Restores any leftover NVAPI profile and returns the component
+    /// `RestoreReport` so callers such as Batch Restore can surface file
+    /// conflicts instead of silently reporting success.
     pub fn restore_with_report(
         game: &str,
         executable: &Path,
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<(SmoothMotionChange, RestoreReport), AppError> {
-        if is_fluxmotion_deployed(target_directory, paths) {
-            let report = remove_components(target_directory, paths)?;
-            clear_driver_profile_if_needed(game, executable, target_directory, paths);
-            return Ok((
-                SmoothMotionChange {
-                    ok: true,
-                    enabled: false,
-                    profile_names: Vec::new(),
-                    detail: format!("restored {game}"),
-                },
-                report,
-            ));
-        }
-        let change = SmoothMotionService::restore(game, executable, paths.root())?;
         let report = remove_components(target_directory, paths)?;
-        Ok((change, report))
+        clear_driver_profile_if_needed(game, executable, target_directory, paths);
+        Ok((
+            SmoothMotionChange {
+                ok: true,
+                enabled: false,
+                profile_names: Vec::new(),
+                detail: format!("restored {game}"),
+            },
+            report,
+        ))
     }
 }
 
-fn is_fluxmotion_deployed(target_directory: &Path, paths: &AppPaths) -> bool {
-    let store = BackupStore::new(paths.backups());
-    store
-        .load_manifest(SmoothMotionComponents::FAMILY, target_directory)
-        .ok()
-        .flatten()
-        .is_some_and(|manifest| manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID))
-}
-
 /// Restores or clears any leftover NVIDIA DRS Smooth Motion override (from
-/// Legacy SM or pre-2.6.13 FluxMotion builds) so the driver does not pre-load
-/// `NvPresent64.dll` ahead of FluxMotion's in-process SM 8.6 patch.
+/// pre-3.0.0 Legacy SM or pre-2.6.13 FluxMotion builds) so the driver does not
+/// pre-load `NvPresent64.dll` ahead of in-process patching.
 fn clear_driver_profile_if_needed(
     game: &str,
     executable: &Path,
@@ -274,6 +245,8 @@ mod tests {
 
     #[test]
     fn fluxmotion_enable_and_disable_do_not_create_nvidia_drs_profile_records() {
+        use super::super::smooth_motion_components::SmoothMotionEngine;
+        use crate::packs::FLUXMOTION_PACK_ID;
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

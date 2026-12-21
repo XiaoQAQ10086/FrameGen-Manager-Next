@@ -78,8 +78,8 @@
 - 启动后调用 `assets.reconcile`，先计算指纹（`backups/*/*/manifest.json` 的文件数、总字节、最新 mtime，加上当前内置 pack 的 id/version 列表）；与 `state/assets-fingerprint.json` 相同就跳过解析。程序升级导致内置 pack 版本变化时指纹也会变化，从而重新检测。
 - 只有当前内置版本**高于**已部署版本时才处理（例如部署 0.4.2、内置 0.4.3），降级或同版本不处理。
 - REFramework 直接调用 `ReframeworkService::upgrade_from` 自动原位升级：通过部署引擎写入新 pack、清理旧版本遗留文件、复用原始备份，并把 manifest 的 `PackVersion` 更新为新版本；成功后进入 `upgraded` 列表，弹窗告知旧 → 新版本。
-- 帧生成、SM、DLSS5 进入 `cleared`，由启动时的自动清除处理；弹窗列出本地化资产名、旧 → 新版本和游戏目录，提示用户手动重新部署。
+- 帧生成、SM、DLSS5 进入 `cleared`，由启动时的自动清除处理；弹窗列出本地化资产名、旧 → 新版本和游戏目录，提示用户手动重新部署。帧生成被自动清理前会通过 `DeployPrefs`（`state/framegen-last-options.json`）保留上次选用的 `proxySlot` 与 INI 选项，重新部署时自动回显，且 `assets.reconcile` 会将清理/升级汇总写入 `fgm.log`。
 - 有失败项时不保存指纹，下次启动重试；全部成功后才保存。REFramework 失败不阻塞其他资产的清除。
 - 有冲突/残留时保留 manifest，列入失败列表；运行时目录和日志按各功能清理规则处理。
 - ANR 是用户导入的外部包，不参与内置资产版本检查；但可在「资产管理」页通过 `anr.checkOnline` / `anr.download` 统一检查和下载最新在线包。
-- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号（其中原版 Smooth Motion `smooth-motion.rtx30` / `smooth-motion.rtx20` 标记为仅随包内置、不参与在线增量更新；FluxMotion `smooth-motion.fluxmotion` 允许在线增量更新），并将 DLSS5 拆分为独立「DLSS5 板块」（`dlss5.reshade`、`dlss5.gitc` 与渲染模型）；通过 `packs.check` / `packs.install` 并行检查并执行所有支持在线更新资产的增量更新，通过 `assets.revertPack` 独立回退至内置基线，更新或回退后自动再次执行 `assets.reconcile`。
+- 「资产管理」页通过 `assets.inventory`（只读元数据，不计算大文件 SHA-256）展示所有内置及已下载/导入资产的文件清单与版本号（其中原版 Smooth Motion `smooth-motion.rtx30` / `smooth-motion.rtx20` 标记为仅随包内置、不参与在线增量更新；帧生成 `framegen.sm86` 直连上游 `sdli1995/dlssg_for_sm86` GitHub Releases 抓包并执行 64 位 PE 校验、结构防线与 SHA-256 本地文件复用；FluxMotion `smooth-motion.fluxmotion` 直连 `XiaoQAQ10086/FluxMotion`；REFramework 直连 `praydog/REFramework-nightly` / `REFramework`），并将 DLSS5 拆分为独立「DLSS5 板块」（`dlss5.reshade`、`dlss5.gitc` 与渲染模型）；通过 `packs.check` / `packs.install` 并行检查并执行所有支持在线更新资产的增量更新，通过 `assets.revertPack` 独立回退至内置基线，更新或回退后自动再次执行 `assets.reconcile`。

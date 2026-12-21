@@ -5,6 +5,10 @@ mod dlss5_upstream;
 mod fluxmotion_github;
 pub mod fluxmotion_manifest;
 pub mod fluxmotion_release;
+mod framegen_github;
+pub mod framegen_release;
+#[cfg(test)]
+mod framegen_release_tests;
 mod pack_download;
 pub mod pack_index;
 pub mod pack_inventory;
@@ -21,6 +25,7 @@ pub use dlss5_release::{
 };
 pub use fluxmotion_manifest::FLUXMOTION_PACK_ID;
 pub use fluxmotion_release::FluxMotionReleaseService;
+pub use framegen_release::{FRAMEGEN_PACK_ID, FramegenReleaseService};
 pub use pack_index::{
     PackAppUpgradeRequired, PackArchiveSource, PackCheckReport, PackFileSource, PackIndex,
     PackIndexEntry, PackIndexSource, PackInstallReport, PackUpdateCandidate,

@@ -7,8 +7,9 @@ use fgm_domain::version::VERSION;
 use fgm_infra::fs::AtomicFile;
 use fgm_infra::packs::{
     DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseService, FLUXMOTION_PACK_ID,
-    FluxMotionReleaseService, PackCheckReport, PackIndexSource, PackInventoryService, PackLocator,
-    PackUpdateService, REFRAMEWORK_PACK_ID, ReframeworkReleaseService,
+    FRAMEGEN_PACK_ID, FluxMotionReleaseService, FramegenReleaseService, PackCheckReport,
+    PackIndexSource, PackInventoryService, PackLocator, PackUpdateService, REFRAMEWORK_PACK_ID,
+    ReframeworkReleaseService,
 };
 use fgm_infra::paths::AppPaths;
 use fgm_infra::settings::SettingsStore;
@@ -153,8 +154,14 @@ fn run_packs_check(
     if cancelled.load(Ordering::Relaxed) {
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
-    let (idx_res, flux_res, ref_res, dlss5_res) = std::thread::scope(|scope| {
+    let (idx_res, fg_res, flux_res, ref_res, dlss5_res) = std::thread::scope(|scope| {
         let h1 = scope.spawn(|| PackUpdateService::check(urls, VERSION, cancelled));
+        let h_fg = scope.spawn(|| {
+            if std::env::var_os("FGM_PACK_INDEX_URL").is_some() {
+                return Ok(None);
+            }
+            FramegenReleaseService::check(VERSION, paths, cancelled)
+        });
         let h2 = scope.spawn(|| {
             FluxMotionReleaseService::check(include_prerelease, VERSION, paths, cancelled)
         });
@@ -163,6 +170,8 @@ fn run_packs_check(
         let h4 = scope.spawn(|| Dlss5ReleaseService::check_components(VERSION, paths, cancelled));
         (
             h1.join()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
+            h_fg.join()
                 .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
             h2.join()
                 .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal))),
@@ -175,6 +184,7 @@ fn run_packs_check(
 
     for err in [
         idx_res.as_ref().err(),
+        fg_res.as_ref().err(),
         flux_res.as_ref().err(),
         ref_res.as_ref().err(),
         dlss5_res.as_ref().err(),
@@ -199,6 +209,21 @@ fn run_packs_check(
             PackCheckReport::default()
         }
     };
+    match fg_res {
+        Ok(Some(fg_candidate)) => {
+            any_succeeded = true;
+            report
+                .updates
+                .retain(|item| !item.id.eq_ignore_ascii_case(FRAMEGEN_PACK_ID));
+            report.updates.push(fg_candidate);
+        }
+        Ok(None) => any_succeeded = true,
+        Err(error) => {
+            if last_error.is_none() {
+                last_error = Some(error);
+            }
+        }
+    }
     match flux_res {
         Ok(Some(flux_candidate)) => {
             any_succeeded = true;
@@ -256,7 +281,14 @@ pub(crate) fn packs_install(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let operation = super::commands_operation::begin("packUpdate");
-    let result = if request.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
+    let result = if request.pack_id.eq_ignore_ascii_case(FRAMEGEN_PACK_ID)
+        && std::env::var_os("FGM_PACK_INDEX_URL").is_none()
+    {
+        FramegenReleaseService::install(VERSION, &paths, &operation.cancelled, |done, total| {
+            super::commands_operation::report_total(&operation, total);
+            super::commands_operation::report_bytes(&operation, done);
+        })
+    } else if request.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
         FluxMotionReleaseService::install(
             FLUXMOTION_INCLUDE_PRERELEASE,
             VERSION,

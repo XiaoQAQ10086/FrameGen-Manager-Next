@@ -251,7 +251,7 @@ export function openDeployDialog(game, refresh) {
           option.textContent = option.value;
         }
       }
-      if (!deployed && autoSlot) {
+      if (!deployed && !saved.proxySlot && autoSlot) {
         const autoOpt = [...select.options].find((opt) => opt.value.toLowerCase() === autoSlot && !opt.disabled);
         if (autoOpt) select.value = autoOpt.value;
       } else if (select.selectedOptions[0]?.disabled) {

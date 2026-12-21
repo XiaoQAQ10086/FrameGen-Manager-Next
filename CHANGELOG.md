@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.14
+
+#  更新
+- Smooth Motion跟进上游pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version到**SmoothMotion 3.0.0 Fix 40**详细的更新日志请参见上游
+- 升级渲染EXE目录识别准确度
+
+
+# 修复
+- 从旧版本升级上新版本后软件无法识别出旧版本部署DLL的问题
+
+
+**关于软件更新：为避免不必要的BUG建议每次软件更新前先进行一键还原**
+
 ## 2.6.13
 
 # 更新

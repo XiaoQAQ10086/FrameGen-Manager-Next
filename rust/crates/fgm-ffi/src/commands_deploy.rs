@@ -251,6 +251,9 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
     );
     super::commands_operation::finish_op(&operation);
     let report = report?;
+    if family == "framegen.sm86" {
+        fgm_infra::deployment::DeployPrefs::save(&paths, &target_directory, &options);
+    }
 
     let files = report.files_written.to_string();
     let engine = request

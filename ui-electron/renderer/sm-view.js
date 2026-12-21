@@ -6,7 +6,6 @@ export const FLUXMOTION_ISSUES_URL = 'https://github.com/XiaoQAQ10086/FluxMotion
 export const LEGACY_SM_REPO_URL = 'https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version';
 
 const RECOMMENDED_FLUX_DRIVER = '621.47';
-const LEGACY_REQUIRED_DRIVERS = new Set(['616.64', '617.42']);
 
 export function normalizeSmEngine(raw) {
   return String(raw || '').trim().toLowerCase() === 'fluxmotion' ? 'fluxmotion' : 'legacy';
@@ -16,22 +15,25 @@ export function renderSmCompatPanel(panel, engine) {
   if (!panel) return;
   const gpu = state.gpu;
   if (engine === 'legacy') {
-    const driverVersion = String(gpu?.driverVersion || '').trim();
-    const driverMatched = Boolean(gpu) && LEGACY_REQUIRED_DRIVERS.has(driverVersion);
-    const chipClass = driverMatched ? 'ok' : 'warn';
-    const chipText = !gpu ? t('smUnknownGpuBadge') : (driverMatched ? t('smReady') : t('smDriverMismatchBadge'));
-    const driverNotice = !gpu
-      ? `<p class="hint">${t('gpuMissing')}</p><p class="hint danger">${t('smDriverRequiredNotice')}</p>`
-      : (driverMatched
-        ? `<p class="hint">${t('smDriverOk')}</p>`
-        : `<p class="hint danger">${esc(t('smDriverVersionNotice', { current: driverVersion || '—' }))}</p>`);
+    const route = String(gpu?.route || '').toLowerCase();
+    const isRtx30 = route === 'sm86';
+    const isRtx20 = route === 'sm75';
+    const seriesOk = Boolean(gpu) && (isRtx30 || isRtx20);
+    const chipClass = !gpu ? 'warn' : (seriesOk ? 'ok' : 'warn');
+    const chipText = !gpu
+      ? t('smUnknownGpuBadge')
+      : (isRtx30 ? t('smGpuSupported30') : (isRtx20 ? t('smGpuSupported20') : t('smGpuUnsupportedSeries')));
+    const nvPresent = gpu?.nvPresent === true;
     panel.innerHTML = `
       <div class="ctitle">${t('smCompatibilityTitle')}</div>
       <div class="chips"><span class="chip ${chipClass}">${chipText}</span></div>
       <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
       <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
-      <div class="kv2"><span>${t('smRequiredDrivers')}</span><b class="badge">616.64 / 617.42</b></div>
-      ${driverNotice}
+      <div class="kv2"><span>${t('smRecommendedDriver')}</span><b class="badge">616.xx / 617.42 / 621.xx+</b></div>
+      ${gpu ? `<div class="kv2"><span>${t('gpuHagsLabel')}</span><b class="badge ${hagsClass(gpu.hags)}">${esc(hagsLabel(gpu.hags))}</b></div>` : ''}
+      ${gpu ? `<div class="kv2"><span>NvPresent64</span><b class="badge ${nvPresent ? 'ok' : 'dim'}">${esc(nvPresent ? t('smNvPresentReady') : t('smNvPresentFallback'))}</b></div>` : ''}
+      ${gpu && gpu.hags !== 'on' ? `<button class="btn wide" data-action="open-hags" type="button">${t('gpuOpenHags')}</button>` : ''}
+      ${!gpu ? `<p class="hint danger">${t('gpuMissing')}</p>` : (!seriesOk ? `<p class="hint danger">${t('smUnsupportedSeriesNotice')}</p>` : '')}
       ${state.rtss ? `<p class="hint danger">${esc(t('rtssConflict'))}</p>` : ''}`;
     return;
   }
@@ -69,8 +71,8 @@ export function renderSmEnginePanel(panel, { engine, packInfo, outdatedFluxCount
   if (!panel) return;
   const isFlux = engine === 'fluxmotion';
   const fluxVer = packInfo?.releaseTitle || packInfo?.version || '—';
-  const rtx30Ver = packInfo?.legacy?.rtx30?.version || '1.0.0';
-  const rtx20Ver = packInfo?.legacy?.rtx20?.version || '2.8.5';
+  const rtx30Ver = packInfo?.legacy?.rtx30?.version || '3.0.0-fix40';
+  const rtx20Ver = packInfo?.legacy?.rtx20?.version || '3.0.0-fix40';
   const route = String(state.gpu?.route || '').toLowerCase();
   const legacyVer = route === 'sm75' ? `RTX 20 · ${rtx20Ver}` : `RTX 30 · ${rtx30Ver}`;
 
@@ -134,10 +136,8 @@ export function renderSmGameCard(game, { status, mode, selectedEngine }) {
     ? normalizeSmEngine(mode.smoothMotionEngine)
     : null;
   const isDeployed = rawComponent !== 'notDeployed';
-  const isFluxActive = deployedEngine === 'fluxmotion' && isDeployed;
-  const enabled = isFluxActive ? true : drsEnabled;
-  const showDriverBadge = !missing
-    && (deployedEngine === 'legacy' || (!isDeployed && selectedEngine === 'legacy'));
+  const enabled = isDeployed || drsEnabled;
+  const showDriverBadge = !missing && drsEnabled;
   const outdatedFlux = deployedEngine === 'fluxmotion' && component === 'outdated';
   const canSwitch = !missing && isDeployed && deployedEngine && deployedEngine !== selectedEngine;
   const showConfig = deployedEngine === 'fluxmotion' || (!isDeployed && selectedEngine === 'fluxmotion');
@@ -173,7 +173,7 @@ export function renderSmGameCard(game, { status, mode, selectedEngine }) {
         </div>
       </div>
       <div class="gpath" title="${esc(prettyPath(game.targetDirectory))}">${esc(prettyPath(game.targetDirectory))}</div>
-      ${!isFluxActive && status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
+      ${!isDeployed && status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
       ${(status.profiles || []).length ? `<div class="hint">${t('smProfileLabel')}: ${esc(status.profiles.join(' / '))}</div>` : ''}
       <div class="gactions">
         <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing ? t('restore') : (enabled ? t('smDisable') : t('smEnable'))}</button>

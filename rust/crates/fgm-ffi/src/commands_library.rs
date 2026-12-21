@@ -252,6 +252,7 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
         .collect();
     let smooth_motion = fgm_infra::smooth_motion::SmoothMotionService::inspect_many(&executables);
     let mut smooth_index = 0_usize;
+    let last_framegen_prefs = fgm_infra::deployment::DeployPrefs::load_all(&paths);
 
     let modes: Vec<Value> = games
         .into_iter()
@@ -331,7 +332,11 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
             let smooth_installed_version = snapshot.version("smooth-motion");
             let smooth_options = snapshot.options("smooth-motion").unwrap_or_default();
             let framegen_installed_version = snapshot.version("framegen.sm86");
-            let framegen_options = snapshot.options("framegen.sm86").unwrap_or_default();
+            let framegen_options = snapshot
+                .options("framegen.sm86")
+                .filter(|opts| !opts.is_empty())
+                .or_else(|| fgm_infra::deployment::DeployPrefs::get(&last_framegen_prefs, target))
+                .unwrap_or_default();
             json!({
                 "gameId": game.id,
                 "engine": engine,

@@ -261,12 +261,11 @@ function bind(root) {
         await syncGames(root, game.targetDirectory);
       } else if (action === 'config' && game) {
         const mode = modes[game.id] || {};
-        const fluxActive = mode.smoothMotionEngine === 'fluxmotion'
-          && (mode.smoothMotionComponent || 'notDeployed') !== 'notDeployed';
+        const deployed = (mode.smoothMotionComponent || 'notDeployed') !== 'notDeployed';
         await openSmConfigModal({
           game,
           mode,
-          enabled: fluxActive || statusFor(game).enabled === true,
+          enabled: deployed || statusFor(game).enabled === true,
           onChanged: () => refreshAll(root),
         });
       } else if (action === 'enable' && game) {

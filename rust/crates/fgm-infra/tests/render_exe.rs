@@ -106,6 +106,42 @@ fn ignores_files_smaller_than_64_kib() {
     assert!(RenderExeSelector::select(&game).is_none());
 }
 
+#[test]
+fn skips_platform_steam_and_prefers_real_ue_win64_shipping_exe() {
+    let dir = TestDir::new("render-pbz-platform");
+    let game = dir.path().join("PBZ");
+    let wrong = game.join("platform").join("steam").join("PBZ.exe");
+    let real = game
+        .join("PBZ")
+        .join("Binaries")
+        .join("Win64")
+        .join("PBZ-Win64-Shipping.exe");
+    write_sparse(&wrong, 15 * 1024 * 1024);
+    fs::write(
+        game.join("platform").join("steam").join("steam_api64.dll"),
+        b"stub",
+    )
+    .unwrap();
+    write_sparse(&real, 25 * 1024 * 1024);
+
+    let selected = RenderExeSelector::select(&game).unwrap();
+    assert_eq!(selected.path, real);
+}
+
+#[test]
+fn prefers_dx12_and_upscaler_colocated_binary_over_dx11_fallback() {
+    let dir = TestDir::new("render-dx12-dlss");
+    let game = dir.path().join("MyGame");
+    let dx11 = game.join("MyGame_DX11.exe");
+    let dx12 = game.join("MyGame_DX12.exe");
+    write_sparse(&dx11, 20 * 1024 * 1024);
+    write_sparse(&dx12, 20 * 1024 * 1024);
+    fs::write(game.join("nvngx_dlss.dll"), b"dlss").unwrap();
+
+    let selected = RenderExeSelector::select(&game).unwrap();
+    assert_eq!(selected.path, dx12);
+}
+
 fn write_sparse(path: &Path, size: u64) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let file = File::create(path).unwrap();

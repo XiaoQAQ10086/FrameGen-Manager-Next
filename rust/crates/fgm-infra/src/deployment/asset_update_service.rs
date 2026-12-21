@@ -146,6 +146,9 @@ impl AssetUpdateService {
                 }
                 continue;
             }
+            if effective == "framegen.sm86" {
+                super::DeployPrefs::save(paths, &target, &manifest.options);
+            }
             match clear(effective, &target, paths) {
                 Ok(()) => report.cleared.push(ClearedAsset {
                     family: effective.to_string(),

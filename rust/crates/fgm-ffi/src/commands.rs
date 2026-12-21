@@ -44,6 +44,18 @@ pub(crate) fn assets_reconcile() -> Result<Value, AppError> {
     let paths = data_paths(None)?;
     paths.ensure_created()?;
     let report = AssetUpdateService::reconcile(&paths, VERSION);
+    if !report.cleared.is_empty() || !report.upgraded.is_empty() || !report.failed.is_empty() {
+        log_event(
+            &paths,
+            "info",
+            "assets reconcile",
+            &[
+                ("cleared", &report.cleared.len().to_string()),
+                ("upgraded", &report.upgraded.len().to_string()),
+                ("failed", &report.failed.len().to_string()),
+            ],
+        );
+    }
     Ok(json!({
         "ok": true,
         "cleared": report.cleared.iter().map(|item| json!({

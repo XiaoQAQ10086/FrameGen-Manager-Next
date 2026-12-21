@@ -1,13 +1,14 @@
 use std::path::Path;
 
 use crate::pe::PeImports;
+use crate::smooth_motion::{PeArch, detect_pe_arch};
 
 use super::render_exe::RenderExe;
 
 const MAX_DEPTH: usize = 5;
 const MAX_ENTRIES: usize = 30_000;
 const MIN_EXE_SIZE: u64 = 64 * 1024;
-const EXCLUDED_PARTS: [&str; 40] = [
+const EXCLUDED_PARTS: [&str; 49] = [
     "unins",
     "vcredist",
     "dxsetup",
@@ -48,6 +49,15 @@ const EXCLUDED_PARTS: [&str; 40] = [
     "updater",
     "vconsole",
     "playrdr2",
+    "playgtav",
+    "gtavlauncher",
+    "rockstarlauncher",
+    "socialclub",
+    "configtool",
+    "configurator",
+    "diagnostics",
+    "dedicatedserver",
+    "overlay",
 ];
 
 /// Scores a game directory's executables and picks the most likely render EXE.
@@ -163,7 +173,10 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
         score += 20;
     }
 
-    if matches!(parent.as_str(), "win64" | "x64" | "win_x64" | "x86_64") {
+    if matches!(
+        parent.as_str(),
+        "win64" | "wingdk" | "x64" | "win_x64" | "x86_64"
+    ) {
         score += 10;
         if matches!(grandparent.as_str(), "binaries" | "bin" | "retail") {
             score += 15;
@@ -177,8 +190,22 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
         score += 8;
     }
 
-    if install_name == stem {
+    let norm_install = normalize_ident(install_name);
+    let norm_stem = normalize_ident(&stem);
+    if !norm_install.is_empty() && norm_install == norm_stem {
         score += 20;
+    } else if norm_install.len() >= 4
+        && norm_stem.len() >= 4
+        && (norm_stem.contains(&norm_install) || norm_install.contains(&norm_stem))
+    {
+        score += 8;
+    }
+
+    if file_name.contains("dx12") || file_name.contains("d3d12") {
+        score += 6;
+    } else if file_name.contains("vulkan") || file_name.contains("_vk") || file_name.contains("-vk")
+    {
+        score += 4;
     }
 
     if size > 10 * 1024 * 1024 {
@@ -191,12 +218,25 @@ fn score_executable(path: &Path, install_name: &str, size: u64) -> i32 {
     score
 }
 
+fn normalize_ident(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .map(|ch| ch.to_ascii_lowercase())
+        .collect()
+}
+
 fn pe_and_sibling_bonus(path: &Path, size: u64) -> i32 {
     let mut bonus = 0_i32;
-    if let Some(dir) = path.parent()
-        && has_sibling_game_runtime(dir)
-    {
-        bonus += 15;
+    if let Some(dir) = path.parent() {
+        if has_sibling_upscaler_or_directstorage(dir) {
+            bonus += 25;
+        } else if has_sibling_game_runtime(dir) {
+            bonus += 15;
+        }
+    }
+    if detect_pe_arch(path) == PeArch::X64 {
+        bonus += 12;
     }
     let Ok(imports) = PeImports::read_file(path) else {
         return bonus;
@@ -258,16 +298,27 @@ fn pe_and_sibling_bonus(path: &Path, size: u64) -> i32 {
     bonus
 }
 
-fn has_sibling_game_runtime(dir: &Path) -> bool {
-    const RUNTIMES: [&str; 14] = [
-        "UnityPlayer.dll",
-        "GameAssembly.dll",
+fn has_sibling_upscaler_or_directstorage(dir: &Path) -> bool {
+    const HIGH_CONFIDENCE: [&str; 11] = [
         "nvngx_dlss.dll",
         "nvngx_dlssg.dll",
         "nvngx_dlssd.dll",
+        "sl.interposer.dll",
+        "sl.dlss.dll",
+        "sl.dlss_g.dll",
         "libxess.dll",
         "amd_fidelityfx_dx12.dll",
         "amd_fidelityfx_vk.dll",
+        "dstorage.dll",
+        "dstoragecore.dll",
+    ];
+    HIGH_CONFIDENCE.iter().any(|file| dir.join(file).is_file())
+}
+
+fn has_sibling_game_runtime(dir: &Path) -> bool {
+    const RUNTIMES: [&str; 8] = [
+        "UnityPlayer.dll",
+        "GameAssembly.dll",
         "engine2.dll",
         "crysystem.dll",
         "bink2w64.dll",
@@ -311,6 +362,43 @@ fn is_excluded_directory(name: &str) -> bool {
             | "sdk"
             | "tools"
             | "dedicatedserver"
+            | "platform"
+            | "platforms"
+            | "steam"
+            | "eos"
+            | "epic"
+            | "uplay"
+            | "ubisoft"
+            | "origin"
+            | "rockstar"
+            | "socialclub"
+            | "portal"
+            | "extras"
+            | "overlay"
+            | "overlays"
+            | "mods"
+            | "plugins"
+            | "thirdparty"
+            | "third_party"
+            | "dependencies"
+            | "prereqs"
+            | "diagnostics"
+            | "benchmark"
+            | "benchmarks"
+            | "editor"
+            | "modtools"
+            | "modkit"
+            | "devkit"
+            | "docs"
+            | "documentation"
+            | "manual"
+            | "soundtrack"
+            | "artbook"
+            | "bonus"
+            | "logs"
+            | "cache"
+            | "saves"
+            | "dumps"
     )
 }
 
