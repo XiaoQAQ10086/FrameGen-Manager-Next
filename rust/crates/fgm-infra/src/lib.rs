@@ -7,6 +7,7 @@ pub mod archive;
 pub mod deployment;
 pub mod diagnostics;
 pub mod dlss5;
+pub mod frayxel;
 pub mod fs;
 pub mod gpu;
 pub mod gpu_spoof;

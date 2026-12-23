@@ -70,6 +70,13 @@ impl DiagnosticsService {
                     None,
                 )
                 .ok();
+                let frayxel = DeploymentInspector::inspect(
+                    "frayxel",
+                    &game.target_directory,
+                    &paths.backups(),
+                    None,
+                )
+                .ok();
                 json!({
                     "name": game.name,
                     "source": game.source,
@@ -93,6 +100,13 @@ impl DiagnosticsService {
                     "anr": anr.map(|item| json!({
                         "state": item.state,
                         "packVersion": item.pack_version,
+                    })),
+                    "frayxel": frayxel.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                        "proxySlot": item.options.as_ref().and_then(|o| o.get("proxySlot")).cloned(),
+                        "mode": item.options.as_ref().and_then(|o| o.get("mode")).cloned(),
+                        "multiplier": item.options.as_ref().and_then(|o| o.get("multiplier")).cloned(),
                     })),
                 })
             })

@@ -87,6 +87,11 @@ pub(crate) fn anr_deploy(request: &str) -> Result<Value, AppError> {
             "smooth-motion",
             "Smooth Motion is already deployed to this directory",
         ),
+        (
+            "frayxel",
+            "frayxel",
+            "Frayxel is already deployed to this directory",
+        ),
     ] {
         let other = DeploymentInspector::inspect(family, &target, &paths.backups(), None)?;
         if other.has_manifest && other.state != DeploymentState::NotDeployed {

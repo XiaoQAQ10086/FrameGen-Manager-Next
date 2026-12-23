@@ -8,8 +8,8 @@ pub use gpu_detector::GpuDetector;
 pub use gpu_info::GpuInfo;
 pub use hags::{HagsProbe, HagsState};
 
-/// Fast filesystem probe for NVIDIA's `NvPresent64.dll`, which enables
-/// FluxMotion's `DriverAI` path on RTX 30 series cards.
+/// Fast filesystem probe for NVIDIA's `NvPresent64.dll`, which powers
+/// Smooth Motion's Driver Neural path on RTX 20/30 series cards.
 pub fn nv_present_available() -> bool {
     let Some(system_root) = std::env::var_os("SystemRoot") else {
         return false;

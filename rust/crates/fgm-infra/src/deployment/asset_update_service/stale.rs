@@ -45,6 +45,8 @@ pub(super) fn prune(paths: &AppPaths, family: &str, target: &Path, manifest_dire
         "framegen.sm86",
         "smooth-motion",
         "dlss5",
+        "anr",
+        "frayxel",
         "reframework",
     ] {
         let _ = std::fs::remove_file(locks.join(format!("{family}-{key}.lock")));

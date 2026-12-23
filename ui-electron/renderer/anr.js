@@ -1,5 +1,6 @@
 import {
-  $, apiLabel, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, prettyPath, proxyOwnerLabel,
+  $, apiLabel, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, markModesDirty,
+  prettyPath, proxyOwnerLabel,
   showProgress, sourceLabel, state,
   syncRemovedCount,
   toast, trashIcon,
@@ -112,9 +113,12 @@ function cardMarkup(game, index) {
   const framegenOn = (mode.framegen || 'notDeployed') !== 'notDeployed';
   const smOn = mode.smoothMotion === 'on'
     || (mode.smoothMotionComponent && mode.smoothMotionComponent !== 'notDeployed');
-  const conflict = framegenOn || smOn;
+  const frayxelOn = (mode.frayxel || 'notDeployed') !== 'notDeployed';
+  const conflict = framegenOn || smOn || frayxelOn;
   const blocked = !packageInfo || (conflict && !deployed);
-  const blockedTitle = !packageInfo ? t('anrPackageMissing') : (framegenOn ? t('framegenConflict') : t('smConflict'));
+  const blockedTitle = !packageInfo
+    ? t('anrPackageMissing')
+    : (framegenOn ? t('framegenConflict') : (smOn ? t('smConflict') : t('frayxelConflict')));
   const anrVersion = mode.anrVersion || mode.anrPackVersion;
   const anrProxy = deployed ? ((mode.proxies || []).find((entry) => entry.owner === 'anr')?.module || '') : '';
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
@@ -134,6 +138,7 @@ function cardMarkup(game, index) {
             ${anrProxy ? `<span class="badge dim">${esc(anrProxy)}</span>` : ''}
             ${framegenOn ? `<span class="badge danger">${esc(t('framegenConflict'))}</span>` : ''}
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
+            ${frayxelOn ? `<span class="badge danger">${esc(t('frayxelConflict'))}</span>` : ''}
             ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
           </div>
         </div>
@@ -222,6 +227,7 @@ function bind(root) {
         });
       } else if (action === 'batch-restore') {
         await openBatchRestoreModal(async () => {
+          markModesDirty();
           await load();
           renderGames(root);
         });
@@ -253,6 +259,7 @@ function bind(root) {
             exePath: game.renderExe,
             proxy,
           });
+          markModesDirty();
           await load();
           renderGames(root);
           toast(t('anrDeployDone', { proxy: reply.proxyModule || '—' }));
@@ -266,6 +273,7 @@ function bind(root) {
             targetDir: game.targetDirectory,
             exePath: game.renderExe,
           });
+          markModesDirty();
           await load();
           renderGames(root);
           const conflicts = reply.conflicts || [];

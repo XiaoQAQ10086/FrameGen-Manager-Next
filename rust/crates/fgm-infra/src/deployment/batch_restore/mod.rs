@@ -94,8 +94,9 @@ pub(super) fn category_order(category: &str) -> u8 {
         "smooth-motion" => 1,
         "dlss5" => 2,
         "anr" => 3,
-        "reframework" => 4,
-        "gpu-spoof" => 5,
+        "frayxel" => 4,
+        "reframework" => 5,
+        "gpu-spoof" => 6,
         _ => 9,
     }
 }

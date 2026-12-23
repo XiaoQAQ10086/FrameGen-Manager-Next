@@ -11,7 +11,7 @@ const PACK_TITLE_KEYS = {
   'framegen.sm86': 'assetFamilyFramegen',
   'smooth-motion.rtx30': 'assetFamilySmoothMotionRtx30',
   'smooth-motion.rtx20': 'assetFamilySmoothMotionRtx20',
-  'smooth-motion.fluxmotion': 'assetFamilySmoothMotionFlux',
+  'frayxel.optiscaler': 'assetFamilyFrayxel',
   reframework: 'assetFamilyReframework',
   'dlss5.reshade-gitc': 'assetFamilyDlss5',
   'dlss5.reshade': 'assetFamilyDlss5Reshade',

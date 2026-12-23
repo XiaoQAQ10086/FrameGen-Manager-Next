@@ -28,9 +28,9 @@ export function setLastPackCheckReport(report, onApplied) {
 
 const FAMILY_LABELS = {
   'framegen.sm86': 'assetFamilyFramegen',
-  'smooth-motion.fluxmotion': 'assetFamilySmoothMotion',
   'smooth-motion.rtx30': 'assetFamilySmoothMotion',
   'smooth-motion.rtx20': 'assetFamilySmoothMotion',
+  'frayxel.optiscaler': 'assetFamilyFrayxel',
   'dlss5.reshade-gitc': 'assetFamilyDlss5',
   'dlss5.reshade': 'assetFamilyDlss5Reshade',
   'dlss5.gitc': 'assetFamilyDlss5Gitc',

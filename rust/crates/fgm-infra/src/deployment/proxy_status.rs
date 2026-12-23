@@ -17,6 +17,7 @@ pub enum ProxyOwner {
     Framegen,
     Dlss5,
     Anr,
+    Frayxel,
     SmoothMotion,
     Reframework,
     Other,
@@ -28,6 +29,7 @@ impl ProxyOwner {
             Self::Framegen => "framegen",
             Self::Dlss5 => "dlss5",
             Self::Anr => "anr",
+            Self::Frayxel => "frayxel",
             Self::SmoothMotion => "smoothMotion",
             Self::Reframework => "reframework",
             Self::Other => "other",
@@ -55,11 +57,12 @@ const CANDIDATES: [&str; 10] = [
     "d3d12.dll",
     "opengl32.dll",
 ];
-const FAMILIES: [(&str, ProxyOwner); 5] = [
+const FAMILIES: [(&str, ProxyOwner); 6] = [
     ("framegen.sm86", ProxyOwner::Framegen),
     ("smooth-motion", ProxyOwner::SmoothMotion),
     ("dlss5", ProxyOwner::Dlss5),
     ("anr", ProxyOwner::Anr),
+    ("frayxel", ProxyOwner::Frayxel),
     ("reframework", ProxyOwner::Reframework),
 ];
 
@@ -212,18 +215,18 @@ fn matches_known_proxy(
     {
         return Some(ProxyOwner::Framegen);
     }
-    if matches!(
-        lower.as_str(),
-        "version.dll" | "winmm.dll" | "dxgi.dll" | "dbghelp.dll" | "dinput8.dll"
-    ) && matches_pack_proxy(target_directory, module, "smooth-motion.fluxmotion")
-    {
-        return Some(ProxyOwner::SmoothMotion);
-    }
     if lower == "version.dll"
         && (matches_pack_proxy(target_directory, module, "smooth-motion.rtx30")
             || matches_pack_proxy(target_directory, module, "smooth-motion.rtx20"))
     {
         return Some(ProxyOwner::SmoothMotion);
+    }
+    if matches!(
+        lower.as_str(),
+        "dxgi.dll" | "version.dll" | "winmm.dll" | "dbghelp.dll" | "d3d12.dll"
+    ) && matches_pack_proxy(target_directory, module, "frayxel.optiscaler")
+    {
+        return Some(ProxyOwner::Frayxel);
     }
     if lower == "dinput8.dll" && matches_pack_proxy(target_directory, module, "reframework") {
         return Some(ProxyOwner::Reframework);

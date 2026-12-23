@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.0
+
+#  更新
+- 新增**Frayxel帧生成**！**不限显卡型号、无需游戏原生支持DLSS or FSR**均可使用！持 DX11 / DX12 / Vulkan游戏使用。支持部署2-6倍多帧生成。更详细的信息请参见[Frayxel](https://github.com/shiquc/Frayxel-Frame-Generation)
+
+
+**重磅更新：Frayxel帧生成不受显卡型号限制均可使用！但因为是Opti注入式因此网络多人在线游戏有反作弊程序的游戏依然无法使用！**
+
 ## 2.6.14
 
 #  更新

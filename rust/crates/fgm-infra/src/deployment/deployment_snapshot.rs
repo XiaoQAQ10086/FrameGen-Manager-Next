@@ -6,11 +6,12 @@ use fgm_domain::deployment::{DeploymentManifest, DeploymentManifestState, Deploy
 use super::backup_store::BackupStore;
 use super::proxy_status::{ProxyEntry, ProxyStatus};
 
-const FAMILIES: [&str; 5] = [
+const FAMILIES: [&str; 6] = [
     "framegen.sm86",
     "smooth-motion",
     "dlss5",
     "anr",
+    "frayxel",
     "reframework",
 ];
 

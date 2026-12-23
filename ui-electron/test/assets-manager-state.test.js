@@ -28,7 +28,7 @@ test('mergePackUpdateInfo and summarizeAssetOverview aggregate packs, ANR, and m
   const inventory = {
     packs: [
       { id: 'framegen.sm86', fileCount: 10, totalBytes: 1000 },
-      { id: 'smooth-motion.fluxmotion', fileCount: 2, totalBytes: 2000 },
+      { id: 'smooth-motion.rtx30', fileCount: 1, totalBytes: 2000 },
       { id: 'reframework', fileCount: 1, totalBytes: 3000 },
       { id: 'dlss5.reshade-gitc', fileCount: 115, totalBytes: 4000 },
     ],
@@ -46,7 +46,7 @@ test('mergePackUpdateInfo and summarizeAssetOverview aggregate packs, ANR, and m
 
   const summary = summarizeAssetOverview(inventory, report, { version: 'FG-V.B21' });
   assert.equal(summary.groupCount, 6);
-  assert.equal(summary.totalFiles, 149);
+  assert.equal(summary.totalFiles, 148);
   assert.equal(summary.totalBytes, 21000);
   assert.equal(summary.packUpdatesReady, 1);
   assert.equal(summary.anrNeedsUpdate, true);
@@ -62,6 +62,6 @@ test('mergePackUpdateInfo and summarizeAssetOverview aggregate packs, ANR, and m
     report,
     { version: 'FG-V.B21' },
   );
-  assert.equal(stableSummary.totalFiles, 158);
+  assert.equal(stableSummary.totalFiles, 157);
   assert.equal(stableSummary.totalBytes, 68000);
 });

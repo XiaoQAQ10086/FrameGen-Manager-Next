@@ -7,7 +7,7 @@ use crate::deployment::{
 };
 use crate::hashing::FileHasher;
 use crate::pack_json::PackJson;
-use crate::packs::{FLUXMOTION_PACK_ID, PackLocator};
+use crate::packs::PackLocator;
 use crate::paths::{AppPaths, TargetPath};
 use crate::process::GameProcessProbe;
 use fgm_domain::deployment::DeploymentState;
@@ -17,11 +17,11 @@ use fgm_domain::pack::IniSetting;
 
 use super::pe_arch::ensure_x64_executable;
 
-/// Deployment families mutually exclusive with Smooth Motion (FluxMotion).
-const CONFLICTING_FAMILIES: [&str; 2] = ["framegen.sm86", "anr"];
+/// Deployment families mutually exclusive with Smooth Motion.
+const CONFLICTING_FAMILIES: [&str; 3] = ["framegen.sm86", "anr", "frayxel"];
 
-/// Known SHA-256 digests of legacy `smooth-motion.rtx30` / `rtx20` files so
-/// manifest-less orphan cleanup remains backward-compatible after migrating to FluxMotion.
+/// Known SHA-256 digests of older `smooth-motion.rtx30` / `rtx20` files so
+/// manifest-less orphan cleanup remains backward-compatible across upgrades.
 const LEGACY_ORPHAN_FILES: [(&str, &str); 4] = [
     (
         "version.dll",
@@ -44,64 +44,24 @@ const LEGACY_ORPHAN_FILES: [(&str, &str); 4] = [
 pub const LEGACY_SM_RTX30_PACK_ID: &str = "smooth-motion.rtx30";
 pub const LEGACY_SM_RTX20_PACK_ID: &str = "smooth-motion.rtx20";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SmoothMotionEngine {
-    #[default]
-    Legacy,
-    FluxMotion,
-}
-
-impl SmoothMotionEngine {
-    pub fn from_str_opt(raw: Option<&str>) -> Self {
-        match raw.map(str::trim) {
-            Some(v) if v.eq_ignore_ascii_case("fluxmotion") => Self::FluxMotion,
-            _ => Self::Legacy,
-        }
-    }
-
-    pub fn from_pack_id(pack_id: &str) -> Self {
-        if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
-            Self::FluxMotion
-        } else {
-            Self::Legacy
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Legacy => "legacy",
-            Self::FluxMotion => "fluxmotion",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct SmoothMotionDeployOptions {
-    pub engine: SmoothMotionEngine,
     pub proxy_slot: Option<String>,
     pub chain_existing: bool,
     pub ini: Vec<IniSetting>,
 }
 
-/// Deploys and restores Smooth Motion component files (bundled original RTX 30/20
-/// packs and FluxMotion) through the shared deployment engine.
+/// Deploys and restores bundled Smooth Motion component files (unified
+/// RTX 30 / RTX 20 packs) through the shared deployment engine.
 pub struct SmoothMotionComponents;
 
 impl SmoothMotionComponents {
     pub const FAMILY: &'static str = "smooth-motion";
-    pub const PACK_ID: &'static str = FLUXMOTION_PACK_ID;
 
     pub fn pack_id(route: GpuRoute) -> &'static str {
-        Self::pack_id_for_engine(SmoothMotionEngine::FluxMotion, route)
-    }
-
-    pub fn pack_id_for_engine(engine: SmoothMotionEngine, route: GpuRoute) -> &'static str {
-        match engine {
-            SmoothMotionEngine::FluxMotion => FLUXMOTION_PACK_ID,
-            SmoothMotionEngine::Legacy => match route {
-                GpuRoute::Sm75 => LEGACY_SM_RTX20_PACK_ID,
-                _ => LEGACY_SM_RTX30_PACK_ID,
-            },
+        match route {
+            GpuRoute::Sm75 => LEGACY_SM_RTX20_PACK_ID,
+            _ => LEGACY_SM_RTX30_PACK_ID,
         }
     }
 
@@ -130,7 +90,7 @@ impl SmoothMotionComponents {
         app_version: &str,
         paths: &AppPaths,
     ) -> Result<DeploymentReport, AppError> {
-        let pack_id = Self::pack_id_for_engine(options.engine, route);
+        let pack_id = Self::pack_id(route);
         let mut roots = PackLocator::roots();
         let data_packs = paths.packs();
         if !roots.iter().any(|root| {
@@ -208,12 +168,6 @@ impl SmoothMotionComponents {
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
         let supports_proxy_slot = pack.files.iter().flatten().any(|file| file.proxy_slot);
         let mut options = BTreeMap::new();
-        options.insert(
-            "engine".to_string(),
-            SmoothMotionEngine::from_pack_id(&pack.id)
-                .as_str()
-                .to_string(),
-        );
         if supports_proxy_slot
             && let Some(slot) = deploy_options
                 .proxy_slot
@@ -345,12 +299,14 @@ impl SmoothMotionComponents {
         removed
     }
 
-    /// Removes component files that are byte-identical to the current FluxMotion
-    /// pack or legacy RTX 20/30 Smooth Motion packs.
+    /// Removes component files that are byte-identical to the current or older
+    /// RTX 20/30 Smooth Motion packs.
     pub fn restore_orphaned(target_directory: &Path) -> Result<usize, AppError> {
         let mut removed = 0;
-        if let Some(pack_directory) = PackLocator::find(Self::PACK_ID) {
-            removed += Self::restore_orphaned_from(&pack_directory, target_directory)?;
+        for pack_id in [LEGACY_SM_RTX30_PACK_ID, LEGACY_SM_RTX20_PACK_ID] {
+            if let Some(pack_directory) = PackLocator::find(pack_id) {
+                removed += Self::restore_orphaned_from(&pack_directory, target_directory)?;
+            }
         }
         removed += Self::remove_legacy_orphan_files(target_directory);
         if removed > 0 {
@@ -458,16 +414,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_every_route_to_unified_fluxmotion_pack() {
+    fn maps_routes_to_bundled_smooth_motion_packs() {
+        assert_eq!(
+            SmoothMotionComponents::pack_id(GpuRoute::Sm75),
+            LEGACY_SM_RTX20_PACK_ID
+        );
         for route in [
             GpuRoute::Sm86,
-            GpuRoute::Sm75,
             GpuRoute::Gtx16,
             GpuRoute::Pascal,
             GpuRoute::NotNeeded,
             GpuRoute::Unsupported,
         ] {
-            assert_eq!(SmoothMotionComponents::pack_id(route), FLUXMOTION_PACK_ID);
+            assert_eq!(
+                SmoothMotionComponents::pack_id(route),
+                LEGACY_SM_RTX30_PACK_ID
+            );
         }
     }
 
@@ -477,7 +439,6 @@ mod tests {
             chain_name_for("version.dll").as_deref(),
             Some("version-original.dll")
         );
-        assert_eq!(chain_name_for("FluxMotion.asi"), None);
-        assert_eq!(chain_name_for("plugins/FluxMotion.asi"), None);
+        assert_eq!(chain_name_for("plugins/proxy.dll"), None);
     }
 }

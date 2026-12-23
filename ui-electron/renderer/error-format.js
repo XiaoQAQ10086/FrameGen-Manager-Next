@@ -24,7 +24,9 @@ function formatConflict({ context, t }) {
     const labels = {
       'smooth-motion': 'Smooth Motion',
       framegen: t('navFrameGeneration'),
+      'framegen.sm86': t('navFrameGeneration'),
       anr: 'ANR',
+      frayxel: t('navFrayxel'),
       dlss5: 'DLSS5',
     };
     return t('errConflictMode', { owner: labels[owner] || owner });

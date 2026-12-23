@@ -539,7 +539,7 @@ fn keeps_backups_for_library_games_whose_directory_is_temporarily_missing() {
 }
 
 #[test]
-fn preserves_current_bundled_legacy_sm_and_fluxmotion_while_clearing_older_legacy() {
+fn preserves_current_bundled_sm_while_clearing_older_and_retired_fluxmotion() {
     let _lock = PACK_ENV_LOCK.lock().unwrap();
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -555,39 +555,48 @@ fn preserves_current_bundled_legacy_sm_and_fluxmotion_while_clearing_older_legac
     std::fs::create_dir_all(&outdated_legacy_game).unwrap();
     std::fs::create_dir_all(&flux_game).unwrap();
 
-    // 1. Current bundled smooth-motion.rtx30@1.0.0 must be preserved untouched.
+    // 1. Current bundled smooth-motion.rtx30@3.0.0-fix40 must be preserved untouched.
     deploy_files(
         &current_legacy_game,
         &paths,
         "smooth-motion",
         "smooth-motion.rtx30",
-        "1.0.0",
+        "3.0.0-fix40",
         &[("version.dll", b"legacy-rtx30-cur", "runtime")],
     );
 
-    // 2. Older smooth-motion.rtx30@0.9.0 must still be cleared when bundled 1.0.0 ships.
+    // 2. Older smooth-motion.rtx30@1.0.0 must be cleared when 3.0.0-fix40 ships.
     deploy_files(
         &outdated_legacy_game,
         &paths,
         "smooth-motion",
         "smooth-motion.rtx30",
-        "0.9.0",
+        "1.0.0",
         &[("version.dll", b"legacy-rtx30-old", "runtime")],
     );
     std::fs::create_dir_all(outdated_legacy_game.join("RTXMFG")).unwrap();
     std::fs::write(outdated_legacy_game.join("RTXMFG").join("sm.log"), b"old").unwrap();
 
-    // 3. FluxMotion deployment must be preserved for explicit user incremental sync.
+    // 3. Retired FluxMotion deployment and stale overlay must be cleanly removed on upgrade.
     deploy_files(
         &flux_game,
         &paths,
         "smooth-motion",
-        FLUXMOTION_PACK_ID,
-        "0.1.0-preview",
+        RETIRED_FLUXMOTION_PACK_ID,
+        "0.1.5-preview",
         &[("version.dll", b"flux-proxy", "proxy")],
     );
+    std::fs::create_dir_all(flux_game.join("fluxmotion").join("logs")).unwrap();
+    std::fs::write(
+        flux_game.join("fluxmotion").join("logs").join("run.log"),
+        b"log",
+    )
+    .unwrap();
+    let stale_overlay = paths.packs().join(RETIRED_FLUXMOTION_PACK_ID);
+    std::fs::create_dir_all(&stale_overlay).unwrap();
+    std::fs::write(stale_overlay.join("pack.json"), b"{}").unwrap();
 
-    // Prepare bundled smooth-motion.rtx30@1.0.0 and smooth-motion.fluxmotion@0.1.1-preview.
+    // Prepare bundled smooth-motion.rtx30@3.0.0-fix40.
     let packs = root.join("packs");
     let legacy_pack = packs.join("smooth-motion.rtx30");
     std::fs::create_dir_all(&legacy_pack).unwrap();
@@ -600,8 +609,8 @@ fn preserves_current_bundled_legacy_sm_and_fluxmotion_while_clearing_older_legac
             r#"{{
   "schemaVersion": 1,
   "id": "smooth-motion.rtx30",
-  "version": "1.0.0",
-  "displayName": "Smooth Motion RTX 30",
+  "version": "3.0.0-fix40",
+  "displayName": "SmoothMotion 3.0.0 Fix 40 (RTX 30+)",
   "minAppVersion": "2.0.0",
   "gpuRoutes": ["Sm86"],
   "files": [{{"source":"version.dll","target":"version.dll","role":"runtime","required":true,"proxySlot":false,"sha256":"{legacy_hash}","size":10}}],
@@ -611,49 +620,23 @@ fn preserves_current_bundled_legacy_sm_and_fluxmotion_while_clearing_older_legac
     )
     .unwrap();
 
-    let flux_pack = packs.join(FLUXMOTION_PACK_ID);
-    std::fs::create_dir_all(&flux_pack).unwrap();
-    std::fs::write(flux_pack.join("version.dll"), b"flux-new").unwrap();
-    let hash = crate::hashing::FileHasher::sha256_file(&flux_pack.join("version.dll")).unwrap();
-    std::fs::write(
-        flux_pack.join("pack.json"),
-        format!(
-            r#"{{
-  "schemaVersion": 1,
-  "id": "{FLUXMOTION_PACK_ID}",
-  "version": "0.1.1-preview",
-  "displayName": "v0.1.1-preview",
-  "minAppVersion": "2.0.0",
-  "gpuRoutes": ["Sm86", "Sm75"],
-  "files": [{{"source":"version.dll","target":"version.dll","role":"proxy","required":true,"proxySlot":true,"sha256":"{hash}","size":8}}],
-  "trust": "bundled"
-}}"#
-        ),
-    )
-    .unwrap();
-
     let report = {
         let _env = PackRootEnv::set(&packs);
-        AssetUpdateService::reconcile(&paths, "2.6.11")
+        AssetUpdateService::reconcile(&paths, "2.6.15")
     };
 
     assert!(report.failed.is_empty());
-    assert_eq!(report.cleared.len(), 1);
-    assert_eq!(report.cleared[0].family, "smooth-motion");
-    assert_eq!(
-        report.cleared[0].target_directory,
-        outdated_legacy_game.display().to_string()
-    );
+    assert_eq!(report.cleared.len(), 2);
+    assert!(report.cleared.iter().all(|c| c.family == "smooth-motion"));
     assert!(!outdated_legacy_game.join("version.dll").exists());
     assert!(!outdated_legacy_game.join("RTXMFG").exists());
-    // Current bundled legacy SM and FluxMotion are both preserved intact.
+    assert!(!flux_game.join("version.dll").exists());
+    assert!(!flux_game.join("fluxmotion").exists());
+    assert!(!stale_overlay.exists());
+    // Current bundled SM 3.0.0-fix40 is preserved intact.
     assert_eq!(
         std::fs::read(current_legacy_game.join("version.dll")).unwrap(),
         b"legacy-rtx30-cur"
-    );
-    assert_eq!(
-        std::fs::read(flux_game.join("version.dll")).unwrap(),
-        b"flux-proxy"
     );
     let _ = std::fs::remove_dir_all(root);
 }

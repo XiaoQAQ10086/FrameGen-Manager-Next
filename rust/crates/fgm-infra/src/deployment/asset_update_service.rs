@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 use crate::dlss5::{Dlss5ModelStore, Dlss5Service};
 use crate::fs::AtomicFile;
 use crate::pack_json::PackJson;
-use crate::packs::{FLUXMOTION_PACK_ID, PackLocator, is_newer_pack};
+use crate::packs::{PackLocator, is_newer_pack};
 use crate::paths::AppPaths;
 use crate::reframework::ReframeworkService;
+use crate::smooth_motion::LEGACY_SM_RTX30_PACK_ID;
+
+const RETIRED_FLUXMOTION_PACK_ID: &str = "smooth-motion.fluxmotion";
 
 use super::DeploymentEngine;
 
@@ -101,13 +104,38 @@ impl AssetUpdateService {
                 continue;
             }
             if effective == "smooth-motion"
-                && manifest.pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID)
+                && manifest
+                    .pack_id
+                    .eq_ignore_ascii_case(RETIRED_FLUXMOTION_PACK_ID)
             {
-                // Pre-2.6.13 builds wrote NVIDIA DRS Smooth Motion = 1 for
-                // FluxMotion games, which conflicts with FluxMotion's in-process
-                // activation. Clear any leftover DRS record automatically while
-                // keeping user `fluxmotion.ini` intact for one-click game sync.
-                clear_leftover_fluxmotion_drs(&target, paths);
+                // FluxMotion was retired in favor of the unified bundled
+                // SmoothMotion pack. Cleanly remove old FluxMotion game files
+                // and any leftover DRS overrides (respecting file conflicts)
+                // so upgrading users can re-enable Smooth Motion seamlessly.
+                let stale_overlay = paths.packs().join(RETIRED_FLUXMOTION_PACK_ID);
+                if stale_overlay.is_dir() {
+                    let _ = std::fs::remove_dir_all(&stale_overlay);
+                }
+                if !seen.insert((effective.to_string(), target.clone())) {
+                    continue;
+                }
+                let replacement_version = bundled_pack(LEGACY_SM_RTX30_PACK_ID)
+                    .map(|(v, _)| v)
+                    .unwrap_or_default();
+                match clear(effective, &target, paths) {
+                    Ok(()) => report.cleared.push(ClearedAsset {
+                        family: effective.to_string(),
+                        target_directory: target.display().to_string(),
+                        old_version: manifest.pack_version.clone(),
+                        new_version: replacement_version,
+                    }),
+                    Err(error) => report.failed.push(AssetFailure {
+                        family: effective.to_string(),
+                        target_directory: target.display().to_string(),
+                        code: format!("{:?}", error.code),
+                        reason: first_reason(&error),
+                    }),
+                }
                 continue;
             }
             let Some(pack_id) = pack_id(effective, &manifest) else {
@@ -273,18 +301,10 @@ fn pack_id(family: &str, manifest: &DeploymentManifest) -> Option<String> {
         "framegen.sm86" => Some("framegen.sm86".to_string()),
         "smooth-motion" => Some(manifest.pack_id.clone()).filter(|id| !id.is_empty()),
         "dlss5" => Some(Dlss5Service::PACK_ID.to_string()),
+        "frayxel" => Some(crate::frayxel::FRAYXEL_PACK_ID.to_string()),
         "reframework" => Some("reframework".to_string()),
         _ => None,
     }
-}
-
-fn clear_leftover_fluxmotion_drs(target: &Path, paths: &AppPaths) {
-    let store = crate::smooth_motion::SmProfileStore::new(paths.backups().join("sm-profiles"));
-    let Ok(Some(record)) = store.load(target) else {
-        return;
-    };
-    let exe = Path::new(&record.exe_path);
-    let _ = crate::smooth_motion::SmoothMotionService::restore(&record.game, exe, paths.root());
 }
 
 fn bundled_pack(pack_id: &str) -> Option<(String, PathBuf)> {
@@ -306,6 +326,13 @@ fn clear(family: &str, target: &Path, paths: &AppPaths) -> Result<(), AppError> 
     }
     if family == "smooth-motion" {
         return legacy_sm::clear_manifested_legacy(target, paths);
+    }
+    if family == "frayxel" {
+        let report = crate::frayxel::FrayxelService::restore(target, None, paths)?;
+        if report.conflicts.is_empty() {
+            return Ok(());
+        }
+        return Err(AppError::new(ErrorCode::Conflict).with("reason", report.conflicts.join(", ")));
     }
     let report = DeploymentEngine::restore(
         family,

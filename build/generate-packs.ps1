@@ -1,20 +1,15 @@
 [CmdletBinding()]
 param(
     [string]$OldRoot = $env:FGM_OLD_PROJECT_ROOT,
-    [string]$FluxMotionRoot = $env:FGM_FLUXMOTION_ROOT,
     [string]$RepoRoot = '',
-    [switch]$FrameGenOnly,
-    [switch]$FluxMotionOnly
+    [switch]$FrameGenOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not $FrameGenOnly -and -not $FluxMotionOnly -and [string]::IsNullOrWhiteSpace($OldRoot)) {
+if (-not $FrameGenOnly -and [string]::IsNullOrWhiteSpace($OldRoot)) {
     throw 'Pass -OldRoot or set FGM_OLD_PROJECT_ROOT to the legacy asset source directory.'
-}
-if ($FluxMotionOnly -and [string]::IsNullOrWhiteSpace($FluxMotionRoot)) {
-    throw 'Pass -FluxMotionRoot or set FGM_FLUXMOTION_ROOT to the FluxMotion release directory.'
 }
 
 if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
@@ -26,9 +21,7 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
 # extracted here with the default version.dll and alternatives\ layout.
 $fgRoot = Join-Path $RepoRoot 'build\vendor\dlssg-0.4.3-bugfix2\extracted'
 $requiredRoots = @()
-if ($FluxMotionOnly) {
-    $requiredRoots += @($FluxMotionRoot)
-} elseif ($FrameGenOnly) {
+if ($FrameGenOnly) {
     $requiredRoots += @($fgRoot)
 } else {
     $dlss5Root = Join-Path $OldRoot 'apps\electron\bundled-dlss5'
@@ -252,94 +245,6 @@ function Write-PackManifest {
     Write-Host ("  {0} {1}: {2} files, {3:N1} MB" -f $Id, $Version, $Files.Count, ($totalBytes / 1MB))
 }
 
-function Build-FluxMotionPack {
-    param([string]$SourceRoot)
-
-    $manifestPath = Join-Path $SourceRoot 'manifest.json'
-    $version = '0.1.1-preview'
-    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-        $upstream = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (-not [string]::IsNullOrWhiteSpace($upstream.version)) {
-            $version = [string]$upstream.version
-        }
-    }
-
-    Write-Host "Generating Smooth Motion (FluxMotion $version) pack..." -ForegroundColor Cyan
-    $workspace = New-PackWorkspace -Id 'smooth-motion.fluxmotion'
-    $files = [System.Collections.Generic.List[object]]::new()
-
-    $fluxProxies = [ordered]@{
-        'version.dll'            = 'version.dll'
-        'winmm.dll'              = 'alternatives/winmm.dll'
-        'dxgi.dll'               = 'alternatives/dxgi.dll'
-        'dbghelp.dll'            = 'alternatives/dbghelp.dll'
-        'dinput8.dll'            = 'alternatives/dinput8.dll'
-        'FluxMotion.asi'         = 'alternatives/FluxMotion.asi'
-        'plugins/FluxMotion.asi' = 'alternatives/FluxMotion.asi'
-    }
-    foreach ($entry in $fluxProxies.GetEnumerator()) {
-        Copy-PackFile `
-            -SourceRoot $SourceRoot `
-            -SourceRelative $entry.Value `
-            -TargetRelative $entry.Key `
-            -Role 'proxy' `
-            -ProxySlot $true `
-            -PayloadDir $workspace.PayloadDir `
-            -Files $files
-    }
-
-    Copy-PackFile `
-        -SourceRoot $SourceRoot `
-        -SourceRelative 'fluxmotion/fluxmotion_core.dll' `
-        -TargetRelative 'fluxmotion/fluxmotion_core.dll' `
-        -Role 'runtime' `
-        -PayloadDir $workspace.PayloadDir `
-        -Files $files
-
-    $fluxStock = @(
-        [pscustomobject]@{ Section = 'General'; Key = 'Enabled'; Value = '1' },
-        [pscustomobject]@{ Section = 'Overlay'; Key = 'Enabled'; Value = '1' },
-        [pscustomobject]@{ Section = 'Overlay'; Key = 'ToggleKey'; Value = 'F10' },
-        [pscustomobject]@{ Section = 'Overlay'; Key = 'PosX'; Value = '16' },
-        [pscustomobject]@{ Section = 'Overlay'; Key = 'PosY'; Value = '16' },
-        [pscustomobject]@{ Section = 'Overlay'; Key = 'Opacity'; Value = '215' },
-        [pscustomobject]@{ Section = 'Logging'; Key = 'Level'; Value = '2' },
-        [pscustomobject]@{ Section = 'Logging'; Key = 'Directory'; Value = 'fluxmotion\logs' },
-        [pscustomobject]@{ Section = 'Logging'; Key = 'PeriodicStatsSeconds'; Value = '10' }
-    )
-    $fluxIni = New-IniBlock `
-        -SourceRoot $SourceRoot `
-        -TemplateSourceRelative 'fluxmotion.ini' `
-        -TargetRelative 'fluxmotion.ini' `
-        -PayloadDir $workspace.PayloadDir `
-        -StockValues $fluxStock
-
-    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-        Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $workspace.PayloadDir 'manifest.json') -Force
-    }
-
-    Write-PackManifest `
-        -Id 'smooth-motion.fluxmotion' `
-        -Version $version `
-        -DisplayName "Smooth Motion (FluxMotion $version)" `
-        -GpuRoutes @('Sm86', 'Sm75') `
-        -OwnedDirectories @('fluxmotion') `
-        -Files $files `
-        -Ini $fluxIni `
-        -Steps @([ordered]@{ type = 'copyFiles' }, [ordered]@{ type = 'writeIni' }) `
-        -ManifestDir $workspace.ManifestDir `
-        -PayloadDir $workspace.PayloadDir
-}
-
-if ($FluxMotionOnly) {
-    Build-FluxMotionPack -SourceRoot $FluxMotionRoot
-    Write-Host ''
-    Write-Host "Pack manifests: $manifestRoot" -ForegroundColor Green
-    Write-Host "Pack payloads:  $payloadRoot" -ForegroundColor Green
-    Write-Host 'Validate a pack with: fgm-next pack validate assets\packs\smooth-motion.fluxmotion' -ForegroundColor Green
-    return
-}
-
 $frameGenStock = @(
     [pscustomobject]@{ Section = 'General'; Key = 'Enabled'; Value = '1' },
     [pscustomobject]@{ Section = 'FrameGeneration'; Key = 'Engine'; Value = 'DLSS' },
@@ -416,10 +321,6 @@ if ($FrameGenOnly) {
     Write-Host "Pack payloads:  $payloadRoot" -ForegroundColor Green
     Write-Host 'Validate a pack with: fgm-next pack validate <pack-dir>' -ForegroundColor Green
     return
-}
-
-if (-not [string]::IsNullOrWhiteSpace($FluxMotionRoot)) {
-    Build-FluxMotionPack -SourceRoot $FluxMotionRoot
 }
 
 Write-Host 'Generating DLSS5 pack...' -ForegroundColor Cyan

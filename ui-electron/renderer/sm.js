@@ -1,14 +1,12 @@
 import {
-  $, call, confirmAction, hideProgress, showProgress, state, syncRemovedCount, toast,
+  $, call, confirmAction, hideProgress, markModesDirty, showProgress, state, syncRemovedCount, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { openBatchRestoreModal } from './batch-restore.js';
-import { checkPackUpdatesNow } from './pack-updates.js';
 import { showRemoved } from './removed.js';
-import { openSmConfigModal } from './sm-config.js';
 import {
-  FLUXMOTION_ISSUES_URL, FLUXMOTION_REPO_URL, LEGACY_SM_REPO_URL, normalizeSmEngine,
+  LEGACY_SM_REPO_URL,
   renderSmCompatPanel, renderSmEnginePanel, renderSmGameCard, renderSmNotesPanel, renderSmSourcePanel,
 } from './sm-view.js';
 
@@ -19,27 +17,11 @@ let serial = 0;
 let cachedKey = '';
 let cachedAt = 0;
 
-function currentEngine() {
-  return normalizeSmEngine(state.settings?.smoothMotionEngine ?? packInfo?.engine);
-}
-
-function outdatedFluxGameCount() {
-  return state.games.filter((game) => {
-    const mode = modes[game.id];
-    return mode?.smoothMotionEngine === 'fluxmotion' && mode?.smoothMotionComponent === 'outdated';
-  }).length;
-}
-
 function renderSidebar(root) {
-  const engine = currentEngine();
-  renderSmCompatPanel($('[data-role="compat"]', root), engine);
-  renderSmEnginePanel($('[data-role="engine"]', root), {
-    engine,
-    packInfo,
-    outdatedFluxCount: outdatedFluxGameCount(),
-  });
-  renderSmSourcePanel($('[data-role="source"]', root), engine);
-  renderSmNotesPanel($('[data-role="notes"]', root), engine);
+  renderSmCompatPanel($('[data-role="compat"]', root));
+  renderSmEnginePanel($('[data-role="engine"]', root), { packInfo });
+  renderSmSourcePanel($('[data-role="source"]', root));
+  renderSmNotesPanel($('[data-role="notes"]', root));
 }
 
 export async function renderSm(root) {
@@ -74,7 +56,7 @@ export async function renderSm(root) {
     </section>`;
 
   renderSidebar(root);
-  const key = state.games.map((game) => game.renderExe || game.id).join('|');
+  const key = `${state.modesVersion || 0}|${state.games.map((game) => game.renderExe || game.id).join('|')}`;
   const cacheHit = statuses.size > 0 && cachedKey === key && current === serial && state.section === 'smooth-motion';
   if (cacheHit) {
     renderGames(root);
@@ -139,87 +121,32 @@ function renderGames(root) {
     $('[data-role="status"]', root).textContent = t('gameLibraryEmpty');
     return;
   }
-  const selectedEngine = currentEngine();
   list.innerHTML = state.games
-    .map((game) => renderSmGameCard(game, { status: statusFor(game), mode: modes[game.id] || {}, selectedEngine }))
+    .map((game) => renderSmGameCard(game, { status: statusFor(game), mode: modes[game.id] || {} }))
     .join('');
   $('[data-role="status"]', root).textContent = t('smChecked', { count: state.games.length });
   loadCovers();
 }
 
 async function refreshAll(root) {
+  markModesDirty();
   cachedAt = 0;
+  cachedKey = `${state.modesVersion || 0}|${state.games.map((game) => game.renderExe || game.id).join('|')}`;
   await load();
   renderGames(root);
   renderSidebar(root);
 }
 
-async function setEngine(root, nextEngine) {
-  const next = normalizeSmEngine(nextEngine);
-  if (currentEngine() === next) return;
-  const current = (await call('settings.get'))?.settings || state.settings || {};
-  const updated = { ...current, smoothMotionEngine: next };
-  await call('settings.set', updated);
-  state.settings = updated;
-  if (packInfo) packInfo.engine = next;
-  renderSidebar(root);
-  renderGames(root);
-  toast(t('smEngineSwitched', {
-    engine: next === 'fluxmotion' ? t('smEngineFluxmotion') : t('smEngineLegacy'),
-  }));
-}
-
-async function syncGames(root, targetDir = null) {
-  showProgress(t('smSyncingGames'));
-  try {
-    const reply = await call('sm.syncGames', targetDir ? { targetDir } : {});
-    const items = reply.items || [];
-    const updated = items.filter((item) => item.status === 'updated').length;
-    const skipped = items.filter((item) => item.status === 'skipped').length;
-    const failed = items.filter((item) => item.status === 'failed').length;
-    await refreshAll(root);
-    if (failed > 0 || skipped > 0) {
-      toast(t('smSyncPartialSummary', { updated, skipped, failed }), failed > 0 ? 'error' : 'info');
-    } else if (updated > 0) {
-      toast(t('smSyncDone', { updated, version: reply.packVersion || '' }));
-    } else {
-      toast(t('smSyncUpToDate'));
-    }
-  } finally {
-    hideProgress();
-  }
-}
-
-async function enableGame(root, game, engine) {
+async function enableGame(root, game) {
   showProgress(t('smEnable'));
   try {
     await call('sm.enable', {
       game: game.name,
       exePath: game.renderExe,
       targetDir: game.targetDirectory,
-      engine,
     });
     await refreshAll(root);
     toast(t('smEnabledDone'));
-  } catch (error) {
-    if (error.code === 'Conflict' && engine === 'fluxmotion') {
-      const openCfg = await confirmAction({
-        title: t('smProxyConflictTitle'),
-        body: `${error.message}\n\n${t('smProxyConflictBody')}`,
-        confirmLabel: t('smConfigButton'),
-        cancelLabel: t('cancel'),
-      });
-      if (openCfg) {
-        await openSmConfigModal({
-          game,
-          mode: modes[game.id] || {},
-          enabled: false,
-          onChanged: () => refreshAll(root),
-        });
-      }
-    } else {
-      throw error;
-    }
   } finally {
     hideProgress();
   }
@@ -233,9 +160,7 @@ function bind(root) {
     const action = target.dataset.action;
     const game = state.games.find((item) => item.id === target.dataset.id);
     try {
-      if (action === 'set-sm-engine') {
-        await setEngine(root, target.dataset.engine);
-      } else if (action === 'removed') {
+      if (action === 'removed') {
         await showRemoved(async () => {
           state.games = (await call('library.list')).games || [];
           await refreshAll(root);
@@ -244,50 +169,8 @@ function bind(root) {
         await openBatchRestoreModal(async () => { await refreshAll(root); });
       } else if (action === 'open-hags') {
         await call('openHags');
-      } else if (action === 'check-engine-update') {
-        showProgress(t('smCheckingEngineUpdate'));
-        try {
-          const found = await checkPackUpdatesNow({ onApplied: () => refreshAll(root) });
-          if (!found) toast(t('smEngineUpToDate'));
-        } catch (error) {
-          if (error.code === 'OperationCancelled') toast(t('errOperationCancelled'));
-          else throw error;
-        } finally {
-          hideProgress();
-        }
-      } else if (action === 'sync-games') {
-        await syncGames(root);
-      } else if (action === 'sync-one' && game) {
-        await syncGames(root, game.targetDirectory);
-      } else if (action === 'config' && game) {
-        const mode = modes[game.id] || {};
-        const deployed = (mode.smoothMotionComponent || 'notDeployed') !== 'notDeployed';
-        await openSmConfigModal({
-          game,
-          mode,
-          enabled: deployed || statusFor(game).enabled === true,
-          onChanged: () => refreshAll(root),
-        });
       } else if (action === 'enable' && game) {
-        await enableGame(root, game, currentEngine());
-      } else if (action === 'switch-engine' && game) {
-        const nextEngine = currentEngine();
-        showProgress(t('smSwitchingEngine'));
-        try {
-          await call('sm.disable', {
-            game: game.name,
-            exePath: game.renderExe,
-            targetDir: game.targetDirectory,
-          });
-        } finally {
-          hideProgress();
-        }
-        try {
-          await enableGame(root, game, nextEngine);
-        } catch (err) {
-          await refreshAll(root);
-          throw err;
-        }
+        await enableGame(root, game);
       } else if (action === 'cleanup' && game) {
         const ok = await confirmAction({
           title: t('restore'),
@@ -355,10 +238,7 @@ function bind(root) {
         }
       } else if (action === 'github') {
         event.preventDefault();
-        window.fgm.openUrl(currentEngine() === 'fluxmotion' ? FLUXMOTION_REPO_URL : LEGACY_SM_REPO_URL);
-      } else if (action === 'issues') {
-        event.preventDefault();
-        window.fgm.openUrl(FLUXMOTION_ISSUES_URL);
+        window.fgm.openUrl(LEGACY_SM_REPO_URL);
       }
     } catch (error) {
       toast(error.message, 'error');

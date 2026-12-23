@@ -1,0 +1,143 @@
+{
+    "schemaVersion":  1,
+    "id":  "frayxel.optiscaler",
+    "version":  "0.7.5",
+    "displayName":  "Frayxel 0.7.5 (OptiScaler FXFG)",
+    "minAppVersion":  "2.0.0",
+    "gpuRoutes":  [
+                      "Sm86",
+                      "Sm75",
+                      "Gtx16",
+                      "Pascal",
+                      "NotNeeded"
+                  ],
+    "ownedDirectories":  [
+                             "OptiScaler"
+                         ],
+    "files":  [
+                  {
+                      "source":  "OptiScaler.dll",
+                      "target":  "dxgi.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "1c3f2f1d27f820b34394671cbe6d8d238a878740263701a9fdec62d9bcf29e4e",
+                      "size":  29574144
+                  },
+                  {
+                      "source":  "OptiScaler.dll",
+                      "target":  "version.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "1c3f2f1d27f820b34394671cbe6d8d238a878740263701a9fdec62d9bcf29e4e",
+                      "size":  29574144
+                  },
+                  {
+                      "source":  "OptiScaler.dll",
+                      "target":  "winmm.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "1c3f2f1d27f820b34394671cbe6d8d238a878740263701a9fdec62d9bcf29e4e",
+                      "size":  29574144
+                  },
+                  {
+                      "source":  "OptiScaler.dll",
+                      "target":  "dbghelp.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "1c3f2f1d27f820b34394671cbe6d8d238a878740263701a9fdec62d9bcf29e4e",
+                      "size":  29574144
+                  },
+                  {
+                      "source":  "OptiScaler.dll",
+                      "target":  "d3d12.dll",
+                      "role":  "proxy",
+                      "required":  true,
+                      "proxySlot":  true,
+                      "sha256":  "1c3f2f1d27f820b34394671cbe6d8d238a878740263701a9fdec62d9bcf29e4e",
+                      "size":  29574144
+                  },
+                  {
+                      "source":  "OptiScaler/frayxel_d3d12.dll",
+                      "target":  "OptiScaler/frayxel_d3d12.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "49314fb16c77b81192b7bab24fc258798b4415fc9096a1864025aa024d733f76",
+                      "size":  549376
+                  },
+                  {
+                      "source":  "OptiScaler/frayxel_gpu.dll",
+                      "target":  "OptiScaler/frayxel_gpu.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "e995eb4a1ef7659e3c6411a54053d130f7248e071a9c0f08f38095954995284a",
+                      "size":  1547264
+                  },
+                  {
+                      "source":  "OptiScaler/frayxel_vk.dll",
+                      "target":  "OptiScaler/frayxel_vk.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "28435084bfef7df8f20c4392dd0e990ff7054b20859179f6571a667f501b6490",
+                      "size":  762880
+                  },
+                  {
+                      "source":  "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+                      "target":  "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+                      "role":  "runtime",
+                      "required":  true,
+                      "proxySlot":  false,
+                      "sha256":  "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24",
+                      "size":  3351064
+                  }
+              ],
+    "ini":  {
+                "target":  "OptiScaler.ini",
+                "template":  "OptiScaler.ini",
+                "mode":  "merge",
+                "templateSha256":  "fe9864a970301fea8c6a8ae7cf421e893a6753310380959d92f2e18d036569a9",
+                "templateSize":  65647,
+                "stockValues":  [
+                                    {
+                                        "section":  "FrameGen",
+                                        "key":  "Enabled",
+                                        "value":  "true"
+                                    },
+                                    {
+                                        "section":  "FrameGen",
+                                        "key":  "FGOutput",
+                                        "value":  "FXFG"
+                                    },
+                                    {
+                                        "section":  "FXFG",
+                                        "key":  "Multiplier",
+                                        "value":  "2"
+                                    },
+                                    {
+                                        "section":  "FXFG",
+                                        "key":  "Mode",
+                                        "value":  "standard"
+                                    },
+                                    {
+                                        "section":  "Menu",
+                                        "key":  "ShortcutKey",
+                                        "value":  "0x2D"
+                                    }
+                                ]
+            },
+    "steps":  [
+                  {
+                      "type":  "copyFiles"
+                  },
+                  {
+                      "type":  "writeIni"
+                  }
+              ],
+    "trust":  "bundled"
+}

@@ -47,6 +47,9 @@ async function renderSection(section, host) {
     } else if (section === 'anr') {
       const { renderAnr } = await import('./anr.js');
       await renderAnr(host);
+    } else if (section === 'frayxel') {
+      const { renderFrayxel } = await import('./frayxel.js');
+      await renderFrayxel(host);
     } else if (section === 'assets') {
       const { renderAssetsManager } = await import('./assets-manager.js');
       await renderAssetsManager(host);

@@ -420,38 +420,9 @@ fn delta_updated_pack_deploys_and_restores_cleanly_in_game_directory() {
 }
 
 #[test]
-fn layout_guards_reject_breaking_upstream_schema_and_missing_core_or_invalid_pe() {
-    use fgm_infra::packs::fluxmotion_manifest::{FluxMotionManifest, build_asset_pack};
+fn layout_guards_reject_invalid_pe_and_map_reframework_stable_keys() {
     use fgm_infra::packs::stable_game_key_for_exe;
     use fgm_infra::pe::PeImports;
-
-    let schema2 = br#"{"schema_version":2,"version":"1.0.0","files":[{"path":"a.dll","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}"#;
-    let err = FluxMotionManifest::parse(schema2).unwrap_err();
-    assert_eq!(err.code, ErrorCode::PackInvalid);
-    assert!(
-        err.context
-            .iter()
-            .any(|(k, v)| k == "layoutChanged" && v == "true")
-    );
-
-    let missing_core = br#"{
-        "schema_version": 1,
-        "version": "1.0.0",
-        "files": [{
-            "path": "version.dll",
-            "role": "proxy_default",
-            "size": 100,
-            "sha256": "16cf787bf438951748302208983c3a3c7672eabd3accc54b4cd8c0e36b66668c"
-        }]
-    }"#;
-    let parsed = FluxMotionManifest::parse(missing_core).unwrap();
-    let err2 = build_asset_pack(&parsed).unwrap_err();
-    assert_eq!(err2.code, ErrorCode::PackInvalid);
-    assert!(
-        err2.context
-            .iter()
-            .any(|(k, v)| k == "layoutChanged" && v == "true")
-    );
 
     let root = unique_root("pe64-guard");
     fs::create_dir_all(&root).unwrap();

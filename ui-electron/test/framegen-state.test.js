@@ -21,6 +21,10 @@ test('framegenPrimaryActionMeta blocks deploy while modes load or conflicting mo
   const anrConflict = framegenPrimaryActionMeta({ anr: 'installed' }, true, stubT);
   assert.equal(anrConflict.blocked, true);
   assert.equal(anrConflict.blockedTitle, 'anrConflict');
+
+  const frayxelConflict = framegenPrimaryActionMeta({ frayxel: 'installed' }, true, stubT);
+  assert.equal(frayxelConflict.blocked, true);
+  assert.equal(frayxelConflict.blockedTitle, 'frayxelConflict');
 });
 
 test('framegenPrimaryActionMeta exposes restore for installed and update for outdated', async () => {

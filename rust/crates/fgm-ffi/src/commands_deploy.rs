@@ -198,6 +198,13 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
                 .with("owner", "anr")
                 .with("reason", "ANR is already deployed to this directory"));
         }
+        let frayxel =
+            DeploymentInspector::inspect("frayxel", &target_directory, &paths.backups(), None)?;
+        if frayxel.has_manifest && frayxel.state != DeploymentState::NotDeployed {
+            return Err(AppError::new(ErrorCode::Conflict)
+                .with("owner", "frayxel")
+                .with("reason", "Frayxel is already deployed to this directory"));
+        }
     }
 
     let mut options = BTreeMap::new();

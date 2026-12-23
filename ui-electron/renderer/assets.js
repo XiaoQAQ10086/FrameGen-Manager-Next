@@ -9,6 +9,7 @@ const FAMILY_KEYS = {
   'smooth-motion': 'assetFamilySmoothMotion',
   dlss5: 'assetFamilyDlss5',
   anr: 'assetFamilyAnr',
+  frayxel: 'assetFamilyFrayxel',
   reframework: 'assetFamilyReframework',
 };
 

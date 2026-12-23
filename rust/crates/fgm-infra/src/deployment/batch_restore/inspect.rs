@@ -273,6 +273,7 @@ fn map_backup_family(folder: &str) -> Option<(&'static str, bool)> {
         "smooth-motion" => Some(("smooth-motion", false)),
         "dlss5" => Some(("dlss5", false)),
         "anr" => Some(("anr", false)),
+        "frayxel" => Some(("frayxel", false)),
         "reframework" => Some(("reframework", false)),
         _ => None,
     }

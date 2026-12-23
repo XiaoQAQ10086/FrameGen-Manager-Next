@@ -25,15 +25,9 @@ pub struct AppSettings {
     /// Opt-in CPU software rendering for GPUs whose driver overrides (e.g. global FXAA/sharpening) corrupt GPU compositing.
     #[serde(default)]
     pub software_rendering: bool,
-    /// Opt-in to FluxMotion GitHub pre-release (preview) incremental updates.
-    #[serde(default = "default_true")]
-    pub fluxmotion_prerelease: bool,
     /// REFramework update & deployment channel: "nightly" (universal) or "stable" (per-game).
     #[serde(default = "default_reframework_channel")]
     pub reframework_channel: String,
-    /// Selected Smooth Motion engine: "legacy" (bundled RTX 30/20) or "fluxmotion" (incremental online).
-    #[serde(default = "default_smooth_motion_engine")]
-    pub smooth_motion_engine: String,
 }
 
 impl Default for AppSettings {
@@ -48,9 +42,7 @@ impl Default for AppSettings {
             local_covers_only: false,
             announcement_seen: String::new(),
             software_rendering: false,
-            fluxmotion_prerelease: true,
             reframework_channel: default_reframework_channel(),
-            smooth_motion_engine: default_smooth_motion_engine(),
         }
     }
 }
@@ -65,10 +57,6 @@ fn default_theme() -> String {
 
 fn default_reframework_channel() -> String {
     "nightly".to_string()
-}
-
-fn default_smooth_motion_engine() -> String {
-    "legacy".to_string()
 }
 
 const fn default_true() -> bool {

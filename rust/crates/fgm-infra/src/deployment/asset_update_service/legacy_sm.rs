@@ -28,6 +28,9 @@ pub(super) fn clear_manifested_legacy(target: &Path, paths: &AppPaths) -> Result
 
     disable_and_restore_driver(target, executable.as_deref(), paths);
     let _ = std::fs::remove_dir_all(target.join("RTXMFG"));
+    let flux_dir = target.join("fluxmotion");
+    let _ = std::fs::remove_dir_all(flux_dir.join("logs"));
+    let _ = std::fs::remove_dir(&flux_dir);
     Ok(())
 }
 

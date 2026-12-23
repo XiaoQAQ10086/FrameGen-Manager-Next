@@ -136,26 +136,6 @@ RTX 3070 / 621.01：
 - RTSS/Afterburner 冲突：RTSS 注入 `RTSSHooks64.dll` 后会调用 `version.dll` 的版本查询接口；Smooth Motion 的 `version.dll` 代理在部分游戏（如 WoW）会形成 VERSION.dll → RTSSHooks64 → VERSION.dll 递归并触发 `0xC00000FD` STACK_OVERFLOW。检测到 `RTSS.exe` / `RTSSHooksLoader*.exe` 时，只在 Smooth Motion 页显示红色警告（帧生成页不再显示），建议在 RTSS 中把该游戏的 Application detection level 设为 `None`，或退出 RTSS 后再启动游戏。管理器不自动修改 RTSS 配置。
 - 与帧生成的互斥仍然生效（同一游戏不允许同时开启帧生成与 Smooth Motion）。
 
-- **双引擎并存与按需选择（2026-12-17 / 2026-12-21 更新至 3.0.0 Fix 40）**：
-  - 同时内置**原版 Smooth Motion**（`smooth-motion.rtx30` / `smooth-motion.rtx20` 均升级至 `3.0.0-fix40` 统一 Driver Neural 组件，原生支持 RTX 20 Turing SM 7.5 与 RTX 30+，零 NVAPI/零 DRS 写入、免重启）与 **FluxMotion**（`smooth-motion.fluxmotion` `0.1.5-preview`），用户可在 Smooth Motion 页面左侧「Smooth Motion 引擎选择」面板一键切换（设置保存在 `app.json` 的 `smoothMotionEngine`，默认 `legacy` 原版 SM）。
-  - **更新策略分离**：原版 Smooth Motion（`rtx30` / `rtx20`）**仅随安装包内置，不做在线增量更新**（资产管理页显示“仅随包内置”标签，不参与 `packs.check`）；FluxMotion 继续支持 GitHub Releases 在线增量更新与单游戏/全库增量同步。
-  - **无缝升级与自由切换**：升级后启动对账 `assets.reconcile` 检测到旧版 `smooth-motion.rtx30@1.0.0` 或 `smooth-motion.rtx20@2.8.5` 部署时，自动清理旧组件并还原/清除旧版 NVIDIA DRS 驱动覆盖，引导重新部署 `3.0.0-fix40`；游戏卡片明确标出当前已部署的引擎徽章（`原版 SM` / `FluxMotion`），且当已部署引擎与左侧当前选中引擎不同时提供一键「切至原版 SM / 切至 FluxMotion」按钮。
-
-## FluxMotion 引擎切换与文件级增量在线更新（2026-12-15）
-
-- **底层引擎替换（界面保持名称 Smooth Motion）**：
-  - 组件包统一为 `smooth-motion.fluxmotion`（预置 `0.1.5-preview` 基线），来源仓库切换为 `https://github.com/XiaoQAQ10086/FluxMotion`；保留对旧版 `smooth-motion.rtx30` / `smooth-motion.rtx20` 清单与遗留文件（`version.dll`、`normal.asi`、`runtime-manifest.json`、`RTXMFG/`）的启动对账清理与还原兼容。
-  - **纯内存激活（不写入 NVIDIA DRS）**：FluxMotion 部署、关闭与还原不再写入 NVIDIA 驱动配置 `0xB0D384C0`（避免驱动在 `RDR2.exe` 等游戏中抢先预加载 `NvPresent64.dll` 导致 RTX 30 SM 8.6 补丁失效）；对旧版（`2.6.8`–`2.6.12`）或原版 SM 遗留的 `sm-profiles` 驱动开关记录，在部署 FluxMotion、增量同步或升级启动对账时自动还原清理。原版 Smooth Motion（`legacy`）继续保留 NVAPI DRS 开关联动。
-- **GitHub Releases 单包校验 + 文件级增量在线更新**：
-  - `fgm-infra/src/packs/fluxmotion_release.rs` + `fluxmotion_github.rs` + `fluxmotion_manifest.rs` 接入统一 `packs.check` / `packs.install` 管道。
-  - **零文件下载轻量检查**：请求 `https://api.github.com/repos/XiaoQAQ10086/FluxMotion/releases`（带 `ETag` 条件请求缓存；API 限流时自动回退无配额 `releases.atom`），仅比对 `tag_name` 与资产 `updated_at`/`size`，版本一致时 0 字节文件下载直接跳过；页面与更新弹窗展示上游 Release 标题/版本号（`releaseTitle`）。
-  - **拉取单包并校验内置 `manifest.json`**：发现新版本时拉取唯一精简包 `FluxMotion-<tag>-win64.zip`（多镜像 32 KB/s 熔断加速，若 API 提供 `digest` 则先校验 ZIP 哈希），解压后读取内置 `manifest.json` 逐一核验每个文件的 `size` + `sha256`（老版本无 `manifest.json` 时自动合成兜底），并在写入本地缓存时按 SHA-256 复用未变文件、仅更新变化文件。
-  - **旧版 Smooth Motion 升级自动卸载与关闭驱动开关**（`asset_update_service/legacy_sm.rs`）：升级后启动 `assets.reconcile` 遇到旧版 `smooth-motion.rtx30` / `rtx20` 清单或游戏库内哈希匹配的孤立旧版文件 / 残留 `sm-profiles` 时，先检查游戏未运行，用真实游戏 EXE 恢复并确保关闭 NVIDIA 驱动 Smooth Motion 开关、卸载旧组件并清理 `RTXMFG/`（游戏运行中或外接盘离线时不持久化指纹，下次启动继续重试直到彻底清干净）。
-  - **已部署 FluxMotion 游戏一键增量更新**：缓存升级后**不自动清空**已部署的 `smooth-motion.fluxmotion` 游戏，而是在 Smooth Motion 页面提供**一键增量更新已部署游戏**（`sm.syncGames`）：跳过运行中/不可达游戏，仅替换哈希变化的 `fluxmotion\fluxmotion_core.dll` 与当前选用的入口代理，**严禁覆盖已存在的用户 `fluxmotion.ini`**。
-- **64 位检测、多代理槽位与链式加载**：
-  - `pe_arch::ensure_x64_executable` 读取 PE COFF `Machine` 字段，阻止 32 位（x86）游戏部署。
-  - 支持切换代理槽位：`version.dll`（默认）、`winmm.dll`、`dxgi.dll`、`dbghelp.dll`、`dinput8.dll`、`FluxMotion.asi`、`plugins/FluxMotion.asi`。
-  - 当所选 `.dll` 槽位被其他第三方 Mod 占用时，返回 `Conflict`（含 `canChain=true`），用户可在游戏“配置”弹窗中改选空闲代理，或勾选链式加载把原 DLL 重命名为 `<name>-original.dll`（记录在 manifest 中，关闭/还原时自动改回原文件名）。
-- **可视化 `fluxmotion.ini` 编辑与环境体检**：
-  - 新增 `sm.configGet` / `sm.configSet` / `sm.packInfo` / `sm.syncGames`，支持在 `sm-config.js` 中无损注释编辑 `[General]`、`[Overlay]`、`[Logging]` 并一键打开 `<exe_dir>\fluxmotion\logs\`。
-  - 页面左侧兼容性面板将建议驱动改为 `621.47`，检测 HAGS 与系统 `NvPresent64.dll`（`DriverAI` / `NVOF` 指示），明确注明实验性项目（仅在 RTX 30 系 + 621.47 验收、20 系未实测、不限驱动版本但需驱动支持 Smooth Motion、仅支持 RTX 20/30 系——软提示不硬锁按钮），并提供 GitHub Issues 与 QQ 群反馈入口。
+- **统一内置 SmoothMotion 3.0.0 Fix 40（2026-12-22 移除 FluxMotion）**：
+  - 移除 `smooth-motion.fluxmotion` 资产包、FluxMotion 在线增量更新、`sm-config` 配置弹窗与双引擎切换入口，统一仅内置原版 **SmoothMotion 3.0.0 Fix 40**（`smooth-motion.rtx30` / `smooth-motion.rtx20`，原生统一支持 RTX 20 Turing SM 7.5 与 RTX 30+，零 NVAPI/零 DRS 写入、免重启，仅随安装包内置、不做在线增量更新）。
+  - **旧版本升级无缝清理**：老版本（`2.6.8`–`2.6.14`）用户升级上来时，`app.json` 中的旧 `fluxmotionPrerelease` / `smoothMotionEngine` 字段会被安全忽略；启动对账 `assets.reconcile` 检测到已部署的 `smooth-motion.fluxmotion` 或旧版 `smooth-motion.rtx30@1.0.0` / `rtx20@2.8.5` 时，自动卸载旧文件、清理残留 `fluxmotion/` / `RTXMFG/` 目录与旧版 NVIDIA DRS 覆盖，并清理过期 `<data>/packs/smooth-motion.fluxmotion` 缓存目录，引导用户一键重新开启 Smooth Motion。

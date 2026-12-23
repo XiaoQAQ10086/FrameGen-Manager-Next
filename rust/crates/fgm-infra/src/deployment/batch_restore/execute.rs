@@ -145,6 +145,10 @@ fn execute_one(target: &BatchRestoreTarget, paths: &AppPaths) -> BatchRestoreIte
             target,
             AnrDeploymentService::restore_with_exe(&target_dir, executable.as_deref(), paths),
         ),
+        "frayxel" => wrap_report(
+            target,
+            crate::frayxel::FrayxelService::restore(&target_dir, executable.as_deref(), paths),
+        ),
         "reframework" => restore_reframework(target, &target_dir, paths),
         other => failed_result(
             target,

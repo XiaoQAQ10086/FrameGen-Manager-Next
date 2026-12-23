@@ -2,9 +2,6 @@ mod dlss5_inventory;
 pub mod dlss5_release;
 mod dlss5_stage;
 mod dlss5_upstream;
-mod fluxmotion_github;
-pub mod fluxmotion_manifest;
-pub mod fluxmotion_release;
 mod framegen_github;
 pub mod framegen_release;
 #[cfg(test)]
@@ -23,8 +20,6 @@ pub use dlss5_release::{
     DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseMeta, Dlss5ReleaseService,
     RESHADE_DLL_32_REL, RESHADE_DLL_64_REL,
 };
-pub use fluxmotion_manifest::FLUXMOTION_PACK_ID;
-pub use fluxmotion_release::FluxMotionReleaseService;
 pub use framegen_release::{FRAMEGEN_PACK_ID, FramegenReleaseService};
 pub use pack_index::{
     PackAppUpgradeRequired, PackArchiveSource, PackCheckReport, PackFileSource, PackIndex,

@@ -184,7 +184,8 @@ function cardBadgesMarkup(game, mode) {
     ${deployedProxy ? `<span class="badge dim">${esc(deployedProxy)}</span>` : ''}
     ${meta.smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
     ${occupied.map((entry) => `<span class="badge warn">${esc(entry.module)} · ${esc(proxyOwnerLabel(entry.owner))}</span>`).join('')}
-    ${meta.anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}`;
+    ${meta.anrOn ? `<span class="badge danger">${esc(t('anrConflict'))}</span>` : ''}
+    ${meta.frayxelOn ? `<span class="badge danger">${esc(t('frayxelConflict'))}</span>` : ''}`;
 }
 
 function cardMarkup(game, index) {
@@ -393,6 +394,7 @@ export async function refresh() {
   state.modes = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
   state.modesReady = true;
   state.modesDirty = false;
+  state.modesVersion = (state.modesVersion || 0) + 1;
   state.games = games.games || [];
   state.spoof = spoof;
   applyChrome();

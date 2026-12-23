@@ -115,10 +115,16 @@ export const proxyOwnerLabel = (owner) => ({
   framegen: t('proxyOwnerFramegen'),
   dlss5: t('proxyOwnerDlss5'),
   anr: t('proxyOwnerAnr'),
+  frayxel: t('navFrayxel'),
   smoothMotion: t('proxyOwnerSmoothMotion'),
   reframework: t('proxyOwnerReframework'),
   other: t('proxyOwnerOther'),
 }[owner] || owner || t('smUnknown'));
+
+export function markModesDirty() {
+  state.modesDirty = true;
+  state.modesVersion = (state.modesVersion || 0) + 1;
+}
 
 export function confirmAction({ title, body, confirmLabel, cancelLabel, danger = false }) {
   return new Promise((resolve) => {

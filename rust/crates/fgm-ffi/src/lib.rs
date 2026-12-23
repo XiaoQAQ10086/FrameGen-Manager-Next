@@ -16,6 +16,7 @@ mod commands_diagnostics;
 mod commands_dlss5;
 mod commands_dlss5_model;
 mod commands_feedback;
+mod commands_frayxel;
 mod commands_gpu_spoof;
 mod commands_library;
 mod commands_logging;

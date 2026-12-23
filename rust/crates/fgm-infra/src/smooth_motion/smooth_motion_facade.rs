@@ -55,10 +55,10 @@ impl SmoothMotionFacade {
             paths,
         )?;
 
-        // Both FluxMotion and SmoothMotion 3.0.0 Fix 40 (unified RTX 20/30)
-        // activate purely in-process with zero NVIDIA DRS writes. Clear any
-        // leftover pre-3.0.0 / pre-2.6.13 DRS Smooth Motion override so the
-        // driver does not pre-load NvPresent64 ahead of in-process patching.
+        // SmoothMotion 3.0.0 Fix 40 (unified RTX 20/30) activates purely
+        // in-process with zero NVIDIA DRS writes. Clear any leftover pre-3.0.0
+        // DRS Smooth Motion override so the driver does not pre-load
+        // NvPresent64 ahead of in-process patching.
         clear_driver_profile_if_needed(game, executable, target_directory, paths);
         Ok(SmoothMotionChange {
             ok: true,
@@ -118,8 +118,8 @@ impl SmoothMotionFacade {
 }
 
 /// Restores or clears any leftover NVIDIA DRS Smooth Motion override (from
-/// pre-3.0.0 Legacy SM or pre-2.6.13 FluxMotion builds) so the driver does not
-/// pre-load `NvPresent64.dll` ahead of in-process patching.
+/// pre-3.0.0 Smooth Motion builds) so the driver does not pre-load
+/// `NvPresent64.dll` ahead of in-process patching.
 fn clear_driver_profile_if_needed(
     game: &str,
     executable: &Path,
@@ -244,65 +244,52 @@ mod tests {
     }
 
     #[test]
-    fn fluxmotion_enable_and_disable_do_not_create_nvidia_drs_profile_records() {
-        use super::super::smooth_motion_components::SmoothMotionEngine;
-        use crate::packs::FLUXMOTION_PACK_ID;
+    fn smooth_motion_enable_and_disable_do_not_create_nvidia_drs_profile_records() {
+        use super::super::smooth_motion_components::LEGACY_SM_RTX30_PACK_ID;
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("fgm-flux-no-drs-{nanos}"));
+        let root = std::env::temp_dir().join(format!("fgm-sm-no-drs-{nanos}"));
         let _ = std::fs::remove_dir_all(&root);
         let paths = AppPaths::new(root.join("data"), false).unwrap();
         paths.ensure_created().unwrap();
 
-        // Stage a minimal valid FluxMotion pack inside paths.packs() so deploy uses it.
-        let pack_dir = paths.packs().join(FLUXMOTION_PACK_ID).join("0.1.5-preview");
-        std::fs::create_dir_all(pack_dir.join("fluxmotion")).unwrap();
-        let proxy_bytes = b"flux-proxy-v015";
-        let core_bytes = b"flux-core-v015";
-        std::fs::write(pack_dir.join("version.dll"), proxy_bytes).unwrap();
-        std::fs::write(pack_dir.join("fluxmotion/fluxmotion_core.dll"), core_bytes).unwrap();
+        let pack_dir = paths
+            .packs()
+            .join(LEGACY_SM_RTX30_PACK_ID)
+            .join("3.0.0-fix40");
+        std::fs::create_dir_all(pack_dir.join("rtx30")).unwrap();
+        let proxy_bytes = b"sm-proxy-v300-fix40";
+        std::fs::write(pack_dir.join("rtx30/version.dll"), proxy_bytes).unwrap();
         let proxy_hash = crate::hashing::sha256_hex(proxy_bytes);
-        let core_hash = crate::hashing::sha256_hex(core_bytes);
         let pack_json = format!(
             r#"{{
   "schemaVersion": 1,
-  "id": "{FLUXMOTION_PACK_ID}",
-  "version": "0.1.5-preview",
-  "displayName": "Smooth Motion (FluxMotion 0.1.5-preview)",
+  "id": "{LEGACY_SM_RTX30_PACK_ID}",
+  "version": "3.0.0-fix40",
+  "displayName": "SmoothMotion 3.0.0 Fix 40 (RTX 30+)",
   "minAppVersion": "2.0.0",
-  "gpuRoutes": ["Sm86", "Sm75"],
-  "ownedDirectories": ["fluxmotion"],
+  "gpuRoutes": ["Sm86"],
+  "ownedDirectories": ["RTXMFG"],
   "files": [
     {{
-      "source": "version.dll",
+      "source": "rtx30/version.dll",
       "target": "version.dll",
       "role": "proxy",
       "required": true,
-      "proxySlot": true,
-      "sha256": "{proxy_hash}",
-      "size": {}
-    }},
-    {{
-      "source": "fluxmotion/fluxmotion_core.dll",
-      "target": "fluxmotion/fluxmotion_core.dll",
-      "role": "runtime",
-      "required": true,
       "proxySlot": false,
-      "sha256": "{core_hash}",
+      "sha256": "{proxy_hash}",
       "size": {}
     }}
   ],
   "steps": [{{ "type": "copyFiles" }}],
   "trust": "bundled"
 }}"#,
-            proxy_bytes.len(),
-            core_bytes.len()
+            proxy_bytes.len()
         );
         std::fs::write(pack_dir.join("pack.json"), pack_json).unwrap();
 
-        // Create a dummy 64-bit PE header EXE for RDR2.exe.
         let game_dir = root.join("RedDeadRedemption2");
         std::fs::create_dir_all(&game_dir).unwrap();
         let exe_path = game_dir.join("RDR2.exe");
@@ -314,24 +301,18 @@ mod tests {
         pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
         std::fs::write(&exe_path, &pe).unwrap();
 
-        let opts = SmoothMotionDeployOptions {
-            engine: SmoothMotionEngine::FluxMotion,
-            ..Default::default()
-        };
-        let enabled = SmoothMotionFacade::enable_with_options(
+        let enabled = SmoothMotionFacade::enable(
             GpuRoute::Sm86,
             "Red Dead Redemption 2",
             &exe_path,
             &game_dir,
-            &opts,
-            "2.6.13",
+            "2.6.15",
             &paths,
         )
         .unwrap();
         assert!(enabled.ok);
         assert!(enabled.enabled);
         assert!(game_dir.join("version.dll").is_file());
-        assert!(game_dir.join("fluxmotion/fluxmotion_core.dll").is_file());
 
         // Must NOT create any NVIDIA DRS profile backup record.
         let sm_profiles = paths.backups().join("sm-profiles");
@@ -346,7 +327,6 @@ mod tests {
         assert!(disabled.ok);
         assert!(!disabled.enabled);
         assert!(!game_dir.join("version.dll").exists());
-        assert!(!game_dir.join("fluxmotion/fluxmotion_core.dll").exists());
 
         let _ = std::fs::remove_dir_all(&root);
     }

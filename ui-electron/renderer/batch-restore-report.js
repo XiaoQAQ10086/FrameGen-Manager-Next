@@ -9,6 +9,7 @@ export function categoryLabel(category) {
     'smooth-motion': t('navSmoothMotion'),
     dlss5: t('navDlss5'),
     anr: t('navAnr'),
+    frayxel: t('navFrayxel'),
     reframework: t('batchRestoreCatReframework'),
     'gpu-spoof': t('gpuSpoofTitle'),
   }[category] || category);

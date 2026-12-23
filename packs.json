@@ -11,15 +11,6 @@
       "files": []
     },
     {
-      "id": "smooth-motion.fluxmotion",
-      "version": "0.1.1-preview",
-      "displayName": "Smooth Motion (FluxMotion 0.1.1-preview)",
-      "minAppVersion": "2.0.0",
-      "schemaVersion": 1,
-      "notes": "FluxMotion 开源 64 位 2x 帧生成引擎（内置基线版本；支持从 GitHub Releases 文件级增量更新）",
-      "files": []
-    },
-    {
       "id": "reframework",
       "version": "1.3.0",
       "displayName": "REFramework nightly-01466 (RE Engine)",

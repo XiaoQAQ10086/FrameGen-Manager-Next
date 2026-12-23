@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::anr::{AnrPackageKind, AnrPackageService};
 use crate::dlss5::Dlss5ModelStore;
+use crate::frayxel::FRAYXEL_PACK_ID;
 use crate::pack_json::PackJson;
 use crate::paths::{AppPaths, TargetPath};
 use crate::settings::SettingsStore;
@@ -15,8 +16,6 @@ use crate::smooth_motion::{LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID};
 
 use super::dlss5_inventory::inspect_dlss5_components;
 use super::dlss5_release::{DLSS5_GITC_ID, DLSS5_PACK_ID, DLSS5_RESHADE_ID, Dlss5ReleaseService};
-use super::fluxmotion_manifest::FLUXMOTION_PACK_ID;
-use super::fluxmotion_release::FluxMotionReleaseService;
 use super::pack_locator::PackLocator;
 use super::reframework_release::{
     REFRAMEWORK_PACK_ID, ReframeworkReleaseService, ReframeworkStableInventory,
@@ -27,7 +26,7 @@ pub const MANAGED_PACK_IDS: [&str; 6] = [
     "framegen.sm86",
     LEGACY_SM_RTX30_PACK_ID,
     LEGACY_SM_RTX20_PACK_ID,
-    FLUXMOTION_PACK_ID,
+    FRAYXEL_PACK_ID,
     "reframework",
     "dlss5.reshade-gitc",
 ];
@@ -35,6 +34,7 @@ pub const MANAGED_PACK_IDS: [&str; 6] = [
 fn supports_online_update(pack_id: &str) -> bool {
     !pack_id.eq_ignore_ascii_case(LEGACY_SM_RTX30_PACK_ID)
         && !pack_id.eq_ignore_ascii_case(LEGACY_SM_RTX20_PACK_ID)
+        && !pack_id.eq_ignore_ascii_case(FRAYXEL_PACK_ID)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -495,8 +495,6 @@ fn inspect_dlss5_models(paths: &AppPaths) -> Dlss5ModelInventory {
 fn format_pack_version_label(pack_id: &str, pack_dir: &Path, version: &str) -> String {
     if pack_id.eq_ignore_ascii_case(REFRAMEWORK_PACK_ID) {
         ReframeworkReleaseService::local_nightly_label(pack_dir, version)
-    } else if pack_id.eq_ignore_ascii_case(FLUXMOTION_PACK_ID) {
-        FluxMotionReleaseService::local_release_title(pack_dir, version)
     } else if pack_id.eq_ignore_ascii_case(DLSS5_PACK_ID) {
         Dlss5ReleaseService::local_version_label(pack_dir, version)
     } else {

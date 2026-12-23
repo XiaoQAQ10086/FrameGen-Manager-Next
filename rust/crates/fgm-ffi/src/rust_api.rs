@@ -194,10 +194,13 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "sm.enable" => request(crate::fgm_sm_enable_json, payload(body)),
         "sm.disable" => request(crate::fgm_sm_disable_json, payload(body)),
         "sm.restore" => request(crate::fgm_sm_restore_json, payload(body)),
-        "sm.configGet" => envelope(crate::commands_sm::sm_config_get(payload(body))),
-        "sm.configSet" => envelope(crate::commands_sm::sm_config_set(payload(body))),
-        "sm.syncGames" => envelope(crate::commands_sm::sm_sync_games(payload(body))),
         "sm.packInfo" => envelope(crate::commands_sm::sm_pack_info()),
+        "frayxel.packInfo" => envelope(crate::commands_frayxel::frayxel_pack_info()),
+        "frayxel.deploy" => envelope(crate::commands_frayxel::frayxel_deploy(payload(body))),
+        "frayxel.updateConfig" => envelope(crate::commands_frayxel::frayxel_update_config(
+            payload(body),
+        )),
+        "frayxel.restore" => envelope(crate::commands_frayxel::frayxel_restore(payload(body))),
         "dlss5.install" => request(crate::fgm_dlss5_install_json, payload(body)),
         "dlss5.inspect" => request(crate::fgm_dlss5_inspect_json, payload(body)),
         "dlss5.inspectMany" => crate::commands_dlss5::dlss5_inspect_many(payload(body))

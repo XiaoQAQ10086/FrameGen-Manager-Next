@@ -29,14 +29,31 @@ fn settings_round_trip() {
         local_covers_only: true,
         announcement_seen: "preview".to_string(),
         software_rendering: true,
-        fluxmotion_prerelease: false,
         reframework_channel: "stable".to_string(),
-        smooth_motion_engine: "fluxmotion".to_string(),
     };
 
     store.save(&settings).unwrap();
 
     assert_eq!(store.load().unwrap(), settings);
+}
+
+#[test]
+fn old_settings_with_retired_fluxmotion_fields_load_cleanly() {
+    let dir = TestDir::new("settings-retired-flux");
+    let path = dir.path().join("app.json");
+    fs::write(
+        &path,
+        br#"{
+  "schemaVersion": 4,
+  "language": "system",
+  "theme": "dark",
+  "fluxmotionPrerelease": true,
+  "smoothMotionEngine": "fluxmotion"
+}"#,
+    )
+    .unwrap();
+    let loaded = SettingsStore::new(&path).load().unwrap();
+    assert_eq!(loaded.theme, "dark");
 }
 
 #[test]
