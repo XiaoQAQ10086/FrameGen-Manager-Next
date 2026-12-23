@@ -12,6 +12,14 @@ pub(crate) fn inspect() -> Result<Value, AppError> {
     let paths = fgm_infra::paths::AppPaths::create_default(None)?;
     paths.ensure_created()?;
     let inspection = GpuSpoofService::inspect(&paths)?;
+    if let Some(instance) = inspection.stale_cleared_instance.as_deref() {
+        log_event(
+            &paths,
+            "info",
+            "gpu spoof stale manifest cleared",
+            &[("instance", instance)],
+        );
+    }
     Ok(inspection_reply(&inspection))
 }
 

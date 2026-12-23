@@ -56,8 +56,12 @@ async function main() {
     ),
   );
   await asar.createPackageWithOptions(appStage, path.join(stage, 'resources', 'app.asar'), {
-    unpack: 'native/*',
+    unpackDir: 'native',
   });
+  const unpackedNative = path.join(stage, 'resources', 'app.asar.unpacked', 'native', 'fgm_node.node');
+  if (!fs.existsSync(unpackedNative)) {
+    throw new Error(`Expected unpacked native addon at ${unpackedNative}`);
+  }
   fs.rmSync(appStage, { recursive: true, force: true });
 
   for (const name of ['packs', 'licenses']) {

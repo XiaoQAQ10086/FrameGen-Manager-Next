@@ -1,5 +1,6 @@
 import {
-  $, call, confirmAction, hideProgress, markModesDirty, showProgress, state, syncRemovedCount, toast,
+  $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty, runLibraryScan,
+  showProgress, state, syncRemovedCount, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
@@ -41,7 +42,7 @@ export async function renderFrayxel(root) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
       <main class="layout">
@@ -197,17 +198,18 @@ function bind(root) {
         await refreshAll(root);
         syncRemovedCount(root);
       } else if (action === 'scan') {
-        await call('library.scan');
-        const reply = await call('library.list');
-        state.games = reply.games || [];
-        await refreshAll(root);
+        await runLibraryScan({
+          onRefresh: () => refreshAll(root),
+        });
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
           await call('library.addManual', { exePath: picked.path });
           const reply = await call('library.list');
           state.games = reply.games || [];
+          markModesDirty();
           await refreshAll(root);
+          toast(t('gameAddedToast'));
         }
       } else if (action === 'github') {
         event.preventDefault();

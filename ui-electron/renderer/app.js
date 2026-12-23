@@ -101,14 +101,18 @@ function selectSection(section) {
     document.querySelector('.nav-item[data-page="logs"]')?.classList.remove('has-feedback');
   }
   const renderedAt = Number(host.dataset.renderedAt || 0);
+  const currentModesVersion = String(state.modesVersion || 0);
+  const modeSection = section === 'frayxel' || section === 'sm' || section === 'dlss5' || section === 'anr';
+  const modeVersionStale = modeSection && host.dataset.modesVersion !== currentModesVersion;
   const modeDirty = section === 'framegen' && state.modesDirty;
   if (modeDirty) {
     state.modesDirty = false;
     refresh().catch((error) => toast(t('refreshFailed', { reason: errorDetail(error) }), 'error'));
-  } else if (!host.dataset.rendered || host.dataset.ready !== '1' || Date.now() - renderedAt > PAGE_TTL_MS) {
+  } else if (!host.dataset.rendered || host.dataset.ready !== '1' || modeVersionStale || Date.now() - renderedAt > PAGE_TTL_MS) {
     host.dataset.rendered = '1';
     host.dataset.ready = '';
     host.dataset.renderedAt = String(Date.now());
+    host.dataset.modesVersion = currentModesVersion;
     renderSection(section, host);
   }
   perfMark('page-switch-sync', { section, ms: performance.now() - switchStart });

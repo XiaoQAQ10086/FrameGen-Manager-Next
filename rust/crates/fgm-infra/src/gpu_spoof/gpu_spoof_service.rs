@@ -1,18 +1,19 @@
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fgm_domain::error::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::AtomicFile;
 use crate::paths::AppPaths;
 
 use super::display_adapter::DisplayAdapter;
 use super::gpu_registry::{
     display_name, is_admin, read_dword, read_string, sub_keys, write_string, write_string_audited,
 };
-use super::gpu_spoof_legacy::{parse_legacy_backup, restore_legacy_auxiliary_keys};
-use super::gpu_spoof_manifest::{GpuSpoofManifest, GpuSpoofOutcome};
+use super::gpu_spoof_legacy::restore_legacy_auxiliary_keys;
+use super::gpu_spoof_manifest::{
+    GpuSpoofManifest, GpuSpoofOutcome, manifest_path, reconcile_manifest, rollback_manifest,
+    save_manifest, verify_backup,
+};
 
 const CLASS_ROOT: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -36,6 +37,8 @@ pub struct GpuSpoofInspection {
     pub adapters: Vec<DisplayAdapter>,
     pub presets: Vec<String>,
     pub applied: Option<GpuSpoofManifest>,
+    /// Populated when a stale manifest for a removed/re-enumerated adapter was cleared.
+    pub stale_cleared_instance: Option<String>,
     /// Name reported by the running driver, not the (possibly stale) registry.
     pub live_name: Option<String>,
 }
@@ -45,11 +48,17 @@ pub struct GpuSpoofService;
 
 impl GpuSpoofService {
     pub fn inspect(paths: &AppPaths) -> Result<GpuSpoofInspection, AppError> {
+        let adapters = enumerate()?;
+        let (applied, stale_cleared_instance) = reconcile_manifest(paths, &adapters)?;
+        if stale_cleared_instance.is_some() {
+            crate::gpu::GpuDetector::invalidate_cache(paths);
+        }
         Ok(GpuSpoofInspection {
             elevated: is_admin(),
-            adapters: enumerate()?,
+            adapters,
             presets: PRESETS.iter().map(|name| (*name).to_string()).collect(),
-            applied: load_manifest(paths)?,
+            applied,
+            stale_cleared_instance,
             live_name: crate::gpu::GpuDetector::detect_cached(paths).map(|gpu| gpu.name),
         })
     }
@@ -81,10 +90,15 @@ impl GpuSpoofService {
             AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
         })?;
 
-        let previous_manifest = load_manifest(paths)?;
+        let (previous_manifest, _) = reconcile_manifest(paths, &adapters)?;
         let from_value = adapter.device_desc.clone();
         let manifest = match previous_manifest.clone() {
-            Some(mut existing) if existing.instance_path == adapter.instance_path => {
+            Some(mut existing)
+                if existing
+                    .instance_path
+                    .eq_ignore_ascii_case(&adapter.instance_path) =>
+            {
+                existing.instance_path = adapter.instance_path.clone();
                 existing.applied_name = preset.to_string();
                 existing.applied_at_unix_ms = now_unix_ms();
                 existing
@@ -160,10 +174,33 @@ impl GpuSpoofService {
         let adapter = adapters.get(adapter_index).ok_or_else(|| {
             AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
         })?;
-        let manifest = load_manifest(paths)?.ok_or_else(|| {
-            AppError::new(ErrorCode::ManifestMissing).with("reason", "no GPU name backup")
-        })?;
-        if manifest.instance_path != adapter.instance_path {
+        let (manifest_opt, stale_cleared) = reconcile_manifest(paths, &adapters)?;
+        let manifest = match manifest_opt {
+            Some(manifest) => manifest,
+            None => {
+                if let Some(stale_instance) = stale_cleared {
+                    crate::gpu::GpuDetector::invalidate_cache(paths);
+                    return Ok(GpuSpoofOutcome {
+                        adapter: adapter.clone(),
+                        from_value: adapter.device_desc.clone(),
+                        to_value: adapter.device_desc.clone(),
+                        acl_used: false,
+                        acl_restore_error: None,
+                        legacy_values_restored: 0,
+                        legacy_warnings: vec![format!(
+                            "cleared stale GPU spoof manifest for missing adapter {stale_instance}"
+                        )],
+                    });
+                }
+                return Err(
+                    AppError::new(ErrorCode::ManifestMissing).with("reason", "no GPU name backup")
+                );
+            }
+        };
+        if !manifest
+            .instance_path
+            .eq_ignore_ascii_case(&adapter.instance_path)
+        {
             return Err(AppError::new(ErrorCode::InvalidArgument)
                 .with("reason", "the backup belongs to another adapter"));
         }
@@ -284,66 +321,8 @@ fn require_admin() -> Result<(), AppError> {
     ))
 }
 
-fn manifest_path(paths: &AppPaths) -> PathBuf {
-    paths.state().join("gpu-name").join("manifest.json")
-}
-
-fn load_manifest(paths: &AppPaths) -> Result<Option<GpuSpoofManifest>, AppError> {
-    let path = manifest_path(paths);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(AppError::new(ErrorCode::FileNotFound)
-                .with("path", path.display().to_string())
-                .with("reason", error.to_string()));
-        }
-    };
-    if let Ok(manifest) = serde_json::from_slice::<GpuSpoofManifest>(&bytes) {
-        return Ok(Some(manifest));
-    }
-    if let Some(manifest) = parse_legacy_backup(&bytes) {
-        let _ = save_manifest(paths, &manifest);
-        return Ok(Some(manifest));
-    }
-    let _ = std::fs::rename(&path, path.with_extension("json.bad"));
-    Ok(None)
-}
-
-fn save_manifest(paths: &AppPaths, manifest: &GpuSpoofManifest) -> Result<(), AppError> {
-    let directory = paths.state().join("gpu-name");
-    std::fs::create_dir_all(&directory).map_err(|error| {
-        AppError::new(ErrorCode::Internal)
-            .with("path", directory.display().to_string())
-            .with("reason", error.to_string())
-    })?;
-    let bytes = serde_json::to_vec_pretty(manifest)
-        .map_err(|error| AppError::new(ErrorCode::Internal).with("reason", error.to_string()))?;
-    AtomicFile::write(&directory.join("manifest.json"), &bytes)
-}
-
-fn verify_backup(paths: &AppPaths, expected: &GpuSpoofManifest) -> Result<(), AppError> {
-    let stored = load_manifest(paths)?;
-    if stored.as_ref() == Some(expected) {
-        return Ok(());
-    }
-    Err(AppError::new(ErrorCode::Internal)
-        .with("reason", "the GPU name backup could not be read back"))
-}
-
 fn write_error(reason: String) -> AppError {
     AppError::new(ErrorCode::AccessDenied).with("reason", reason)
-}
-
-fn rollback_manifest(paths: &AppPaths, previous: Option<&GpuSpoofManifest>) {
-    match previous {
-        Some(manifest) => {
-            let _ = save_manifest(paths, manifest);
-        }
-        None => {
-            let _ = std::fs::remove_file(manifest_path(paths));
-        }
-    }
 }
 
 fn now_unix_ms() -> i64 {
@@ -351,69 +330,4 @@ fn now_unix_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_millis() as i64)
         .unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn test_paths() -> AppPaths {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        AppPaths::new(
-            std::env::temp_dir().join(format!("fgm-spoof-{nanos}")),
-            false,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn migrates_the_csharp_backup_format() {
-        let paths = test_paths();
-        let directory = paths.state().join("gpu-name");
-        std::fs::create_dir_all(&directory).unwrap();
-        let legacy = serde_json::json!({
-            "schemaVersion": 1,
-            "savedAt": "2026-11-20T10:00:00.0000000+00:00",
-            "entries": [{
-                "enumKey": r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2484&SUBSYS_140A7377&REV_A1\4&1babdf5b&0&0009",
-                "existedBefore": true,
-                "original": "@nvlddmkm.inf,%nvidia_dev.2484%;NVIDIA GeForce RTX 3070",
-                "applied": "NVIDIA GeForce RTX 5060",
-                "driverName": "NVIDIA GeForce RTX 3070",
-                "savedAt": "2026-11-20T10:00:00.0000000+00:00"
-            }]
-        });
-        std::fs::write(directory.join("manifest.json"), legacy.to_string()).unwrap();
-
-        let manifest = load_manifest(&paths).unwrap().unwrap();
-
-        assert_eq!(manifest.applied_name, "NVIDIA GeForce RTX 5060");
-        assert_eq!(
-            manifest.original_device_desc,
-            "@nvlddmkm.inf,%nvidia_dev.2484%;NVIDIA GeForce RTX 3070"
-        );
-        assert!(manifest.instance_path.contains("VEN_10DE"));
-        let stored: GpuSpoofManifest =
-            serde_json::from_slice(&std::fs::read(directory.join("manifest.json")).unwrap())
-                .unwrap();
-        assert_eq!(stored, manifest);
-        let _ = std::fs::remove_dir_all(paths.root());
-    }
-
-    #[test]
-    fn quarantines_an_unreadable_manifest_without_failing_the_page() {
-        let paths = test_paths();
-        let directory = paths.state().join("gpu-name");
-        std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(directory.join("manifest.json"), b"{not json").unwrap();
-
-        assert_eq!(load_manifest(&paths).unwrap(), None);
-
-        assert!(directory.join("manifest.json.bad").is_file());
-        let _ = std::fs::remove_dir_all(paths.root());
-    }
 }

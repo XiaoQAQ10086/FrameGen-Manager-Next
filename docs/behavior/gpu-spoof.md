@@ -83,3 +83,7 @@
   - **ACL 与特权加固**：`registry_acl::grant_admin_write_in` 在获取所有权前显式拒绝所有者为 `NT SERVICE\TrustedInstaller`（`S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`）的键；启用 `SeTakeOwnershipPrivilege` 与 `SeRestorePrivilege` 时严格校验 `AdjustTokenPrivileges != 0 && GetLastError() == 0`，未同时获得两项特权前绝不夺取所有权（防止改坏所有权后无法归还）；新增 `AclGuard::restore_now() -> Result<(), i32>` 显式上报 DACL/Owner 还原错误而非在 `Drop` 中静默吞掉。
   - **结构化审计日志**：`fgm-ffi/src/commands_gpu_spoof.rs` 在 `gpuSpoof.apply` 与 `gpuSpoof.restore` 的执行前、成功与失败路径统一通过 `log_event` 写入 `logs/fgm.log`（含 `op`、`adapterIndex`、`instance`、`from`、`to`、`aclUsed`、`aclRestoreError`、`legacyRestored`、`legacyWarnings`、`code`、`reason`）；一键还原的 `restore_gpu_spoof` 同样记录 ACL/旧键清理警告。
   - **UI 风险与黑屏恢复提示**：同步更新 `app_zh.arb` / `app_en.arb` 警示文案，明确仅改设备名称、提醒双显卡笔记本与反作弊用户谨慎操作，并写明黑屏时进入安全模式用 DDU 或官方驱动覆盖重装的恢复步骤。
+- 2026-12-23 失效设备实例路径自愈（修复 GitHub Issue #15）：
+  - **死锁根因**：当用户应用过显卡名称伪装后，因驱动更新或 PCI 重新枚举导致显卡注册表实例路径变更（旧 `Enum\PCI\...\<instance>` 不再存在或变为幽灵设备），旧的 `state/gpu-name/manifest.json` 仍指向失效实例，使应用伪装报 `Conflict`、恢复显卡名报 `InvalidArgument`。
+  - **自动对账与归档自愈**：`gpu_spoof_manifest::reconcile_manifest` 在 `inspect`、`apply_audited` 与 `restore_audited` 入口统一校对活跃 NVIDIA 适配器（路径大小写不敏感匹配）。若记录实例既不在活跃适配器中，且（注册表键已不存在 **或** 当前已枚举到其他活跃 NVIDIA 适配器），则将旧备份原子归档为 `state/gpu-name/manifest.stale.json`、移除 `manifest.json`、刷新 GPU 缓存并写入英文结构化日志 `gpu spoof stale manifest cleared`；多卡同时活跃时仍严格保留跨卡冲突保护，无活跃适配器且注册表键仍在时（如安全模式/临时禁用）亦保留备份不误删。
+  - **回归测试**：`gpu_spoof_manifest::tests` 覆盖实例路径变更自愈、C# 2.x 旧备份升级后失效实例自愈、大小写不敏感匹配、多卡冲突保护、以及安全模式无活跃适配器但键仍存在时的备份保留。

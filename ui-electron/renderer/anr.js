@@ -1,9 +1,7 @@
 import {
-  $, apiLabel, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, markModesDirty,
-  prettyPath, proxyOwnerLabel,
-  showProgress, sourceLabel, state,
-  syncRemovedCount,
-  toast, trashIcon,
+  $, apiLabel, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, isLibraryScanning,
+  markModesDirty, prettyPath, proxyOwnerLabel, runLibraryScan, showProgress, sourceLabel, state,
+  syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
@@ -29,7 +27,7 @@ export async function renderAnr(root) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
       <main class="layout">
@@ -304,17 +302,21 @@ function bind(root) {
         renderGames(root);
         syncRemovedCount(root);
       } else if (action === 'scan') {
-        await call('library.scan');
-        state.games = (await call('library.list')).games || [];
-        await load();
-        renderGames(root);
+        await runLibraryScan({
+          onRefresh: async () => {
+            await load();
+            renderGames(root);
+          },
+        });
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
           await call('library.addManual', { exePath: picked.path });
           state.games = (await call('library.list')).games || [];
+          markModesDirty();
           await load();
           renderGames(root);
+          toast(t('gameAddedToast'));
         }
       } else if (action === 'baidu') {
         window.fgm.openUrl('https://pan.baidu.com/s/1DWG8f4767zpjD0Rk4HBX2w?pwd=1234');

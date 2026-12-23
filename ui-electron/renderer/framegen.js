@@ -1,7 +1,7 @@
 import {
-  $, $$, apiLabel, applyChrome, call, confirmAction, errorDetail, esc, fitText, folderIcon, githubIcon,
-  hagsClass, hagsLabel, hideProgress, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state,
-  stateLabel, syncRemovedCount, toast, trashIcon,
+  $, $$, apiLabel, applyChrome, call, confirmAction, esc, fitText, folderIcon, githubIcon,
+  hagsClass, hagsLabel, hideProgress, isLibraryScanning, prettyPath, proxyOwnerLabel,
+  runLibraryScan, showProgress, sourceLabel, state, stateLabel, syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
@@ -21,7 +21,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan${scanBusy ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
 
@@ -302,51 +302,11 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
   };
 }
 
-let scanBusy = false;
-
 export async function scan({ silent = false } = {}) {
-  if (scanBusy) return;
-  scanBusy = true;
-  $('[data-action="scan"]')?.classList.add('loading');
-  showProgress(t('scanPhase_steam'), false);
-  $('.gp-subject').textContent = t('scanProgressDetail', {
-    done: 0,
-    total: 4,
-    found: 0,
-    remaining: 4,
+  await runLibraryScan({
+    silent,
+    onRefresh: () => refresh(),
   });
-  $('.gp-percent').textContent = '0%';
-  $('.gp-track > i').style.width = '2%';
-  try {
-    let reply;
-    try {
-      reply = await call('library.scan');
-    } catch (error) {
-      toast(t('scanFailed', { reason: errorDetail(error) }), 'error');
-      return;
-    }
-    const count = Array.isArray(reply.games) ? reply.games.length : state.games.length;
-    $('.gp-phase').textContent = t('scanPhase_finalizing');
-    $('.gp-subject').textContent = t('scanProgressDetail', {
-      done: 4,
-      total: 4,
-      found: count,
-      remaining: 0,
-    });
-    $('.gp-percent').textContent = '100%';
-    $('.gp-track > i').style.width = '100%';
-    try {
-      await refresh();
-    } catch (error) {
-      toast(t('scanRefreshFailed', { reason: errorDetail(error) }), 'error');
-      return;
-    }
-    if (!silent) toast(t('scanComplete'));
-  } finally {
-    scanBusy = false;
-    $('[data-action="scan"]')?.classList.remove('loading');
-    hideProgress();
-  }
 }
 
 async function addGame() {

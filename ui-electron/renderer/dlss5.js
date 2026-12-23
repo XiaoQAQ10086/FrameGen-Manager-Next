@@ -1,4 +1,8 @@
-import { $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, prettyPath, proxyOwnerLabel, showProgress, state, syncRemovedCount, toast, trashIcon } from './core.js';
+import {
+  $, apiLabel, call, confirmAction, esc, githubIcon, hideProgress, isLibraryScanning,
+  markModesDirty, prettyPath, proxyOwnerLabel, runLibraryScan, showProgress, state,
+  syncRemovedCount, toast, trashIcon,
+} from './core.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 import { loadCovers } from './covers.js';
@@ -43,7 +47,7 @@ export async function renderDlss5(root) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
         </div>
       </header>
       <main class="layout">
@@ -221,18 +225,23 @@ function bind(root) {
       } else if (action === 'download-baidu') {
         window.fgm.openUrl('https://pan.baidu.com/s/1oruBizj3uVHpq_luF9KJew?pwd=1234');
       } else if (action === 'scan') {
-        await call('library.scan');
-        state.games = (await call('library.list')).games || [];
-        await load(root);
-        renderWall(root);
+        await runLibraryScan({
+          onRefresh: async () => {
+            await load(root);
+            cachedAt = Date.now();
+            renderWall(root);
+          },
+        });
       } else if (action === 'add') {
         const picked = await call('pickExecutable', { title: t('pickExeTitle') });
         if (!picked.cancelled) {
           await call('library.addManual', { exePath: picked.path });
           state.games = (await call('library.list')).games || [];
+          markModesDirty();
           await load(root);
           cachedAt = Date.now();
           renderWall(root);
+          toast(t('gameAddedToast'));
         }
       }
     } catch (error) {

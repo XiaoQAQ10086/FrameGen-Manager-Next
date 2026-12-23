@@ -1,16 +1,16 @@
 {
-  "version": "2.7.0",
-  "notes": "#  更新\n- 新增**Frayxel帧生成**！**不限显卡型号、无需游戏原生支持DLSS or FSR**均可使用！持 DX11 / DX12 / Vulkan游戏使用。支持部署2-6倍多帧生成。更详细的信息请参见[Frayxel](https://github.com/shiquc/Frayxel-Frame-Generation)\n\n\n**重磅更新：Frayxel帧生成不受显卡型号限制均可使用！但因为是Opti注入式因此网络多人在线游戏有反作弊程序的游戏依然无法使用！**",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.0",
+  "version": "2.7.2",
+  "notes": "#  修复\n- 修复部分Win10用户安装时报错的问题：内核改为静态链接运行库，裸机 Win10 无需预装 VC++ 运行库即可直接启动。原生插件现直接解包在安装目录，不再每次启动往系统临时目录释放临时文件，避免被杀毒软件拦截/截断，同时加快启动速度\n- **修复显卡型号伪装在更新驱动或显卡实例路径变更后进入死锁的问题**（无法应用也无法恢复，GitHub #15）：老用户升级打开后会自动检测并清理失效的旧实例记录，自动解除死锁，无需手动删除配置文件\n- **修复多页面点击「扫描游戏」无反馈的问题**\n\n\n**更新总结：殴打一些遗留的历史BUG、建议及时更新**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.2",
   "installer": {
-    "name": "FrameGenManagerNext-2.7.0-win-Setup.exe",
-    "size": 237700035,
-    "sha256": "BFA31938552D829E4B9B1597393F01BC167E66A90F457592DC584F6EAEA7D5CF",
+    "name": "FrameGenManagerNext-2.7.2-win-Setup.exe",
+    "size": 237567950,
+    "sha256": "256FEBEEF8E50E7BA75CB0F3BE2E6A7735D55F5B765E44CF25C31EB1E3C18454",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.0/FrameGenManagerNext-2.7.0-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.0/FrameGenManagerNext-2.7.0-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.0/FrameGenManagerNext-2.7.0-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.0/FrameGenManagerNext-2.7.0-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.2/FrameGenManagerNext-2.7.2-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.2/FrameGenManagerNext-2.7.2-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.2/FrameGenManagerNext-2.7.2-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.2/FrameGenManagerNext-2.7.2-win-Setup.exe"
     ]
   }
 }

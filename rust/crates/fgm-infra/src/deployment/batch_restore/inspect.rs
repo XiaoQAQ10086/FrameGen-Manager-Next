@@ -91,7 +91,11 @@ impl BatchRestoreService {
             let adapter_index = spoof
                 .adapters
                 .iter()
-                .position(|adapter| adapter.instance_path == applied.instance_path)
+                .position(|adapter| {
+                    adapter
+                        .instance_path
+                        .eq_ignore_ascii_case(&applied.instance_path)
+                })
                 .unwrap_or(0);
             system_items.push(BatchRestoreSystemItem {
                 category: "gpu-spoof".to_string(),

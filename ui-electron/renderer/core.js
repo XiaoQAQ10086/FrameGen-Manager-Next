@@ -296,3 +296,65 @@ export function hideProgress() {
   node.classList.remove('indeterminate');
   node.classList.add('hidden');
 }
+
+let libraryScanBusy = false;
+
+export function isLibraryScanning() {
+  return libraryScanBusy;
+}
+
+function setScanButtonsLoading(loading) {
+  for (const button of $$('[data-action="scan"]')) {
+    button.classList.toggle('loading', loading);
+  }
+}
+
+export async function runLibraryScan({ silent = false, onRefresh } = {}) {
+  if (libraryScanBusy) return false;
+  libraryScanBusy = true;
+  setScanButtonsLoading(true);
+  showProgress(t('scanPhase_steam'), false);
+  $('.gp-subject').textContent = t('scanProgressDetail', {
+    done: 0,
+    total: 4,
+    found: 0,
+    remaining: 4,
+  });
+  $('.gp-percent').textContent = '0%';
+  $('.gp-track > i').style.width = '2%';
+  try {
+    let reply;
+    try {
+      reply = await call('library.scan');
+    } catch (error) {
+      toast(t('scanFailed', { reason: errorDetail(error) }), 'error');
+      return false;
+    }
+    const games = Array.isArray(reply?.games)
+      ? reply.games
+      : ((await call('library.list')).games || []);
+    state.games = games;
+    markModesDirty();
+    $('.gp-phase').textContent = t('scanPhase_finalizing');
+    $('.gp-subject').textContent = t('scanProgressDetail', {
+      done: 4,
+      total: 4,
+      found: games.length,
+      remaining: 0,
+    });
+    $('.gp-percent').textContent = '100%';
+    $('.gp-track > i').style.width = '100%';
+    try {
+      await onRefresh?.(reply);
+    } catch (error) {
+      toast(t('scanRefreshFailed', { reason: errorDetail(error) }), 'error');
+      return false;
+    }
+    if (!silent) toast(t('scanComplete'));
+    return true;
+  } finally {
+    libraryScanBusy = false;
+    setScanButtonsLoading(false);
+    hideProgress();
+  }
+}
