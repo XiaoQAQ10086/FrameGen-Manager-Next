@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.3
+
+# 修复
+- **修复 Frayxel 帧生成部署后立即点击「还原」提示成功但界面按钮未变回「部署」的缓存刷新 BUG**：将 `frayxel.deploy / updateConfig / restore` 纳入模式缓存失效列表，并让 `markModesDirty()` 立即清空 `gameModes` 内存缓存，确保任意时间间隔内还原/修改配置后卡片状态与按钮立刻刷新
+- **补充 Frayxel 部署弹窗醒目反作弊红字警示**：明确提示 Frayxel 属于 OptiScaler DLL 注入方案，严禁用于带内核反作弊的网络游戏（如原神 / 星穹铁道 / 绝区零等触发 `Illegal tool detected / 6,4,2502` 的游戏），并指引误部署后点击「还原」并重启电脑恢复
+
 ## 2.7.2
 
 #  修复

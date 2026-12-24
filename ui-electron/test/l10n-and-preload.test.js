@@ -47,3 +47,14 @@ test('dlss5.js imports isDlss5Deployed used during wall rendering', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '..', 'renderer', 'dlss5.js'), 'utf8');
   assert.match(source, /import\s*\{[\s\S]*\bisDlss5Deployed\b[\s\S]*\}\s*from\s*'\.\/dlss5-state\.js';/);
 });
+
+test('core.js invalidates gameModes cache on frayxel deploy/updateConfig/restore and markModesDirty', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'renderer', 'core.js'), 'utf8');
+  const match = source.match(/const MODE_MUTATIONS = \/(.+)\/;/);
+  assert.ok(match, 'expected MODE_MUTATIONS regex in core.js');
+  const regex = new RegExp(match[1]);
+  for (const cmd of ['frayxel.deploy', 'frayxel.updateConfig', 'frayxel.restore']) {
+    assert.ok(regex.test(cmd), `MODE_MUTATIONS must match ${cmd}`);
+  }
+  assert.match(source, /export function markModesDirty\(\)\s*\{\s*invalidateModes\(\);/);
+});

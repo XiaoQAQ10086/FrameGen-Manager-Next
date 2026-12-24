@@ -1017,6 +1017,7 @@
   "frayxelRecordShortcut": "Record key",
   "frayxelResetShortcut": "Default Insert",
   "frayxelModalHint": "You can click Configure anytime after deployment to change mode, multiplier, or hotkey without reinstalling. Restore cleans all deployed files and OptiScaler logs.",
+  "frayxelAntiCheatWarning": "Warning: Frayxel uses OptiScaler DLL injection. Do NOT deploy to online games with anti-cheat (e.g. Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, Valorant, PUBG, CS2, Helldivers 2), or anti-cheat will block launch (e.g. Illegal tool detected / 6,4,2502) and may risk an account ban. If deployed by mistake, click Restore and restart your PC.",
   "frayxelSaveConfig": "Save Config",
   "frayxelSavingConfig": "Saving Frayxel configuration…",
   "frayxelConfigSaved": "Frayxel configuration saved.",

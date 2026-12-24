@@ -772,6 +772,7 @@
   "frayxelRecordShortcut": "录制按键",
   "frayxelResetShortcut": "默认 Insert",
   "frayxelModalHint": "部署后可随时点「配置」修改档位、倍数与快捷键，无需卸载重装；还原时会彻底清理所有部署文件与 OptiScaler 日志。",
+  "frayxelAntiCheatWarning": "注意：Frayxel 为 OptiScaler DLL 注入方案，严禁用于带反作弊的网络游戏（如原神 / 星穹铁道 / 绝区零、无畏契约、PUBG、CS2、绝地潜兵 2 等），否则会触发反作弊拦截（如 Illegal tool detected / 6,4,2502）甚至封号风险；误部署后请点击「还原」并重启电脑。",
   "frayxelSaveConfig": "保存配置",
   "frayxelSavingConfig": "正在保存 Frayxel 配置…",
   "frayxelConfigSaved": "Frayxel 配置已保存。",

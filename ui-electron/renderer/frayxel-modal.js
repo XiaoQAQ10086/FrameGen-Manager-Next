@@ -75,6 +75,7 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
           </div>
           <button class="icon-btn" data-close type="button" aria-label="${esc(t('close'))}">✕</button>
         </header>
+        ${isEdit ? '' : `<p class="confirm-warning">${esc(t('frayxelAntiCheatWarning'))}</p>`}
         <p class="hint">${esc(t('frayxelModalHint'))}</p>
         <div class="options">
           ${isEdit

@@ -122,7 +122,7 @@ export const proxyOwnerLabel = (owner) => ({
 }[owner] || owner || t('smUnknown'));
 
 export function markModesDirty() {
-  state.modesDirty = true;
+  invalidateModes();
   state.modesVersion = (state.modesVersion || 0) + 1;
 }
 
@@ -162,7 +162,7 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
 }
 
 const MODE_TTL_MS = 5000;
-const MODE_MUTATIONS = /^(deploy|restore|batchRestore\.execute|sm\.(enable|disable|restore|syncGames|configSet)|packs\.install|dlss5\.(install|uninstall|restore)|anr\.(deploy|restore)|library\.(scan|addManual|remove|restoreRemoved|forget|setGraphicsApi)|gpuSpoof\.(apply|restore)|assets\.upgrade)$/;
+const MODE_MUTATIONS = /^(deploy|restore|batchRestore\.execute|sm\.(enable|disable|restore|syncGames|configSet)|packs\.install|dlss5\.(install|uninstall|restore)|anr\.(deploy|restore)|frayxel\.(deploy|updateConfig|restore)|library\.(scan|addManual|remove|restoreRemoved|forget|setGraphicsApi)|gpuSpoof\.(apply|restore)|assets\.upgrade)$/;
 let modesCache = { at: 0, data: null };
 
 export function invalidateModes() {
