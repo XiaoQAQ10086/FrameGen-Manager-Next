@@ -1,4 +1,5 @@
 import { esc, folderIcon, githubIcon, hagsClass, hagsLabel, prettyPath, state, trashIcon } from './core.js';
+import { formatSmFpsCap, formatSmToggleKey } from './sm-modal.js';
 import { t } from './l10n.js';
 
 export const LEGACY_SM_REPO_URL = 'https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version';
@@ -81,7 +82,10 @@ export function renderSmGameCard(game, { status, mode }) {
   const conflict = framegenOn || anrOn || frayxelOn;
   const blocked = !missing && conflict && !enabled;
   const blockedTitle = framegenOn ? t('smFrameGenConflict') : (anrOn ? t('anrConflict') : t('frayxelConflict'));
-  const proxySlot = isDeployed ? (mode.smoothMotionOptions?.proxySlot || 'version.dll') : '';
+  const opts = mode.smoothMotionOptions || {};
+  const proxySlot = isDeployed ? (opts.proxySlot || 'version.dll') : '';
+  const fpsBadge = isDeployed ? formatSmFpsCap(opts.sourceFpsCap || 'auto') : '';
+  const keyBadge = isDeployed ? formatSmToggleKey(opts.toggleKey || 'F11') : '';
   const installedVersion = mode.smoothMotionVersion || '';
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
@@ -96,7 +100,9 @@ export function renderSmGameCard(game, { status, mode }) {
           <div class="badges">
             <span class="badge ${component === 'installed' ? 'ok' : (component === 'notDeployed' ? 'dim' : 'warn')}">${esc(componentLabel(component))}</span>
             ${installedVersion ? `<span class="badge dim">${esc(installedVersion)}</span>` : ''}
-            ${proxySlot ? `<span class="badge dim">${esc(proxySlot)}</span>` : ''}
+            ${proxySlot ? `<span class="badge mode">${esc(proxySlot)}</span>` : ''}
+            ${fpsBadge ? `<span class="badge dim">${esc(fpsBadge)}</span>` : ''}
+            ${keyBadge ? `<span class="badge dim">${esc(keyBadge)}</span>` : ''}
             ${showDriverBadge ? (drsEnabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`) : ''}
             ${framegenOn ? `<span class="badge danger">${t('smFrameGenConflict')}</span>` : ''}
             ${anrOn ? `<span class="badge danger">${t('anrConflict')}</span>` : ''}
@@ -108,7 +114,8 @@ export function renderSmGameCard(game, { status, mode }) {
       ${!isDeployed && status.detail ? `<div class="hint">${esc(status.detail)}</div>` : ''}
       ${(status.profiles || []).length ? `<div class="hint">${t('smProfileLabel')}: ${esc(status.profiles.join(' / '))}</div>` : ''}
       <div class="gactions">
-        <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing ? t('restore') : (enabled ? t('smDisable') : t('smEnable'))}</button>
+        <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing || enabled ? t('restore') : t('deploy')}</button>
+        ${isDeployed && !missing ? `<button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${t('frayxelConfigButton')}</button>` : ''}
         <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}">${folderIcon}</button>

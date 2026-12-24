@@ -53,7 +53,7 @@ test('core.js invalidates gameModes cache on frayxel deploy/updateConfig/restore
   const match = source.match(/const MODE_MUTATIONS = \/(.+)\/;/);
   assert.ok(match, 'expected MODE_MUTATIONS regex in core.js');
   const regex = new RegExp(match[1]);
-  for (const cmd of ['frayxel.deploy', 'frayxel.updateConfig', 'frayxel.restore']) {
+  for (const cmd of ['frayxel.deploy', 'frayxel.updateConfig', 'frayxel.restore', 'sm.updateConfig']) {
     assert.ok(regex.test(cmd), `MODE_MUTATIONS must match ${cmd}`);
   }
   assert.match(source, /export function markModesDirty\(\)\s*\{\s*invalidateModes\(\);/);

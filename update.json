@@ -1,16 +1,16 @@
 {
-  "version": "2.7.3",
-  "notes": "# 修复\n- **修复 Frayxel 帧生成部署后立即点击「还原」提示成功但界面按钮未变回「部署」的缓存刷新 BUG**：将 `frayxel.deploy / updateConfig / restore` 纳入模式缓存失效列表，并让 `markModesDirty()` 立即清空 `gameModes` 内存缓存，确保任意时间间隔内还原/修改配置后卡片状态与按钮立刻刷新\n- **补充 Frayxel 部署弹窗醒目反作弊红字警示**：明确提示 Frayxel 属于 OptiScaler DLL 注入方案，严禁用于带内核反作弊的网络游戏（如原神 / 星穹铁道 / 绝区零等触发 `Illegal tool detected / 6,4,2502` 的游戏），并指引误部署后点击「还原」并重启电脑恢复",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.3",
+  "version": "2.7.4",
+  "notes": "#  更新\n- Smooth Motion部署时支持选择其他代理入口\n- FXFG跟进上游Frayxel 0.8.1",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.4",
   "installer": {
-    "name": "FrameGenManagerNext-2.7.3-win-Setup.exe",
-    "size": 237603421,
-    "sha256": "C21B6C1EB047D03895266E8AEBA024D8C5CF272082AC3AE8E4362B07792A0F06",
+    "name": "FrameGenManagerNext-2.7.4-win-Setup.exe",
+    "size": 237800056,
+    "sha256": "8AA0FB52D69A82DABD90E293DFAFA702F409CA040E69969C242FD26A287DB00F",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.3/FrameGenManagerNext-2.7.3-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.3/FrameGenManagerNext-2.7.3-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.3/FrameGenManagerNext-2.7.3-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.3/FrameGenManagerNext-2.7.3-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe"
     ]
   }
 }

@@ -5,6 +5,7 @@ pub mod sm_profile_target;
 pub mod smooth_motion_change;
 pub mod smooth_motion_components;
 pub mod smooth_motion_facade;
+pub mod smooth_motion_plan;
 pub mod smooth_motion_service;
 pub mod smooth_motion_state;
 
@@ -18,5 +19,6 @@ pub use smooth_motion_components::{
     SmoothMotionDeployOptions,
 };
 pub use smooth_motion_facade::SmoothMotionFacade;
+pub use smooth_motion_plan::{SM_PROXY_SLOTS, SmoothMotionConfig, recommend_sm_proxy};
 pub use smooth_motion_service::SmoothMotionService;
 pub use smooth_motion_state::SmoothMotionState;

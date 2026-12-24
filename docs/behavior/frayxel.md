@@ -23,3 +23,4 @@
   - 若部署前目录原本存在用户的 `OptiScaler.ini` 或同名代理 DLL，还原时完整恢复备份；若 `OptiScaler.ini` 为本工具新建，即使游戏内按 `Insert` 修改过也在无其他冲突时一并删除。
   - 无冲突时自动清理 `OptiScaler.log` 及空的 `OptiScaler/` 目录。
 - **全局集成**：已接入「一键还原」（`batchRestore`）与启动资产对账（`assets.reconcile`）。
+- **核心版本跟进（2026-12-24，`0.7.5 → 0.8.1`）**：更新内置三后端运行时至 Frayxel `v0.8.1` SDK（`FXRT_ABI_V2` 二进制兼容，性能档采用半分辨率双层 `UNORM8` 亮度，中位提速约 `1.62×`）。旧版 `0.7.5` 用户升级启动后由 `assets.reconcile` 自动执行无冲突安全清理并引导重新部署新版 `0.8.1`（即使游戏内按 `Insert` 改过新建的 `OptiScaler.ini` 也不会阻塞清理）。

@@ -5,6 +5,7 @@ import {
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
 import { openBatchRestoreModal } from './batch-restore.js';
+import { openSmModal } from './sm-modal.js';
 import { showRemoved } from './removed.js';
 import {
   LEGACY_SM_REPO_URL,
@@ -138,21 +139,6 @@ async function refreshAll(root) {
   renderSidebar(root);
 }
 
-async function enableGame(root, game) {
-  showProgress(t('smEnable'));
-  try {
-    await call('sm.enable', {
-      game: game.name,
-      exePath: game.renderExe,
-      targetDir: game.targetDirectory,
-    });
-    await refreshAll(root);
-    toast(t('smEnabledDone'));
-  } finally {
-    hideProgress();
-  }
-}
-
 function bind(root) {
   root.onchange = null;
   root.onclick = async (event) => {
@@ -171,7 +157,19 @@ function bind(root) {
       } else if (action === 'open-hags') {
         await call('openHags');
       } else if (action === 'enable' && game) {
-        await enableGame(root, game);
+        await openSmModal({
+          game,
+          mode: modes[game.id] || {},
+          isEdit: false,
+          onChanged: () => refreshAll(root),
+        });
+      } else if (action === 'config' && game) {
+        await openSmModal({
+          game,
+          mode: modes[game.id] || {},
+          isEdit: true,
+          onChanged: () => refreshAll(root),
+        });
       } else if (action === 'cleanup' && game) {
         const ok = await confirmAction({
           title: t('restore'),
@@ -181,7 +179,7 @@ function bind(root) {
           danger: true,
         });
         if (!ok) return;
-        showProgress(t('restore'));
+        showProgress(t('restoring'));
         try {
           await call('sm.restore', {
             game: game.name,
@@ -194,7 +192,15 @@ function bind(root) {
           hideProgress();
         }
       } else if (action === 'disable' && game) {
-        showProgress(t('smDisable'));
+        const ok = await confirmAction({
+          title: t('restore'),
+          body: t('smRestoreConfirm', { game: game.name }),
+          confirmLabel: t('restore'),
+          cancelLabel: t('cancel'),
+          danger: true,
+        });
+        if (!ok) return;
+        showProgress(t('restoring'));
         try {
           await call('sm.disable', {
             game: game.name,

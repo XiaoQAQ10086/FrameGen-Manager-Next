@@ -9,7 +9,8 @@ use fgm_infra::pack_json::PackJson;
 use fgm_infra::packs::PackLocator;
 use fgm_infra::paths::AppPaths;
 use fgm_infra::smooth_motion::{
-    LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID, SmoothMotionChange, SmoothMotionDeployOptions,
+    LEGACY_SM_RTX20_PACK_ID, LEGACY_SM_RTX30_PACK_ID, SmoothMotionChange, SmoothMotionComponents,
+    SmoothMotionConfig, SmoothMotionDeployOptions,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -33,9 +34,32 @@ struct SmEnableRequest {
     #[serde(default)]
     chain_existing: bool,
     #[serde(default)]
+    source_fps_cap: Option<String>,
+    #[serde(default)]
+    toggle_key: Option<String>,
+    #[serde(default)]
+    logging: Option<bool>,
+    #[serde(default)]
     ini: Vec<IniSetting>,
     #[serde(default)]
     app_version: Option<String>,
+    #[serde(default)]
+    data_dir: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SmUpdateConfigRequest {
+    game: String,
+    #[serde(default)]
+    exe_path: Option<String>,
+    target_dir: String,
+    #[serde(default)]
+    source_fps_cap: Option<String>,
+    #[serde(default)]
+    toggle_key: Option<String>,
+    #[serde(default)]
+    logging: Option<bool>,
     #[serde(default)]
     data_dir: Option<String>,
 }
@@ -89,10 +113,16 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
         }
     }
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
+    let config = Some(SmoothMotionConfig {
+        source_fps_cap: request.source_fps_cap.unwrap_or_else(|| "auto".to_string()),
+        toggle_key: request.toggle_key.unwrap_or_else(|| "F11".to_string()),
+        logging: request.logging.unwrap_or(false),
+    });
     let options = SmoothMotionDeployOptions {
         proxy_slot: request.proxy_slot,
         chain_existing: request.chain_existing,
         ini: request.ini,
+        config,
     };
     let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::enable_with_options(
         route,
@@ -104,6 +134,51 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
         &paths,
     );
     finish(&paths, "sm enable", &request.game, outcome)
+}
+
+pub(crate) fn sm_update_config(request: &str) -> Result<Value, AppError> {
+    let request: SmUpdateConfigRequest = parse(request)?;
+    let target_directory = absolute(Path::new(&request.target_dir))?;
+    let executable = request
+        .exe_path
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(Path::new)
+        .map(absolute)
+        .transpose()?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let route = fgm_infra::gpu::GpuDetector::detect_cached(&paths)
+        .map_or(GpuRoute::Unsupported, |gpu| gpu.route);
+    let config = SmoothMotionConfig {
+        source_fps_cap: request.source_fps_cap.unwrap_or_else(|| "auto".to_string()),
+        toggle_key: request.toggle_key.unwrap_or_else(|| "F11".to_string()),
+        logging: request.logging.unwrap_or(false),
+    };
+    let saved = SmoothMotionComponents::update_config(
+        route,
+        &target_directory,
+        executable.as_deref(),
+        &config,
+        &paths,
+    )?;
+    super::commands::log_event(
+        &paths,
+        "info",
+        "sm updateConfig",
+        &[
+            ("game", &request.game),
+            ("sourceFpsCap", &saved.source_fps_cap),
+            ("toggleKey", &saved.toggle_key),
+            ("logging", if saved.logging { "1" } else { "0" }),
+        ],
+    );
+    Ok(json!({
+        "ok": true,
+        "sourceFpsCap": saved.source_fps_cap,
+        "toggleKey": saved.toggle_key,
+        "logging": saved.logging,
+    }))
 }
 
 pub(crate) fn sm_disable(request: &str) -> Result<Value, AppError> {

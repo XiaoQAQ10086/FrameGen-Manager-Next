@@ -23,7 +23,7 @@ export function renderFrayxelCompatPanel(panel) {
 
 export function renderFrayxelComponentPanel(panel, packInfo) {
   if (!panel) return;
-  const version = packInfo?.version || '0.7.5';
+  const version = packInfo?.version || '0.8.1';
   panel.innerHTML = `
     <div class="ctitle">${t('frayxelComponentTitle')}</div>
     <div class="kv2"><span>${t('smEngineVersionLabel')}</span><b class="badge">${esc(`Frayxel ${version}`)}</b></div>

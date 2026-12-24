@@ -192,6 +192,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "sm.inspect" => request(crate::fgm_sm_inspect_json, payload(body)),
         "sm.inspectMany" => request(crate::fgm_sm_inspect_many_json, payload(body)),
         "sm.enable" => request(crate::fgm_sm_enable_json, payload(body)),
+        "sm.updateConfig" => envelope(crate::commands_sm::sm_update_config(payload(body))),
         "sm.disable" => request(crate::fgm_sm_disable_json, payload(body)),
         "sm.restore" => request(crate::fgm_sm_restore_json, payload(body)),
         "sm.packInfo" => envelope(crate::commands_sm::sm_pack_info()),

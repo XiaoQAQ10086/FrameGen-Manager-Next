@@ -45,7 +45,7 @@ pub struct ProxyEntry {
     pub is_reshade: bool,
 }
 
-const CANDIDATES: [&str; 10] = [
+const CANDIDATES: [&str; 11] = [
     "version.dll",
     "winmm.dll",
     "dbghelp.dll",
@@ -55,6 +55,7 @@ const CANDIDATES: [&str; 10] = [
     "d3d10.dll",
     "d3d11.dll",
     "d3d12.dll",
+    "dsound.dll",
     "opengl32.dll",
 ];
 const FAMILIES: [(&str, ProxyOwner); 6] = [
@@ -215,7 +216,11 @@ fn matches_known_proxy(
     {
         return Some(ProxyOwner::Framegen);
     }
-    if lower == "version.dll"
+    if (lower == "version.dll"
+        || (matches!(
+            lower.as_str(),
+            "winmm.dll" | "dinput8.dll" | "d3d11.dll" | "dsound.dll"
+        ) && target_directory.join("SmoothMotion30.asi").is_file()))
         && (matches_pack_proxy(target_directory, module, "smooth-motion.rtx30")
             || matches_pack_proxy(target_directory, module, "smooth-motion.rtx20"))
     {

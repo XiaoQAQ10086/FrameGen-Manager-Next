@@ -472,6 +472,11 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
     );
     let recommended_frayxel =
         fgm_infra::frayxel::FrayxelService::recommend_proxy(&target, &paths.backups());
+    let recommended_sm = fgm_infra::smooth_motion::recommend_sm_proxy(
+        &target,
+        &paths.backups(),
+        request.avoid_dinput8,
+    );
     Ok(json!({
         "ok": true,
         "proxies": entries.iter().map(|entry| json!({
@@ -482,6 +487,7 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
         })).collect::<Vec<Value>>(),
         "recommendedProxy": rec.recommended_proxy,
         "recommendedFrayxelProxy": recommended_frayxel,
+        "recommendedSmProxy": recommended_sm,
         "importedProxies": rec.imported_proxies,
         "detectedApi": rec.detected_api,
     }))

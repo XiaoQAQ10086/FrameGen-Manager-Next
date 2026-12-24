@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.4
+
+#  更新
+- Smooth Motion部署时支持选择其他代理入口
+- FXFG跟进上游Frayxel 0.8.1
+
 ## 2.7.3
 
 # 修复

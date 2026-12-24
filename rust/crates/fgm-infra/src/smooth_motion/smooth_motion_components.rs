@@ -16,6 +16,10 @@ use fgm_domain::gpu::GpuRoute;
 use fgm_domain::pack::IniSetting;
 
 use super::pe_arch::ensure_x64_executable;
+use super::smooth_motion_plan::{
+    SM_INI_FILENAME, SmoothMotionConfig, finalize_sm_plan, recommend_sm_proxy,
+    sync_created_ini_before_restore, update_sm_config,
+};
 
 /// Deployment families mutually exclusive with Smooth Motion.
 const CONFLICTING_FAMILIES: [&str; 3] = ["framegen.sm86", "anr", "frayxel"];
@@ -49,6 +53,7 @@ pub struct SmoothMotionDeployOptions {
     pub proxy_slot: Option<String>,
     pub chain_existing: bool,
     pub ini: Vec<IniSetting>,
+    pub config: Option<SmoothMotionConfig>,
 }
 
 /// Deploys and restores bundled Smooth Motion component files (unified
@@ -168,27 +173,54 @@ impl SmoothMotionComponents {
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
         let supports_proxy_slot = pack.files.iter().flatten().any(|file| file.proxy_slot);
         let mut options = BTreeMap::new();
-        if supports_proxy_slot
-            && let Some(slot) = deploy_options
+        if supports_proxy_slot {
+            let chosen_slot = deploy_options
                 .proxy_slot
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-        {
-            options.insert("proxySlot".to_string(), slot.to_string());
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    let recommended = recommend_sm_proxy(target_directory, &paths.backups(), false);
+                    let declared = pack.files.iter().flatten().any(|file| {
+                        file.proxy_slot && file.target.eq_ignore_ascii_case(&recommended)
+                    });
+                    if declared {
+                        recommended
+                    } else {
+                        pack.files
+                            .iter()
+                            .flatten()
+                            .find(|file| file.proxy_slot)
+                            .map(|file| file.target.clone())
+                            .unwrap_or_else(|| "version.dll".to_string())
+                    }
+                });
+            options.insert("proxySlot".to_string(), chosen_slot);
         }
 
-        let ini_overrides: &[IniSetting] = if pack.ini.is_some() {
-            &deploy_options.ini
-        } else {
-            &[]
+        let normalized_config = match deploy_options.config.as_ref() {
+            Some(config) => Some(config.normalized()?),
+            None if pack.ini.is_some() => Some(SmoothMotionConfig::default()),
+            None => None,
         };
-        let plan = PackDeploymentPlanner::plan(
+        let mut ini_overrides: Vec<IniSetting> = if pack.ini.is_some() {
+            normalized_config
+                .as_ref()
+                .map(SmoothMotionConfig::to_ini_settings)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        if pack.ini.is_some() {
+            ini_overrides.extend(deploy_options.ini.iter().cloned());
+        }
+        let mut plan = PackDeploymentPlanner::plan(
             &pack,
             pack_directory,
             target_directory,
             &options,
-            ini_overrides,
+            &ini_overrides,
             Some(app_version),
         )?;
 
@@ -197,9 +229,13 @@ impl SmoothMotionComponents {
             .as_deref()
             .unwrap_or("version.dll")
             .to_string();
-        if supports_proxy_slot && !options.contains_key("proxySlot") {
+        if supports_proxy_slot {
             options.insert("proxySlot".to_string(), active_proxy.clone());
         }
+        if let Some(config) = normalized_config.as_ref() {
+            config.write_to_options(&mut options);
+        }
+        finalize_sm_plan(&pack, &mut plan, &active_proxy);
 
         let chained = maybe_chain_existing_proxy(
             target_directory,
@@ -237,7 +273,18 @@ impl SmoothMotionComponents {
         result
     }
 
+    pub fn update_config(
+        route: GpuRoute,
+        target_directory: &Path,
+        game_exe: Option<&Path>,
+        config: &SmoothMotionConfig,
+        paths: &AppPaths,
+    ) -> Result<SmoothMotionConfig, AppError> {
+        update_sm_config(route, target_directory, game_exe, config, paths)
+    }
+
     pub fn restore(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
+        sync_created_ini_before_restore(target_directory, paths);
         let store = BackupStore::new(paths.backups());
         let chained = store
             .load_manifest(Self::FAMILY, target_directory)
@@ -320,11 +367,31 @@ impl SmoothMotionComponents {
         target_directory: &Path,
     ) -> Result<usize, AppError> {
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
+        let has_matching_asi = pack
+            .files
+            .iter()
+            .flatten()
+            .find(|file| file.target.eq_ignore_ascii_case("SmoothMotion30.asi"))
+            .and_then(|file| {
+                let expected = file.sha256.as_deref()?;
+                let path = TargetPath::combine(target_directory, &file.target).ok()?;
+                let actual = FileHasher::sha256_file(&path).ok()?;
+                Some(actual.eq_ignore_ascii_case(expected))
+            })
+            .unwrap_or(false);
         let mut removed = 0;
         for file in pack.files.iter().flatten() {
             let Some(expected) = file.sha256.as_deref() else {
                 continue;
             };
+            // Never remove an unrelated game/mod UAL proxy unless SmoothMotion30.asi
+            // from our pack is also present in the same directory.
+            if file.proxy_slot
+                && !file.target.eq_ignore_ascii_case("version.dll")
+                && !has_matching_asi
+            {
+                continue;
+            }
             let Ok(target) = TargetPath::combine(target_directory, &file.target) else {
                 continue;
             };
@@ -350,6 +417,8 @@ pub(crate) fn cleanup_runtime_dirs(target_directory: &Path) {
     let _ = std::fs::remove_dir_all(flux_dir.join("logs"));
     let _ = std::fs::remove_dir(&flux_dir);
     let _ = std::fs::remove_dir_all(target_directory.join("RTXMFG"));
+    let _ = std::fs::remove_file(target_directory.join("nvsmooth30.log"));
+    let _ = SM_INI_FILENAME;
 }
 
 fn maybe_chain_existing_proxy(

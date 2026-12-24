@@ -640,3 +640,77 @@ fn preserves_current_bundled_sm_while_clearing_older_and_retired_fluxmotion() {
     );
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn frayxel_0_7_5_clears_cleanly_on_upgrade_to_0_8_1_even_after_ingame_ini_edit() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-frayxel-upgrade-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+
+    deploy_files(
+        &target,
+        &paths,
+        "frayxel",
+        "frayxel.optiscaler",
+        "0.7.5",
+        &[
+            ("dxgi.dll", b"optiscaler-bin", "proxy"),
+            ("OptiScaler/frayxel_d3d12.dll", b"fx-075-d3d12", "runtime"),
+            ("OptiScaler.ini", b"[FXFG]\r\nMultiplier=2\r\n", "config"),
+        ],
+    );
+    // Simulate in-game OptiScaler menu edit + runtime log written during play.
+    std::fs::write(
+        target.join("OptiScaler.ini"),
+        b"[FXFG]\r\nMultiplier=4\r\nMode=performance\r\n",
+    )
+    .unwrap();
+    std::fs::write(target.join("OptiScaler.log"), b"opti log").unwrap();
+
+    // Prepare bundled frayxel.optiscaler@0.8.1.
+    let packs = root.join("packs");
+    let pack_dir = packs.join("frayxel.optiscaler");
+    std::fs::create_dir_all(&pack_dir).unwrap();
+    std::fs::write(pack_dir.join("OptiScaler.dll"), b"optiscaler-bin").unwrap();
+    let hash = crate::hashing::FileHasher::sha256_file(&pack_dir.join("OptiScaler.dll")).unwrap();
+    std::fs::write(
+        pack_dir.join("pack.json"),
+        format!(
+            r#"{{
+  "schemaVersion": 1,
+  "id": "frayxel.optiscaler",
+  "version": "0.8.1",
+  "displayName": "Frayxel 0.8.1 (OptiScaler FXFG)",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Sm86"],
+  "ownedDirectories": ["OptiScaler"],
+  "files": [{{"source":"OptiScaler.dll","target":"dxgi.dll","role":"proxy","required":true,"proxySlot":true,"sha256":"{hash}","size":14}}],
+  "trust": "bundled"
+}}"#
+        ),
+    )
+    .unwrap();
+
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.7.4")
+    };
+
+    assert!(report.failed.is_empty());
+    assert_eq!(report.cleared.len(), 1);
+    assert_eq!(report.cleared[0].family, "frayxel");
+    assert_eq!(report.cleared[0].old_version, "0.7.5");
+    assert_eq!(report.cleared[0].new_version, "0.8.1");
+    assert!(!target.join("dxgi.dll").exists());
+    assert!(!target.join("OptiScaler.ini").exists());
+    assert!(!target.join("OptiScaler.log").exists());
+    assert!(!target.join("OptiScaler").exists());
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -1,30 +1,112 @@
 {
-    "schemaVersion":  1,
-    "id":  "smooth-motion.rtx20",
-    "version":  "3.0.0-fix40",
-    "displayName":  "Smooth Motion RTX 20 (3.0.0 Fix 40 Unified)",
-    "minAppVersion":  "2.0.0",
-    "gpuRoutes":  [
-                      "Sm75"
-                  ],
-    "ownedDirectories":  [
-                             "RTXMFG"
-                         ],
-    "files":  [
-                  {
-                      "source":  "rtx20/version.dll",
-                      "target":  "version.dll",
-                      "role":  "runtime",
-                      "required":  true,
-                      "proxySlot":  false,
-                      "sha256":  "4f3bc1fba203fb534b190617d5bc0419bc62da978ef975c820e6b3a68b72b15e",
-                      "size":  974848
-                  }
-              ],
-    "steps":  [
-                  {
-                      "type":  "copyFiles"
-                  }
-              ],
-    "trust":  "bundled"
+  "schemaVersion": 1,
+  "id": "smooth-motion.rtx20",
+  "version": "3.0.0-fix40",
+  "displayName": "Smooth Motion RTX 20 (3.0.0 Fix 40 Unified)",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": [
+    "Sm75"
+  ],
+  "ownedDirectories": [
+    "RTXMFG"
+  ],
+  "files": [
+    {
+      "source": "rtx20/version.dll",
+      "target": "version.dll",
+      "role": "proxy",
+      "required": true,
+      "proxySlot": true,
+      "sha256": "4f3bc1fba203fb534b190617d5bc0419bc62da978ef975c820e6b3a68b72b15e",
+      "size": 974848
+    },
+    {
+      "source": "ual/ual_x64.dll",
+      "target": "winmm.dll",
+      "role": "proxy",
+      "required": true,
+      "proxySlot": true,
+      "sha256": "031a3e5576d91dce1e438d36b9a3d462c7334ab4791990a8ff1e3ddc0e132daf",
+      "size": 1198304
+    },
+    {
+      "source": "ual/ual_x64.dll",
+      "target": "dinput8.dll",
+      "role": "proxy",
+      "required": true,
+      "proxySlot": true,
+      "sha256": "031a3e5576d91dce1e438d36b9a3d462c7334ab4791990a8ff1e3ddc0e132daf",
+      "size": 1198304
+    },
+    {
+      "source": "ual/ual_x64.dll",
+      "target": "d3d11.dll",
+      "role": "proxy",
+      "required": true,
+      "proxySlot": true,
+      "sha256": "031a3e5576d91dce1e438d36b9a3d462c7334ab4791990a8ff1e3ddc0e132daf",
+      "size": 1198304
+    },
+    {
+      "source": "ual/ual_x64.dll",
+      "target": "dsound.dll",
+      "role": "proxy",
+      "required": true,
+      "proxySlot": true,
+      "sha256": "031a3e5576d91dce1e438d36b9a3d462c7334ab4791990a8ff1e3ddc0e132daf",
+      "size": 1198304
+    },
+    {
+      "source": "rtx20/version.dll",
+      "target": "SmoothMotion30.asi",
+      "role": "runtime",
+      "required": false,
+      "proxySlot": false,
+      "sha256": "4f3bc1fba203fb534b190617d5bc0419bc62da978ef975c820e6b3a68b72b15e",
+      "size": 974848
+    }
+  ],
+  "ini": {
+    "target": "nvsmooth30.ini",
+    "template": "nvsmooth30.ini",
+    "mode": "merge",
+    "templateSha256": "4c759f6eaa1725be76695a013ec4b68f88586b7c2a02b85206c3180522984fd3",
+    "templateSize": 1055,
+    "stockValues": [
+      {
+        "section": "SmoothMotion",
+        "key": "Enabled",
+        "value": "1"
+      },
+      {
+        "section": "SmoothMotion",
+        "key": "SourceFpsCap",
+        "value": "auto"
+      },
+      {
+        "section": "SmoothMotion",
+        "key": "ToggleKey",
+        "value": "F11"
+      },
+      {
+        "section": "SmoothMotion",
+        "key": "EnableVulkan",
+        "value": "1"
+      },
+      {
+        "section": "SmoothMotion",
+        "key": "Logging",
+        "value": "0"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "copyFiles"
+    },
+    {
+      "type": "writeIni"
+    }
+  ],
+  "trust": "bundled"
 }
