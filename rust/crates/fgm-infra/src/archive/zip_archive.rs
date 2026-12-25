@@ -24,7 +24,12 @@ impl ZipArchive {
         let count = read_u16(data, eocd + 10)? as usize;
         let central_size = read_u32(data, eocd + 12)? as usize;
         let central_offset = read_u32(data, eocd + 16)? as usize;
-        if count == 0 || count > MAX_ENTRIES || central_offset == u32::MAX as usize {
+        if count == 0
+            || count == u16::MAX as usize
+            || count > MAX_ENTRIES
+            || central_size == u32::MAX as usize
+            || central_offset == u32::MAX as usize
+        {
             return Err(invalid("unsupported or empty ZIP"));
         }
         let central_total = central_size
@@ -48,12 +53,19 @@ impl ZipArchive {
                 return Err(invalid("invalid ZIP central entry"));
             }
             let method = read_u16(data, position + 10)?;
+            let expected_crc = read_u32(data, position + 16)?;
             let compressed_size = read_u32(data, position + 20)? as usize;
             let uncompressed_size = read_u32(data, position + 24)? as usize;
             let name_length = read_u16(data, position + 28)? as usize;
             let extra_length = read_u16(data, position + 30)? as usize;
             let comment_length = read_u16(data, position + 32)? as usize;
             let local_offset = read_u32(data, position + 42)? as usize;
+            if compressed_size == u32::MAX as usize
+                || uncompressed_size == u32::MAX as usize
+                || local_offset == u32::MAX as usize
+            {
+                return Err(invalid("ZIP64 entries are not supported"));
+            }
             let name_start = position
                 .checked_add(46)
                 .ok_or_else(|| invalid("ZIP central directory overflow"))?;
@@ -88,11 +100,12 @@ impl ZipArchive {
                     .checked_add(local_offset)
                     .ok_or_else(|| invalid("invalid ZIP local offset"))?,
                 method,
+                expected_crc,
                 compressed_size,
                 uncompressed_size,
             )?;
             let target = TargetPath::combine(destination, &relative)?;
-            AtomicFile::write(&target, &bytes)?;
+            AtomicFile::write_unsynced(&target, &bytes)?;
             extracted += 1;
         }
 
@@ -104,6 +117,7 @@ fn read_entry(
     data: &[u8],
     local: usize,
     method: u16,
+    expected_crc: u32,
     compressed_size: usize,
     uncompressed_size: usize,
 ) -> Result<Vec<u8>, AppError> {
@@ -145,14 +159,26 @@ fn read_entry(
     if bytes.len() != uncompressed_size {
         return Err(invalid("ZIP entry size mismatch"));
     }
+    let mut crc = flate2::Crc::new();
+    crc.update(&bytes);
+    if crc.sum() != expected_crc {
+        return Err(invalid("ZIP entry CRC-32 mismatch"));
+    }
     Ok(bytes)
 }
 
 fn find_eocd(data: &[u8]) -> Option<usize> {
+    if data.len() < 22 {
+        return None;
+    }
     let start = data.len().saturating_sub(MAX_EOCD_SEARCH);
-    (start..data.len().saturating_sub(3))
-        .rev()
-        .find(|index| data.get(*index..*index + 4) == Some(&EOCD))
+    (start..=data.len() - 22).rev().find(|&index| {
+        if data.get(index..index + 4) != Some(&EOCD) {
+            return false;
+        }
+        let comment_len = u16::from_le_bytes([data[index + 20], data[index + 21]]) as usize;
+        index + 22 + comment_len == data.len()
+    })
 }
 
 fn read_u16(data: &[u8], offset: usize) -> Result<u16, AppError> {
@@ -193,6 +219,9 @@ mod tests {
     use super::*;
 
     fn build_deflate_zip(name: &str, payload: &[u8], declared_uncompressed: u32) -> Vec<u8> {
+        let mut crc = flate2::Crc::new();
+        crc.update(payload);
+        let crc_val = crc.sum();
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(payload).unwrap();
         let compressed = encoder.finish().unwrap();
@@ -203,7 +232,7 @@ mod tests {
         out.extend_from_slice(&0_u16.to_le_bytes());
         out.extend_from_slice(&8_u16.to_le_bytes());
         out.extend_from_slice(&0_u32.to_le_bytes());
-        out.extend_from_slice(&0_u32.to_le_bytes());
+        out.extend_from_slice(&crc_val.to_le_bytes());
         out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
         out.extend_from_slice(&declared_uncompressed.to_le_bytes());
         out.extend_from_slice(&(name.len() as u16).to_le_bytes());
@@ -218,7 +247,7 @@ mod tests {
         out.extend_from_slice(&0_u16.to_le_bytes());
         out.extend_from_slice(&8_u16.to_le_bytes());
         out.extend_from_slice(&0_u32.to_le_bytes());
-        out.extend_from_slice(&0_u32.to_le_bytes());
+        out.extend_from_slice(&crc_val.to_le_bytes());
         out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
         out.extend_from_slice(&declared_uncompressed.to_le_bytes());
         out.extend_from_slice(&(name.len() as u16).to_le_bytes());

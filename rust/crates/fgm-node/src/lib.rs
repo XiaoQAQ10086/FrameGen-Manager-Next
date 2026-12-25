@@ -16,23 +16,22 @@ pub fn set_rounded_corners(hwnd: f64) -> bool {
     fgm_ffi::rust_api::set_rounded_corners(hwnd)
 }
 
-/// Windows 10 fallback for rounded window corners.
-#[napi]
-pub fn set_rounded_region(hwnd: f64, radius: f64) -> bool {
-    fgm_ffi::rust_api::set_rounded_region(hwnd, radius)
-}
-
-/// Removes the Windows 10 fallback window region.
-#[napi]
-pub fn clear_rounded_region(hwnd: f64) -> bool {
-    fgm_ffi::rust_api::clear_rounded_region(hwnd)
-}
-
 /// Runs a bridge command off the Electron main thread and returns its JSON
 /// envelope as a JavaScript object.
 #[napi]
 pub fn invoke(name: String, payload: Option<Value>) -> AsyncTask<InvokeTask> {
     AsyncTask::new(InvokeTask { name, payload })
+}
+
+/// Runs fast, lock-free control commands (`operation.progress`,
+/// `operation.cancel`, `version`) synchronously without competing for the
+/// bounded libuv worker pool when blocking tasks are active.
+#[napi]
+pub fn invoke_sync(name: String, payload: Option<Value>) -> napi::Result<String> {
+    let request = payload
+        .as_ref()
+        .map_or_else(|| "{}".to_string(), Value::to_string);
+    fgm_ffi::rust_api::invoke(&name, Some(&request)).map_err(napi::Error::from_reason)
 }
 
 pub struct InvokeTask {

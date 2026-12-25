@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-use fgm_domain::deployment::DeploymentState;
+use fgm_domain::deployment::{DeploymentFamily, DeploymentManifestState};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::ini::IniDocument;
 use fgm_domain::pack::IniSetting;
@@ -10,10 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::deployment::{
     BackupStore, DeploymentEngine, DeploymentInspector, DeploymentProgress, DeploymentReport,
-    PackDeploymentPlanner, ProxyOwner, ProxyStatus, RestoreReport,
+    PackDeploymentPlanner, ProxyOwner, ProxyStatus, RestoreOptions, RestoreReport,
+    acquire_target_lock,
 };
 use crate::fs::AtomicFile;
-use crate::hashing::FileHasher;
+use crate::hashing::sha256_hex;
 use crate::pack_json::PackJson;
 use crate::packs::PackLocator;
 use crate::paths::AppPaths;
@@ -29,8 +30,6 @@ pub const FRAYXEL_PROXY_SLOTS: [&str; 5] = [
     "dbghelp.dll",
     "d3d12.dll",
 ];
-
-const CONFLICTING_FAMILIES: [&str; 3] = ["framegen.sm86", "smooth-motion", "anr"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,11 +71,15 @@ impl FrayxelConfig {
     pub fn normalized(&self) -> Result<Self, AppError> {
         let mode = match self.mode.trim().to_ascii_lowercase().as_str() {
             "" | "standard" => "standard".to_string(),
+            "balanced" => "balanced".to_string(),
             "performance" => "performance".to_string(),
             other => {
                 return Err(AppError::new(ErrorCode::InvalidArgument)
                     .with("mode", other.to_string())
-                    .with("reason", "Frayxel mode must be standard or performance"));
+                    .with(
+                        "reason",
+                        "Frayxel mode must be standard, balanced, or performance",
+                    ));
             }
         };
         if !(2..=6).contains(&self.multiplier) {
@@ -165,13 +168,6 @@ impl FrayxelService {
         cancelled: &AtomicBool,
         progress: Option<&dyn DeploymentProgress>,
     ) -> Result<DeploymentReport, AppError> {
-        let normalized = config.normalized()?;
-        ensure_not_running(target_directory, game_exe)?;
-        if let Some(exe) = game_exe {
-            ensure_x64_executable(exe)?;
-        }
-        ensure_no_conflicting_family(target_directory, paths)?;
-
         let mut roots = PackLocator::roots();
         let data_packs = paths.packs();
         if !roots.iter().any(|root| {
@@ -187,7 +183,7 @@ impl FrayxelService {
             &pack_directory,
             target_directory,
             game_exe,
-            &normalized,
+            config,
             app_version,
             paths,
             cancelled,
@@ -213,12 +209,21 @@ impl FrayxelService {
         }
         ensure_no_conflicting_family(target_directory, paths)?;
 
-        let proxy_slot = normalized
-            .proxy_slot
-            .clone()
-            .unwrap_or_else(|| Self::recommend_proxy(target_directory, &paths.backups()));
-
         let entries = ProxyStatus::inspect(target_directory, &paths.backups())?;
+        let proxy_slot = normalized.proxy_slot.clone().unwrap_or_else(|| {
+            FRAYXEL_PROXY_SLOTS
+                .iter()
+                .find(|&&slot| {
+                    !entries.iter().any(|entry| {
+                        entry.module.eq_ignore_ascii_case(slot)
+                            && entry.owner != ProxyOwner::Frayxel
+                    })
+                })
+                .copied()
+                .unwrap_or(FRAYXEL_PROXY_SLOTS[0])
+                .to_string()
+        });
+
         if let Some(existing) = entries.iter().find(|entry| {
             entry.module.eq_ignore_ascii_case(&proxy_slot) && entry.owner != ProxyOwner::Frayxel
         }) {
@@ -299,10 +304,18 @@ impl FrayxelService {
     ) -> Result<FrayxelConfig, AppError> {
         let normalized = config.normalized()?;
         ensure_not_running(target_directory, game_exe)?;
+        let _lock =
+            acquire_target_lock(&paths.state().join("locks"), Self::FAMILY, target_directory)?;
 
         let store = BackupStore::new(paths.backups());
         let mut manifest = store
             .load_manifest(Self::FAMILY, target_directory)?
+            .filter(|m| {
+                !matches!(
+                    m.state,
+                    DeploymentManifestState::Restored | DeploymentManifestState::RolledBack
+                )
+            })
             .ok_or_else(|| {
                 AppError::new(ErrorCode::ManifestMissing)
                     .with("path", target_directory.display().to_string())
@@ -314,11 +327,12 @@ impl FrayxelService {
                 AppError::new(ErrorCode::FileNotFound).with("path", ini_path.display().to_string())
             );
         }
-        let raw = std::fs::read_to_string(&ini_path).map_err(|error| {
+        let raw_bytes = std::fs::read(&ini_path).map_err(|error| {
             AppError::new(ErrorCode::AccessDenied)
                 .with("path", ini_path.display().to_string())
                 .with("reason", error.to_string())
         })?;
+        let raw = String::from_utf8_lossy(&raw_bytes);
         let mut doc = IniDocument::parse(&raw);
         doc.set_value("FrameGen", "Enabled", "true");
         doc.set_value("FrameGen", "FGOutput", "FXFG");
@@ -333,7 +347,7 @@ impl FrayxelService {
             .iter_mut()
             .find(|item| item.relative_path.eq_ignore_ascii_case("OptiScaler.ini"))
         {
-            record.sha256 = FileHasher::sha256_file(&ini_path)?;
+            record.sha256 = sha256_hex(&updated_bytes);
             record.size = updated_bytes.len() as i64;
         }
         manifest
@@ -362,38 +376,12 @@ impl FrayxelService {
     ) -> Result<RestoreReport, AppError> {
         ensure_not_running(target_directory, game_exe)?;
 
-        // OptiScaler writes user menu changes back into OptiScaler.ini in-game.
-        // If we created OptiScaler.ini fresh (no pre-existing user backup), allow
-        // clean removal without false-positive hash conflicts while still keeping
-        // strict SHA-256 verification on every binary DLL.
-        let store = BackupStore::new(paths.backups());
-        if let Ok(Some(mut manifest)) = store.load_manifest(Self::FAMILY, target_directory) {
-            let mut changed = false;
-            for record in &mut manifest.files {
-                if record.relative_path.eq_ignore_ascii_case("OptiScaler.ini")
-                    && !record.existed_before
-                    && record.backup_relative_path.is_none()
-                {
-                    let ini_path = target_directory.join("OptiScaler.ini");
-                    if ini_path.is_file()
-                        && let Ok(actual_hash) = FileHasher::sha256_file(&ini_path)
-                        && !actual_hash.eq_ignore_ascii_case(&record.sha256)
-                    {
-                        record.sha256 = actual_hash;
-                        changed = true;
-                    }
-                }
-            }
-            if changed {
-                let _ = store.save_manifest(&manifest);
-            }
-        }
-
-        let report = DeploymentEngine::restore(
+        let report = DeploymentEngine::restore_with_options(
             Self::FAMILY,
             target_directory,
             &paths.backups(),
             &paths.state().join("locks"),
+            RestoreOptions::tolerate_modified_created_configs(),
         )?;
 
         if report.conflicts.is_empty() {
@@ -425,20 +413,9 @@ fn ensure_not_running(target_directory: &Path, game_exe: Option<&Path>) -> Resul
 }
 
 fn ensure_no_conflicting_family(target_directory: &Path, paths: &AppPaths) -> Result<(), AppError> {
-    for family in CONFLICTING_FAMILIES {
-        let Ok(inspection) =
-            DeploymentInspector::inspect(family, target_directory, &paths.backups(), None)
-        else {
-            continue;
-        };
-        if inspection.has_manifest && inspection.state != DeploymentState::NotDeployed {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("owner", family)
-                .with(
-                    "reason",
-                    "another frame generation mode is already deployed to this directory",
-                ));
-        }
-    }
-    Ok(())
+    DeploymentInspector::ensure_no_conflicting_family(
+        DeploymentFamily::Frayxel,
+        target_directory,
+        &paths.backups(),
+    )
 }

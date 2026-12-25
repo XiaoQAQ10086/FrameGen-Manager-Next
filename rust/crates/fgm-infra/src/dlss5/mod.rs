@@ -4,6 +4,7 @@ pub mod dlss5_hotkey_queue;
 pub mod dlss5_hotkey_store;
 mod dlss5_inspect;
 pub mod dlss5_inspection;
+mod dlss5_install_helpers;
 mod dlss5_legacy_cleanup;
 mod dlss5_lifecycle;
 pub mod dlss5_model;

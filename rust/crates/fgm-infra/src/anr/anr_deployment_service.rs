@@ -101,11 +101,12 @@ impl AnrDeploymentService {
                 AppError::new(ErrorCode::GameRunning).with("reason", "the game is still running")
             );
         }
-        let report = DeploymentEngine::restore_forced(
+        let report = DeploymentEngine::restore_with_options(
             "anr",
             target_directory,
             &paths.backups(),
             &paths.state().join("locks"),
+            crate::deployment::RestoreOptions::tolerate_modified_configs(),
         )?;
         if report.conflicts.is_empty() {
             cleanup_anr_runtime_artifacts(target_directory);

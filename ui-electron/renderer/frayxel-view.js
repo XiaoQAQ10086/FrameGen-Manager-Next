@@ -23,7 +23,7 @@ export function renderFrayxelCompatPanel(panel) {
 
 export function renderFrayxelComponentPanel(panel, packInfo) {
   if (!panel) return;
-  const version = packInfo?.version || '0.8.1';
+  const version = packInfo?.version || '0.8.3';
   panel.innerHTML = `
     <div class="ctitle">${t('frayxelComponentTitle')}</div>
     <div class="kv2"><span>${t('smEngineVersionLabel')}</span><b class="badge">${esc(`Frayxel ${version}`)}</b></div>
@@ -72,10 +72,11 @@ export function renderFrayxelGameCard(game, mode) {
   const opts = mode?.frayxelOptions || {};
   const proxySlot = deployed ? (opts.proxySlot || 'dxgi.dll') : '';
   const multiplier = deployed ? (opts.multiplier || '2') : '';
+  const rawQuality = String(opts.mode || 'standard').toLowerCase();
   const qualityMode = deployed
-    ? (String(opts.mode || 'standard').toLowerCase() === 'performance'
+    ? (rawQuality === 'performance'
       ? t('frayxelModePerformance')
-      : t('frayxelModeStandard'))
+      : (rawQuality === 'balanced' ? t('frayxelModeBalanced') : t('frayxelModeStandard')))
     : '';
   const shortcut = deployed ? formatShortcutLabel(opts.shortcutKey || '0x2D') : '';
   const cover = state.covers[game.id];

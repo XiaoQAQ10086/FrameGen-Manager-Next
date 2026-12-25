@@ -28,7 +28,9 @@ impl TargetLock {
             .map(|value| value.replace('/', "_"))
             .unwrap_or_else(|_| "unknown".to_string());
         let key = DeploymentKey::for_path(target_directory)?;
-        let path = lock_directory.join(format!("{family}-{key}.lock"));
+        // Serialize ALL deployment families targeting the same game directory
+        // using a directory-scoped lock (AGENTS.md §2.7).
+        let path = lock_directory.join(format!("target-{key}.lock"));
 
         let mut options = OpenOptions::new();
         options.create(true).read(true).write(true);
@@ -41,12 +43,13 @@ impl TargetLock {
 
         let mut file = match options.open(&path) {
             Ok(file) => file,
-            Err(_) => return Ok(None),
+            Err(error) if is_lock_contention(&error) => return Ok(None),
+            Err(error) => return Err(io_error(&path, error)),
         };
 
         let _ = writeln!(
             file,
-            "pid={}\nutc={}",
+            "pid={}\nfamily={family}\nutc={}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -56,6 +59,10 @@ impl TargetLock {
 
         Ok(Some(Self { _file: file }))
     }
+}
+
+fn is_lock_contention(error: &std::io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(32 | 33)) || error.kind() == std::io::ErrorKind::WouldBlock
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> AppError {

@@ -1,6 +1,12 @@
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 import { formatErrorMessage } from './error-format.js';
+import { $, $$, esc, prettyPath } from './dom-utils.js';
+
+export {
+  $, $$, apiLabel, esc, fitText, folderIcon, githubIcon, hagsClass, hagsLabel,
+  prettyPath, proxyOwnerLabel, sourceLabel, stateLabel, trashIcon,
+} from './dom-utils.js';
 
 export const state = {
   games: [],
@@ -12,87 +18,12 @@ export const state = {
   rtss: false,
   spoof: null,
   paths: null,
+  version: '',
   settings: {},
   covers: {},
   section: 'framegen',
   busy: false,
 };
-
-export const $ = (selector, root = document) => root.querySelector(selector);
-export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-
-const stroke = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
-export const folderIcon = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" ${stroke}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
-export const trashIcon = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" ${stroke}><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
-export const githubIcon = `<svg class="github-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
-
-export const esc = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (ch) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[ch]));
-
-/** Shrinks text (never wraps) until it fits its pill, down to `min` px. */
-export function fitText(root, selector, min = 9) {
-  for (const element of $$(selector, root)) {
-    element.style.fontSize = '';
-    const client = element.clientWidth;
-    const scroll = element.scrollWidth;
-    if (!client || scroll <= client + 0.5) continue;
-    let size = parseFloat(getComputedStyle(element).fontSize) || 13;
-    size = Math.max(min, Math.floor((size * (client / scroll)) * 2) / 2);
-    element.style.fontSize = `${size}px`;
-    if (size > min && element.scrollWidth > client + 0.5) {
-      element.style.fontSize = `${Math.max(min, size - 0.5)}px`;
-    }
-  }
-}
-
-export const prettyPath = (value) => {
-  let text = String(value ?? '').replace(/\//g, '\\');
-  if (text.startsWith('\\\\')) {
-    text = `\\\\${text.slice(2).replace(/\\{2,}/g, '\\')}`;
-  } else {
-    text = text.replace(/\\{2,}/g, '\\');
-  }
-  if (text.length > 3 && text.endsWith('\\')) {
-    text = text.replace(/\\+$/, '');
-  }
-  return text.length > 1 && text[1] === ':' ? text[0].toUpperCase() + text.slice(1) : text;
-};
-
-export const apiLabel = (value) => {
-  const text = String(value ?? 'unknown');
-  return text.toLowerCase() === 'unknown' ? t('smUnknown') : text.toUpperCase();
-};
-
-export const sourceLabel = (source) => {
-  const key = String(source || '').toLowerCase();
-  return ({
-    steam: t('sourceSteam'),
-    epic: t('sourceEpic'),
-    xbox: t('sourceXbox'),
-    manual: t('sourceManual'),
-    loose: t('sourceLoose'),
-    wegame: t('sourceWeGame'),
-  }[key] || source || t('smUnknown'));
-};
-
-export const stateLabel = (state) => ({
-  installed: t('frameGenStateInstalled'),
-  outdated: t('frameGenStateOutdated'),
-  partial: t('frameGenStatePartial'),
-  conflict: t('frameGenStateConflict'),
-  installedWithoutManifest: t('frameGenStateNoManifest'),
-  notDeployed: t('frameGenStateNotDeployed'),
-}[state] || t('frameGenStateNotDeployed'));
-
-export const hagsLabel = (hags) => ({
-  on: t('gpuHagsOn'), off: t('gpuHagsOff'), pending: t('gpuHagsPending'),
-  unsupported: t('gpuHagsUnsupported'), unknown: t('gpuHagsUnknown'),
-}[hags] || t('gpuHagsUnknown'));
-
-export const hagsClass = (hags) =>
-  (hags === 'on' ? 'ok' : (hags === 'off' || hags === 'pending' ? 'warn' : 'dim'));
 
 export function applyChrome() {
   document.querySelectorAll('[data-nav]').forEach((node) => {
@@ -111,19 +42,8 @@ export function applyChrome() {
   }
 }
 
-export const proxyOwnerLabel = (owner) => ({
-  framegen: t('proxyOwnerFramegen'),
-  dlss5: t('proxyOwnerDlss5'),
-  anr: t('proxyOwnerAnr'),
-  frayxel: t('navFrayxel'),
-  smoothMotion: t('proxyOwnerSmoothMotion'),
-  reframework: t('proxyOwnerReframework'),
-  other: t('proxyOwnerOther'),
-}[owner] || owner || t('smUnknown'));
-
 export function markModesDirty() {
   invalidateModes();
-  state.modesVersion = (state.modesVersion || 0) + 1;
 }
 
 export function confirmAction({ title, body, confirmLabel, cancelLabel, danger = false }) {
@@ -162,26 +82,42 @@ export function confirmAction({ title, body, confirmLabel, cancelLabel, danger =
 }
 
 const MODE_TTL_MS = 5000;
-const MODE_MUTATIONS = /^(deploy|restore|batchRestore\.execute|sm\.(enable|disable|restore|updateConfig|syncGames|configSet)|packs\.install|dlss5\.(install|uninstall|restore)|anr\.(deploy|restore)|frayxel\.(deploy|updateConfig|restore)|library\.(scan|addManual|remove|restoreRemoved|forget|setGraphicsApi)|gpuSpoof\.(apply|restore)|assets\.upgrade)$/;
+const MODE_MUTATIONS = /^(deploy|restore|batchRestore\.execute|sm\.(enable|disable|restore|updateConfig)|packs\.install|dlss5\.(install|uninstall)|anr\.(deploy|restore|download|import)|frayxel\.(deploy|updateConfig|restore)|library\.(scan|addManual|remove|restoreRemoved|forget|setGraphicsApi|setTargetOverride)|gpuSpoof\.(apply|restore)|assets\.revertPack)$/;
+const DLSS5_MODEL_MUTATIONS = /^dlss5\.(importModel|deleteModel|selectModel)$/;
+const REMOVED_COUNT_MUTATIONS = /^library\.(remove|restoreRemoved|forget|scan)$/;
 let modesCache = { at: 0, data: null };
+let modesInFlight = null;
+let modesEpoch = 0;
+let removedCountCache = null;
 
 export function invalidateModes() {
+  modesEpoch += 1;
   modesCache = { at: 0, data: null };
+  modesInFlight = null;
   state.modesDirty = true;
+  state.modesVersion = (state.modesVersion || 0) + 1;
   try {
     localStorage.removeItem('fgm-modes-cache');
   } catch {}
 }
 
-export async function syncRemovedCount(root) {
+function applyRemovedButton(root, count) {
+  const button = root?.querySelector?.('[data-action="removed"]');
+  if (button) {
+    button.textContent = t('removedCount', { count });
+    button.classList.toggle('hidden', count === 0);
+  }
+}
+
+export async function syncRemovedCount(root, { force = false } = {}) {
+  if (!force && removedCountCache !== null) {
+    applyRemovedButton(root, removedCountCache);
+    return;
+  }
   try {
     const reply = await call('library.removed');
-    const button = root?.querySelector?.('[data-action="removed"]');
-    if (button) {
-      const count = (reply.games || []).length;
-      button.textContent = t('removedCount', { count });
-      button.classList.toggle('hidden', count === 0);
-    }
+    removedCountCache = (reply.games || []).length;
+    applyRemovedButton(root, removedCountCache);
   } catch {
     // The library may still be loading; keep the plain label.
   }
@@ -192,52 +128,89 @@ export function errorDetail(error) {
 }
 
 export async function call(name, payload) {
-  if (name === 'gameModes' && modesCache.data && Date.now() - modesCache.at < MODE_TTL_MS) {
-    return modesCache.data;
+  if (name === 'gameModes') {
+    if (modesCache.data && Date.now() - modesCache.at < MODE_TTL_MS) {
+      return modesCache.data;
+    }
+    if (modesInFlight && modesInFlight.epoch === modesEpoch) {
+      return modesInFlight.promise;
+    }
   }
-  const reply = await window.fgm.call(name, payload);
-  if (!reply.ok) {
-    const error = new Error(formatErrorMessage({
-      command: name,
-      payload,
-      error: reply.error,
-      t,
-      prettyPath,
-    }));
-    error.code = reply.error?.code;
-    error.context = reply.error?.context || null;
-    error.command = name;
-    throw error;
+  const requestEpoch = modesEpoch;
+  const run = async () => {
+    const reply = await window.fgm.call(name, payload);
+    if (!reply.ok) {
+      const error = new Error(formatErrorMessage({
+        command: name,
+        payload,
+        error: reply.error,
+        t,
+        prettyPath,
+      }));
+      error.code = reply.error?.code;
+      error.context = reply.error?.context || null;
+      error.command = name;
+      throw error;
+    }
+    if (name === 'gameModes' && requestEpoch === modesEpoch) {
+      modesCache = { at: Date.now(), data: reply.data };
+    }
+    if (
+      MODE_MUTATIONS.test(name)
+      || (name === 'assets.reconcile'
+        && (reply.data?.cleared?.length || reply.data?.upgraded?.length || reply.data?.failed?.length))
+    ) {
+      invalidateModes();
+    }
+    if (DLSS5_MODEL_MUTATIONS.test(name)) {
+      state.dlss5Version = (state.dlss5Version || 0) + 1;
+    }
+    if (REMOVED_COUNT_MUTATIONS.test(name)) {
+      removedCountCache = null;
+    }
+    return reply.data;
+  };
+  if (name === 'gameModes') {
+    const promise = run().finally(() => {
+      if (modesInFlight?.epoch === requestEpoch) modesInFlight = null;
+    });
+    modesInFlight = { epoch: requestEpoch, promise };
+    return promise;
   }
-  if (name === 'gameModes') modesCache = { at: Date.now(), data: reply.data };
-  if (
-    MODE_MUTATIONS.test(name)
-    || (name === 'assets.reconcile'
-      && (reply.data?.cleared?.length || reply.data?.upgraded?.length || reply.data?.failed?.length))
-  ) {
-    invalidateModes();
-  }
-  return reply.data;
+  return run();
 }
 
 let toastTimer = null;
+let toastHideTimer = null;
 export function toast(message, kind = '') {
   const node = $('#toast');
+  clearTimeout(toastTimer);
+  clearTimeout(toastHideTimer);
   node.textContent = message;
   node.className = `toast ${kind}`.trim();
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.add('hidden'), 2600);
+  requestAnimationFrame(() => {
+    node.classList.add('open');
+  });
+  toastTimer = setTimeout(() => {
+    node.classList.remove('open');
+    node.classList.add('closing');
+    toastHideTimer = setTimeout(() => {
+      node.classList.remove('closing');
+      node.classList.add('hidden');
+    }, 150);
+  }, 2600);
 }
 
 let progressTimer = null;
 let progressBusy = false;
 
 async function progressTick() {
-  if (progressBusy || document.hidden) return;
+  if (progressBusy || document.hidden || !progressTimer) return;
   progressBusy = true;
   const node = $('#global-progress');
   try {
     const reply = await call('operation.progress');
+    if (!progressTimer) return;
     const progress = reply.progress || reply;
     if (progress.active === false) return;
     const total = Number(progress.total || 0);
@@ -248,8 +221,8 @@ async function progressTick() {
       : '…';
     $('.gp-subject', node).textContent = total > 0 ? `${done} / ${total}` : '';
     node.classList.toggle('indeterminate', total <= 0);
-    $('.gp-track > i', node).style.width = total > 0
-      ? `${Math.max(2, fraction * 100)}%`
+    $('.gp-track > i', node).style.transform = total > 0
+      ? `scaleX(${Math.max(0.02, fraction)})`
       : '';
     if (progress.kind === 'libraryScan') {
       $('.gp-phase', node).textContent = t(`scanPhase_${progress.phase || 'loose'}`);
@@ -271,25 +244,31 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && progressTimer) progressTick();
 });
 
+let progressDepth = 0;
+
 export function showProgress(title, cancellable = true) {
+  progressDepth += 1;
   const node = $('#global-progress');
   node.classList.remove('hidden');
   node.classList.add('indeterminate');
   $('.gp-phase', node).textContent = title;
   $('.gp-subject', node).textContent = '';
   $('.gp-percent', node).textContent = '…';
-  $('.gp-track > i', node).style.width = '';
+  $('.gp-track > i', node).style.transform = '';
   const cancelBtn = $('.gp-cancel', node);
   if (cancelBtn) {
     cancelBtn.textContent = t('cancel');
     cancelBtn.disabled = false;
     cancelBtn.classList.toggle('hidden', !cancellable);
   }
-  clearInterval(progressTimer);
-  progressTimer = setInterval(progressTick, 500);
+  if (!progressTimer) {
+    progressTimer = setInterval(progressTick, 500);
+  }
 }
 
 export function hideProgress() {
+  progressDepth = Math.max(0, progressDepth - 1);
+  if (progressDepth > 0) return;
   clearInterval(progressTimer);
   progressTimer = null;
   const node = $('#global-progress');
@@ -316,12 +295,12 @@ export async function runLibraryScan({ silent = false, onRefresh } = {}) {
   showProgress(t('scanPhase_steam'), false);
   $('.gp-subject').textContent = t('scanProgressDetail', {
     done: 0,
-    total: 4,
+    total: 7,
     found: 0,
-    remaining: 4,
+    remaining: 7,
   });
   $('.gp-percent').textContent = '0%';
-  $('.gp-track > i').style.width = '2%';
+  $('.gp-track > i').style.transform = 'scaleX(0.02)';
   try {
     let reply;
     try {
@@ -337,13 +316,13 @@ export async function runLibraryScan({ silent = false, onRefresh } = {}) {
     markModesDirty();
     $('.gp-phase').textContent = t('scanPhase_finalizing');
     $('.gp-subject').textContent = t('scanProgressDetail', {
-      done: 4,
-      total: 4,
+      done: 7,
+      total: 7,
       found: games.length,
       remaining: 0,
     });
     $('.gp-percent').textContent = '100%';
-    $('.gp-track > i').style.width = '100%';
+    $('.gp-track > i').style.transform = 'scaleX(1)';
     try {
       await onRefresh?.(reply);
     } catch (error) {

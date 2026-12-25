@@ -19,6 +19,7 @@ pub mod restore_report;
 mod deployment_restore;
 mod deployment_rollback;
 mod deployment_support;
+mod deployment_write;
 
 pub use asset_update_service::{
     AssetFailure, AssetUpdateReport, AssetUpdateService, AssetUpgrade, ClearedAsset,
@@ -36,10 +37,12 @@ pub use deployment_inspection::DeploymentInspection;
 pub use deployment_inspector::DeploymentInspector;
 pub use deployment_progress::DeploymentProgress;
 pub use deployment_report::DeploymentReport;
+pub use deployment_restore::RestoreOptions;
 pub use deployment_snapshot::DeploymentSnapshot;
 pub use deployment_summary::DeploymentSummary;
+pub(crate) use deployment_support::{acquire_target_lock, clear_readonly};
 pub use pack_plan::PackPlan;
 pub use pack_planner::PackDeploymentPlanner;
 pub use proxy_recommend::{FRAMEGEN_PROXY_SLOTS, ProxyRecommendation, recommend_framegen_proxy};
-pub use proxy_status::{ProxyEntry, ProxyOwner, ProxyStatus};
+pub use proxy_status::{KnownProxyCache, ProxyEntry, ProxyOwner, ProxyStatus};
 pub use restore_report::RestoreReport;

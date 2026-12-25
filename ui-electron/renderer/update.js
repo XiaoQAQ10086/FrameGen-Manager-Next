@@ -146,9 +146,11 @@ export function showUpdateDialog(info) {
       if (polling || document.hidden) return;
       polling = true;
       try {
-        const state = await call('operation.progress');
-        const done = Number(state.done || 0);
-        const total = Number(state.total || 0);
+        const reply = await call('operation.progress');
+        const progress = reply.progress || reply;
+        if (progress.active === false || (progress.kind && progress.kind !== 'updateDownload')) return;
+        const done = Number(progress.done || 0);
+        const total = Number(progress.total || 0);
         const now = performance.now();
         const elapsed = Math.max(0.2, (now - lastTime) / 1000);
         const speed = done > lastBytes ? (done - lastBytes) / elapsed : 0;

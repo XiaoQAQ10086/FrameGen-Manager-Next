@@ -73,7 +73,9 @@ impl LnkParser {
         if target.is_none()
             && let Some(rel) = relative
         {
-            if let Some(base) = working_dir.as_deref().or(shortcut_dir) {
+            // Per [MS-SHLLINK], RELATIVE_PATH is always resolved relative to
+            // the directory containing the `.lnk` file, never `working_dir`.
+            if let Some(base) = shortcut_dir.or(working_dir.as_deref()) {
                 target = Some(base.join(rel));
             } else {
                 target = Some(PathBuf::from(rel));
@@ -108,11 +110,11 @@ fn parse_link_info(info: &[u8]) -> Option<PathBuf> {
     }
 
     let base_off = le_u32(info, 0x10)? as usize;
-    let base = read_ascii_z(info, base_off)?;
+    let base = read_ansi_z(info, base_off)?;
     let suffix = le_u32(info, 0x18)
         .map(|v| v as usize)
         .filter(|&off| off > 0)
-        .and_then(|off| read_ascii_z(info, off))
+        .and_then(|off| read_ansi_z(info, off))
         .unwrap_or_default();
     combine_path(&base, &suffix)
 }
@@ -166,18 +168,14 @@ fn read_utf16_z(bytes: &[u8], start: usize) -> Option<String> {
     (!units.is_empty()).then(|| String::from_utf16_lossy(&units))
 }
 
-fn read_ascii_z(bytes: &[u8], start: usize) -> Option<String> {
+fn read_ansi_z(bytes: &[u8], start: usize) -> Option<String> {
     if start >= bytes.len() {
         return None;
     }
     let slice = &bytes[start..];
     let end = slice.iter().position(|b| *b == 0).unwrap_or(slice.len());
     let raw = &slice[..end];
-    // Reject broken high bytes when Unicode LinkInfo / StringData should handle it.
-    if raw.is_empty() || !raw.is_ascii() {
-        return None;
-    }
-    std::str::from_utf8(raw).ok().map(str::to_string)
+    crate::platform::decode_ansi_bytes(raw)
 }
 
 fn le_u16(bytes: &[u8], offset: usize) -> Option<u16> {

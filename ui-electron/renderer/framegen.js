@@ -210,8 +210,8 @@ function cardMarkup(game, index) {
         ${meta.deployed && meta.framegen !== 'outdated' ? `<button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${esc(t('framegenConfigButton'))}</button>` : ''}
         <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
-        <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${t('openFolder')}" aria-label="打开文件夹">${folderIcon}</button>
-        <button class="btn small danger icon-only" data-action="remove" data-id="${esc(game.id)}" type="button" title="${t('removeGame')}" aria-label="移除">${trashIcon}</button>
+        <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}" aria-label="${esc(t('openFolder'))}">${folderIcon}</button>
+        <button class="btn small danger icon-only" data-action="remove" data-id="${esc(game.id)}" type="button" title="${esc(t('removeGame'))}" aria-label="${esc(t('removeGame'))}">${trashIcon}</button>
       </div>
     </article>`;
 }
@@ -238,38 +238,30 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
     const action = target.dataset.action;
     const game = gameById(target.dataset.id);
     try {
-      if (action === 'removed') {
-        const { showRemoved } = await import('./removed.js');
-        await showRemoved(refresh);
-      } else if (action === 'batch-restore') {
-        const { openBatchRestoreModal } = await import('./batch-restore.js');
-        await openBatchRestoreModal(refresh);
-      } else if (action === 'scan') {
-        await scan();
-      } else if (action === 'add') {
-        await addGame();
-      } else if (action === 'launch' && game) {
-        await call('launch', { gameId: game.id });
-        toast(t('gameLaunched', { game: game.name }));
-      } else if (action === 'folder' && game) {
-        await call('openPath', { path: game.targetDirectory });
-      } else if (action === 'remove' && game) {
-        const ok = await confirmAction({
-          title: t('removeGame'),
-          body: t('removeGameConfirm', { game: game.name }),
-          confirmLabel: t('removeGame'),
-          cancelLabel: t('cancel'),
-          danger: true,
-        });
-        if (!ok) return;
-        await call('library.remove', { gameId: game.id });
-        await refresh();
-      } else if ((action === 'deploy' || action === 'config') && game) {
+      if (
+        action === 'removed'
+        || action === 'batch-restore'
+        || action === 'scan'
+        || action === 'add'
+        || action === 'launch'
+        || action === 'folder'
+        || action === 'remove'
+      ) {
+        const { handleSharedGameAction } = await import('./game-actions.js');
+        if (await handleSharedGameAction({
+          action,
+          game,
+          root: view,
+          onRefresh: refresh,
+          reloadLibraryOnRemoved: false,
+        })) return;
+      }
+      if ((action === 'deploy' || action === 'config') && game) {
         const { openDeployDialog } = await import('./deploy.js');
         openDeployDialog(game, refresh);
       } else if (action === 'restore' && game) {
         const { restoreGame } = await import('./deploy.js');
-        await restoreGame(game, refresh);
+        await restoreGame(game, () => refresh({ modesOnly: true }));
       } else if (action === 'open-hags') {
         await call('openHags');
       } else if (action === 'open-bundled') {
@@ -293,11 +285,7 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         }
       }
     } catch (error) {
-      if (action === 'launch' && error.code === 'AccessDenied') {
-        toast(t('launchNeedsAdmin'), 'error');
-      } else {
-        toast(error.message, 'error');
-      }
+      toast(error.message, 'error');
     }
   };
 }
@@ -307,14 +295,6 @@ export async function scan({ silent = false } = {}) {
     silent,
     onRefresh: () => refresh(),
   });
-}
-
-async function addGame() {
-  const picked = await call('pickExecutable', { title: t('pickExeTitle') });
-  if (picked.cancelled) return;
-  await call('library.addManual', { exePath: picked.path });
-  await refresh();
-  toast(t('gameAddedToast'));
 }
 
 let spoofBusy = false;
@@ -340,8 +320,17 @@ async function applySpoof() {
   }
 }
 
-export async function refresh() {
+export async function refresh({ modesOnly = false } = {}) {
   if (state.section !== 'framegen') return;
+  if (modesOnly) {
+    const modes = await call('gameModes', {});
+    state.modes = Object.fromEntries((modes.modes || []).map((mode) => [mode.gameId, mode]));
+    state.modesReady = true;
+    state.modesDirty = false;
+    state.modesVersion = (state.modesVersion || 0) + 1;
+    const view = $('.page-host') || $('#view');
+    if (refreshFramegenModes(view)) return;
+  }
   const [gpu, modes, games, spoof] = await Promise.all([
     call('gpu'),
     call('gameModes', {}),
@@ -361,10 +350,11 @@ export async function refresh() {
   const languageSelect = $('#lang-select');
   if (languageSelect) languageSelect.value = state.settings.language || 'system';
   const view = $('.page-host') || $('#view');
+  const scrollView = $('#view');
   const list = $('[data-role="games"]');
   const side = $('.side');
   const scroll = {
-    view: view?.scrollTop || 0,
+    view: scrollView?.scrollTop || 0,
     list: list?.scrollTop || 0,
     side: side?.scrollTop || 0,
   };

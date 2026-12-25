@@ -1,12 +1,11 @@
 import {
-  $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty, runLibraryScan,
+  $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty,
   showProgress, state, syncRemovedCount, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
-import { openBatchRestoreModal } from './batch-restore.js';
+import { handleSharedGameAction } from './game-actions.js';
 import { openSmModal } from './sm-modal.js';
-import { showRemoved } from './removed.js';
 import {
   LEGACY_SM_REPO_URL,
   renderSmCompatPanel, renderSmEnginePanel, renderSmGameCard, renderSmNotesPanel, renderSmSourcePanel,
@@ -89,7 +88,7 @@ async function load() {
   try {
     const [modeReply, infoReply] = await Promise.all([
       call('gameModes', {}),
-      call('sm.packInfo').catch(() => null),
+      packInfo ? Promise.resolve(null) : call('sm.packInfo').catch(() => null),
     ]);
     if (infoReply?.ok) packInfo = infoReply;
     modes = Object.fromEntries((modeReply.modes || []).map((mode) => [mode.gameId, mode]));
@@ -147,14 +146,13 @@ function bind(root) {
     const action = target.dataset.action;
     const game = state.games.find((item) => item.id === target.dataset.id);
     try {
-      if (action === 'removed') {
-        await showRemoved(async () => {
-          state.games = (await call('library.list')).games || [];
-          await refreshAll(root);
-        });
-      } else if (action === 'batch-restore') {
-        await openBatchRestoreModal(async () => { await refreshAll(root); });
-      } else if (action === 'open-hags') {
+      if (await handleSharedGameAction({
+        action,
+        game,
+        root,
+        onRefresh: () => refreshAll(root),
+      })) return;
+      if (action === 'open-hags') {
         await call('openHags');
       } else if (action === 'enable' && game) {
         await openSmModal({
@@ -171,6 +169,10 @@ function bind(root) {
           onChanged: () => refreshAll(root),
         });
       } else if (action === 'cleanup' && game) {
+        if (!game.renderExe) {
+          toast(t('errFileNotFound'), 'error');
+          return;
+        }
         const ok = await confirmAction({
           title: t('restore'),
           body: t('smCleanupConfirm', { game: game.name }),
@@ -181,17 +183,25 @@ function bind(root) {
         if (!ok) return;
         showProgress(t('restoring'));
         try {
-          await call('sm.restore', {
+          const reply = await call('sm.restore', {
             game: game.name,
             exePath: game.renderExe,
             targetDir: game.targetDirectory,
           });
           await refreshAll(root);
-          toast(t('smRestoreDone'));
+          if (reply.conflicts?.length) {
+            toast(t('frayxelRestoreConflict', { files: reply.conflicts.join(', ') }), 'warn');
+          } else {
+            toast(t('smRestoreDone'));
+          }
         } finally {
           hideProgress();
         }
       } else if (action === 'disable' && game) {
+        if (!game.renderExe) {
+          toast(t('errFileNotFound'), 'error');
+          return;
+        }
         const ok = await confirmAction({
           title: t('restore'),
           body: t('smRestoreConfirm', { game: game.name }),
@@ -202,47 +212,19 @@ function bind(root) {
         if (!ok) return;
         showProgress(t('restoring'));
         try {
-          await call('sm.disable', {
+          const reply = await call('sm.disable', {
             game: game.name,
             exePath: game.renderExe,
             targetDir: game.targetDirectory,
           });
           await refreshAll(root);
-          toast(t('smDisabledDone'));
+          if (reply.conflicts?.length) {
+            toast(t('frayxelRestoreConflict', { files: reply.conflicts.join(', ') }), 'warn');
+          } else {
+            toast(t('smDisabledDone'));
+          }
         } finally {
           hideProgress();
-        }
-      } else if (action === 'launch' && game) {
-        await call('launch', { gameId: game.id });
-        toast(`${t('launchGame')}: ${game.name}`);
-      } else if (action === 'folder' && game) {
-        await call('openPath', { path: game.targetDirectory });
-      } else if (action === 'remove' && game) {
-        const ok = await confirmAction({
-          title: t('removeGame'),
-          body: t('removeGameConfirm', { game: game.name }),
-          confirmLabel: t('removeGame'),
-          cancelLabel: t('cancel'),
-          danger: true,
-        });
-        if (!ok) return;
-        await call('library.remove', { gameId: game.id });
-        state.games = state.games.filter((item) => item.id !== game.id);
-        await refreshAll(root);
-        syncRemovedCount(root);
-      } else if (action === 'scan') {
-        await runLibraryScan({
-          onRefresh: () => refreshAll(root),
-        });
-      } else if (action === 'add') {
-        const picked = await call('pickExecutable', { title: t('pickExeTitle') });
-        if (!picked.cancelled) {
-          await call('library.addManual', { exePath: picked.path });
-          const reply = await call('library.list');
-          state.games = reply.games || [];
-          markModesDirty();
-          await refreshAll(root);
-          toast(t('gameAddedToast'));
         }
       } else if (action === 'github') {
         event.preventDefault();

@@ -2,6 +2,7 @@ pub mod downloader;
 
 mod winhttp;
 mod winhttp_conditional;
+mod winhttp_ffi;
 mod winhttp_probe;
 mod winhttp_url;
 
@@ -10,9 +11,7 @@ pub(crate) use winhttp_conditional::{
     ConditionalText, fetch_conditional as fetch_text_conditional,
 };
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-static FETCH_SEQ: AtomicU64 = AtomicU64::new(0);
+use std::sync::atomic::AtomicBool;
 
 #[cfg(windows)]
 #[link(name = "wininet")]
@@ -33,18 +32,30 @@ pub fn is_online() -> bool {
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-/// Downloads a small text resource and returns its body.
-///
-/// Used for GitHub's release feed and its asset list, which carry the same
-/// information as the API without its per-address request quota.
+/// Downloads a small text resource directly into memory without creating or
+/// fsyncing a temporary file on disk.
 pub(crate) fn fetch_text(url: &str, cancelled: &AtomicBool) -> Result<String, AppError> {
-    let seq = FETCH_SEQ.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("fgm-fetch-{}-{seq}.txt", std::process::id()));
-    let downloaded = winhttp::download_to(url, &path, cancelled, |_| {});
-    let text = std::fs::read_to_string(&path);
-    let _ = std::fs::remove_file(&path);
-    downloaded?;
-    text.map_err(|error| AppError::new(ErrorCode::NetworkError).with("reason", error.to_string()))
+    match winhttp_conditional::fetch_conditional(url, None, cancelled)? {
+        ConditionalText::Modified { body, .. } => Ok(body),
+        ConditionalText::NotModified => Ok(String::new()),
+    }
+}
+
+/// Stops proxy-mode fallback when the operation was cancelled or when the
+/// origin already answered with a definitive HTTP 4xx response (401/403/404/410/429).
+pub(crate) fn should_stop_proxy_retry(error: &AppError) -> bool {
+    if matches!(
+        error.code,
+        ErrorCode::OperationCancelled | ErrorCode::FileNotFound
+    ) {
+        return true;
+    }
+    error
+        .context
+        .iter()
+        .find(|(key, _)| key == "status")
+        .and_then(|(_, value)| value.parse::<u32>().ok())
+        .is_some_and(|status| (400..500).contains(&status))
 }
 
 /// Maps a non-200 HTTP status to an error.

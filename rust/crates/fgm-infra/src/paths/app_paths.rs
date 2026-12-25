@@ -11,6 +11,7 @@ pub struct AppPaths {
 
 impl AppPaths {
     pub const DATA_DIR_ENV: &'static str = "FGM_DATA_DIR";
+    pub const PORTABLE_ENV: &'static str = "FGM_PORTABLE";
     pub const PORTABLE_MARKER: &'static str = "portable.flag";
     pub const PORTABLE_DATA_DIR: &'static str = "userdata";
     pub const APP_DATA_DIR: &'static str = "FrameGen-Manager-Next";
@@ -49,23 +50,48 @@ impl AppPaths {
                 .to_path_buf(),
         };
 
-        Self::resolve_default(
+        Self::resolve_default_with_portable(
             std::env::var_os(Self::DATA_DIR_ENV),
+            std::env::var_os(Self::PORTABLE_ENV),
             &application_directory,
             std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
         )
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn resolve_default(
         override_root: Option<OsString>,
         application_directory: &Path,
         local_app_data: Option<PathBuf>,
     ) -> Result<Self, AppError> {
+        Self::resolve_default_with_portable(
+            override_root,
+            None,
+            application_directory,
+            local_app_data,
+        )
+    }
+
+    fn resolve_default_with_portable(
+        override_root: Option<OsString>,
+        portable_env: Option<OsString>,
+        application_directory: &Path,
+        local_app_data: Option<PathBuf>,
+    ) -> Result<Self, AppError> {
+        let marker_present = application_directory.join(Self::PORTABLE_MARKER).is_file();
+        let explicit_portable = portable_env
+            .as_deref()
+            .and_then(|v| v.to_str())
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+
         if let Some(root) = override_root.filter(|value| !value.is_empty()) {
-            return Self::new(PathBuf::from(root), false);
+            let root = PathBuf::from(root);
+            let matches_portable_dir = marker_present
+                && same_path_ci(&root, &application_directory.join(Self::PORTABLE_DATA_DIR));
+            return Self::new(root, explicit_portable || matches_portable_dir);
         }
 
-        if application_directory.join(Self::PORTABLE_MARKER).is_file() {
+        if marker_present {
             let root = application_directory.join(Self::PORTABLE_DATA_DIR);
             Self::migrate_portable_state(application_directory, &root);
             return Self::new(root, true);
@@ -164,6 +190,17 @@ impl AppPaths {
     }
 }
 
+fn same_path_ci(a: &Path, b: &Path) -> bool {
+    let norm = |path: &Path| {
+        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        abs.to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_ascii_lowercase()
+    };
+    norm(a) == norm(b)
+}
+
 fn io_error(path: &Path, error: std::io::Error) -> AppError {
     let code = match error.kind() {
         std::io::ErrorKind::PermissionDenied => ErrorCode::AccessDenied,
@@ -194,6 +231,34 @@ mod tests {
 
         assert_eq!(paths.root(), override_root.as_path());
         assert!(!paths.is_portable());
+    }
+
+    #[test]
+    fn override_root_respects_portable_env_and_portable_userdata_path() {
+        let dir = TestDir::new("paths-override-portable");
+        std::fs::write(dir.path().join(AppPaths::PORTABLE_MARKER), b"").unwrap();
+        let userdata = dir.path().join(AppPaths::PORTABLE_DATA_DIR);
+
+        let by_path = AppPaths::resolve_default_with_portable(
+            Some(userdata.clone().into_os_string()),
+            None,
+            dir.path(),
+            Some(dir.path().join("local")),
+        )
+        .unwrap();
+        assert_eq!(by_path.root(), userdata.as_path());
+        assert!(by_path.is_portable());
+
+        let custom = dir.path().join("custom");
+        let by_env = AppPaths::resolve_default_with_portable(
+            Some(custom.clone().into_os_string()),
+            Some(OsString::from("1")),
+            dir.path(),
+            Some(dir.path().join("local")),
+        )
+        .unwrap();
+        assert_eq!(by_env.root(), custom.as_path());
+        assert!(by_env.is_portable());
     }
 
     #[test]

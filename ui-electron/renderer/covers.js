@@ -34,10 +34,10 @@ function placeholder(game) {
 }
 
 function applyCoverToNode(node, id, url) {
-  if (!node.isConnected) return;
+  if (!node.isConnected) return null;
   if (node.tagName === 'IMG') {
     if (node.src !== url) node.src = url;
-    return;
+    return node;
   }
   const game = gameById(id);
   const image = document.createElement('img');
@@ -55,6 +55,7 @@ function applyCoverToNode(node, id, url) {
     if (image.isConnected) image.replaceWith(placeholder(game));
   }, { once: true });
   node.replaceWith(image);
+  return image;
 }
 
 function applyCover(id, url) {
@@ -92,8 +93,7 @@ async function pump() {
         failed.set(id, Date.now());
       }
     } catch {
-      upgraded.add(id);
-      if (!current) failed.set(id, Date.now());
+      failed.set(id, Date.now());
     } finally {
       inFlight.delete(id);
       active -= 1;
@@ -115,10 +115,10 @@ function syncNodes() {
     if (!id) continue;
     const current = state.covers[id];
     if (current) {
+      const needsUpgrade = isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id);
       if (node.tagName !== 'IMG' || node.src !== current) {
-        pending.push([node, id, current]);
-      }
-      if (isIconFallback(current) && !state.settings?.localCoversOnly && !upgraded.has(id)) {
+        pending.push([node, id, current, needsUpgrade]);
+      } else if (needsUpgrade) {
         observer.observe(node);
       }
       continue;
@@ -131,8 +131,9 @@ function syncNodes() {
     if (token !== syncSerial) return;
     const end = Math.min(offset + APPLY_CHUNK, pending.length);
     for (let i = offset; i < end; i += 1) {
-      const [node, id, url] = pending[i];
-      applyCoverToNode(node, id, url);
+      const [node, id, url, needsUpgrade] = pending[i];
+      const activeNode = applyCoverToNode(node, id, url);
+      if (activeNode && needsUpgrade) observer.observe(activeNode);
     }
     offset = end;
     if (offset < pending.length) requestAnimationFrame(flush);
@@ -164,6 +165,18 @@ export function loadCovers() {
   if (state.settings?.showCovers === false) return;
   const ids = state.games.map((game) => game.id);
   const key = ids.join('|');
+  if (key !== preloadedKey) {
+    const valid = new Set(ids);
+    for (const id of Object.keys(state.covers)) {
+      if (!valid.has(id)) delete state.covers[id];
+    }
+    for (const id of failed.keys()) {
+      if (!valid.has(id)) failed.delete(id);
+    }
+    for (const id of upgraded) {
+      if (!valid.has(id)) upgraded.delete(id);
+    }
+  }
   if (key && key !== preloadedKey) {
     if (key !== preloadingKey) {
       preloadingKey = key;

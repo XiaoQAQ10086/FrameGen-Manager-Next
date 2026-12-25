@@ -6,7 +6,6 @@ use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::version::VERSION;
 use fgm_infra::fs::AtomicFile;
 use fgm_infra::paths::AppPaths;
-use fgm_infra::process::ProcessLauncher;
 use fgm_infra::updates::{
     UpdateChecker, UpdateDownloader, UpdateInfo, UpdateLauncher, UpdateManifest, UpdateSource,
 };
@@ -140,17 +139,6 @@ pub(crate) fn update_install(request: &str) -> Result<Value, AppError> {
     let request: UpdateInstallRequest = parse(request)?;
     let path = absolute(Path::new(&request.path))?;
     UpdateLauncher::install(&path)?;
-    Ok(json!({ "ok": true }))
-}
-
-#[derive(Deserialize)]
-struct UpdateOpenRequest {
-    url: String,
-}
-
-pub(crate) fn update_open(request: &str) -> Result<Value, AppError> {
-    let request: UpdateOpenRequest = parse(request)?;
-    ProcessLauncher::open_url(&request.url)?;
     Ok(json!({ "ok": true }))
 }
 

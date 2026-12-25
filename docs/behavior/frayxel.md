@@ -10,7 +10,7 @@
 
 - 支持在部署弹窗与已部署后的「配置」弹窗中修改：
   - **代理 DLL 入口**（部署时）：`dxgi.dll` / `version.dll` / `winmm.dll` / `dbghelp.dll` / `d3d12.dll`，默认自动推荐首个未被占用的槽位并标示 `（自动）`。
-  - **合成档位**：`standard`（标准版，全分辨率光流）/ `performance`（性能版，半分辨率光流）。
+  - **合成档位**：`standard`（标准版，全分辨率光流）/ `balanced`（平衡版，全分辨率光流 + 降低 SDR 亮度带宽）/ `performance`（性能版，半分辨率光流）。
   - **补帧倍数**：`2`～`6`（写入 `[FXFG] Multiplier`）。
   - **OptiScaler 菜单快捷键**：默认 `0x2D`（`Insert`），支持按键录制并写入 `[Menu] ShortcutKey`。
 - 已部署游戏点「配置」时直接无损更新游戏目录内的 `OptiScaler.ini` 并同步更新备份清单的哈希与选项，无需卸载重装。
@@ -23,4 +23,4 @@
   - 若部署前目录原本存在用户的 `OptiScaler.ini` 或同名代理 DLL，还原时完整恢复备份；若 `OptiScaler.ini` 为本工具新建，即使游戏内按 `Insert` 修改过也在无其他冲突时一并删除。
   - 无冲突时自动清理 `OptiScaler.log` 及空的 `OptiScaler/` 目录。
 - **全局集成**：已接入「一键还原」（`batchRestore`）与启动资产对账（`assets.reconcile`）。
-- **核心版本跟进（2026-12-24，`0.7.5 → 0.8.1`）**：更新内置三后端运行时至 Frayxel `v0.8.1` SDK（`FXRT_ABI_V2` 二进制兼容，性能档采用半分辨率双层 `UNORM8` 亮度，中位提速约 `1.62×`）。旧版 `0.7.5` 用户升级启动后由 `assets.reconcile` 自动执行无冲突安全清理并引导重新部署新版 `0.8.1`（即使游戏内按 `Insert` 改过新建的 `OptiScaler.ini` 也不会阻塞清理）。
+- **核心版本跟进（2026-12-25，`0.8.1 → 0.8.3` + 新版 OptiScaler）**：更新内置 `OptiScaler.dll`、`OptiScaler.ini` 与三后端 Frayxel 运行时至上游 `v2026.12.25`（Frayxel `v0.8.3`），正式新增 `balanced`（平衡版）合成档位并优化整体性能。旧版 `0.7.5` / `0.8.1` 用户升级启动后由 `assets.reconcile` 自动执行无冲突安全清理并引导重新部署新版 `0.8.3`（即使游戏内按 `Insert` 改过新建的 `OptiScaler.ini` 也不会阻塞清理）。

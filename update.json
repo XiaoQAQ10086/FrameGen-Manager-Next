@@ -1,16 +1,16 @@
 {
-  "version": "2.7.4",
-  "notes": "#  更新\n- Smooth Motion部署时支持选择其他代理入口\n- FXFG跟进上游Frayxel 0.8.1",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.4",
+  "version": "2.7.5",
+  "notes": "#  更新\n- **Frayxel 帧生成** 跟进上游 **`0.8.3`**，新增支持 **平衡档（Balanced）** 预设\n- **DLSS5 / ReShade Add-on** 内置基线跟进至 **`6.9.1`**\n- **REFramework 每夜版** 内置基线跟进至 **`nightly-01481`**（`1.4.1481`）\n- 同步更新全部第三方开源许可与组件声明（`licenses/`）\n\n# 优化与改进\n\n- 全面优化 Rust 后端扫描、单遍文件哈希写入、进程与引擎探测以及 Electron 前端渲染热路径，冷启动、切页与大游戏库滚动更轻快流畅\n- 完善前后端契约校验与性能红线门禁，防止后续迭代性能劣化\n- **修复多项旧版本无缝升级边界问题**\n- **全面修复一批前后端细节 BUG**：补齐 ZIP 归档 CRC-32 与 ZIP64 校验、HTTPS 重定向防降级、INI 节名与全局键合并、弹窗键盘焦点循环与防重复提交、在线下载最后镜像防误触发低速熔断等\n\n\n**本次更新前强烈建议使用一键还原，对所有部署过帧生成、DLSS5等游戏先进行还原后再进行升级！！！**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.5",
   "installer": {
-    "name": "FrameGenManagerNext-2.7.4-win-Setup.exe",
-    "size": 237800056,
-    "sha256": "8AA0FB52D69A82DABD90E293DFAFA702F409CA040E69969C242FD26A287DB00F",
+    "name": "FrameGenManagerNext-2.7.5-win-Setup.exe",
+    "size": 237765877,
+    "sha256": "373B502C768D65CBD4ED8359C0A09CEA86C13741A9E3EC6330D6968C2A351467",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.4/FrameGenManagerNext-2.7.4-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.5/FrameGenManagerNext-2.7.5-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.5/FrameGenManagerNext-2.7.5-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.5/FrameGenManagerNext-2.7.5-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.5/FrameGenManagerNext-2.7.5-win-Setup.exe"
     ]
   }
 }

@@ -1,15 +1,17 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use fgm_domain::deployment::DeployedFileRecord;
+use fgm_domain::deployment::{DeployedFileRecord, DeploymentManifestState};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::gpu::GpuRoute;
 use fgm_domain::ini::IniDocument;
 use fgm_domain::pack::{AssetPack, IniSetting};
 
-use crate::deployment::{BackupStore, DeploymentFile, PackPlan, ProxyOwner, ProxyStatus};
+use crate::deployment::{
+    BackupStore, DeploymentFile, PackPlan, ProxyOwner, ProxyStatus, acquire_target_lock,
+};
 use crate::fs::AtomicFile;
-use crate::hashing::{FileHasher, sha256_hex};
+use crate::hashing::sha256_hex;
 use crate::packs::PackLocator;
 use crate::paths::{AppPaths, TargetPath};
 use crate::process::GameProcessProbe;
@@ -244,21 +246,34 @@ pub fn update_sm_config(
             .with("reason", "the game is still running"));
     }
 
+    let _lock = acquire_target_lock(
+        &paths.state().join("locks"),
+        SmoothMotionComponents::FAMILY,
+        target_directory,
+    )?;
     let store = BackupStore::new(paths.backups());
     let mut manifest = store
         .load_manifest(SmoothMotionComponents::FAMILY, target_directory)?
+        .filter(|m| {
+            !matches!(
+                m.state,
+                DeploymentManifestState::Restored | DeploymentManifestState::RolledBack
+            )
+        })
         .ok_or_else(|| {
             AppError::new(ErrorCode::ManifestMissing)
                 .with("path", target_directory.display().to_string())
         })?;
 
     let ini_path = TargetPath::combine(target_directory, SM_INI_FILENAME)?;
-    let raw = if ini_path.is_file() {
-        std::fs::read_to_string(&ini_path).map_err(|error| {
+    let ini_existed = ini_path.is_file();
+    let raw = if ini_existed {
+        let bytes = std::fs::read(&ini_path).map_err(|error| {
             AppError::new(ErrorCode::AccessDenied)
                 .with("path", ini_path.display().to_string())
                 .with("reason", error.to_string())
-        })?
+        })?;
+        String::from_utf8_lossy(&bytes).into_owned()
     } else {
         load_ini_template(route).unwrap_or_else(|| {
             "[SmoothMotion]\r\nEnabled=1\r\nSourceFpsCap=auto\r\nToggleKey=F11\r\nEnableVulkan=1\r\nLogging=0\r\n"
@@ -271,25 +286,34 @@ pub fn update_sm_config(
         doc.set_value(&setting.section, &setting.key, &setting.value);
     }
     let updated_bytes = doc.to_text("\r\n").into_bytes();
-    AtomicFile::write(&ini_path, &updated_bytes)?;
-    let new_hash = FileHasher::sha256_file(&ini_path)?;
+    let new_hash = sha256_hex(&updated_bytes);
 
     if let Some(record) = manifest
         .files
         .iter_mut()
         .find(|item| item.relative_path.eq_ignore_ascii_case(SM_INI_FILENAME))
     {
+        AtomicFile::write(&ini_path, &updated_bytes)?;
         record.sha256 = new_hash;
         record.size = updated_bytes.len() as i64;
     } else {
+        let backup_relative_path = if ini_existed {
+            let backup_dir = store.directory(SmoothMotionComponents::FAMILY, target_directory)?;
+            let rel = format!("files/{SM_INI_FILENAME}");
+            store.store_file(&backup_dir, &rel, &ini_path)?;
+            Some(rel)
+        } else {
+            None
+        };
+        AtomicFile::write(&ini_path, &updated_bytes)?;
         manifest.files.push(DeployedFileRecord {
             relative_path: SM_INI_FILENAME.to_string(),
             role: "config".to_string(),
             sha256: new_hash,
             size: updated_bytes.len() as i64,
             last_write_time_utc_ticks: None,
-            existed_before: false,
-            backup_relative_path: None,
+            existed_before: ini_existed,
+            backup_relative_path,
         });
     }
 
@@ -311,43 +335,6 @@ fn load_ini_template(route: GpuRoute) -> Option<String> {
         }
     }
     None
-}
-
-/// Syncs the recorded hash of a tool-created `nvsmooth30.ini` before restore
-/// so harmless manual tweaks do not block clean uninstall, while preserving
-/// strict SHA-256 verification on all binary DLL/ASI files and pre-existing INIs.
-pub fn sync_created_ini_before_restore(target_directory: &Path, paths: &AppPaths) {
-    let store = BackupStore::new(paths.backups());
-    let Ok(Some(mut manifest)) =
-        store.load_manifest(SmoothMotionComponents::FAMILY, target_directory)
-    else {
-        return;
-    };
-    let mut changed = false;
-    for record in &mut manifest.files {
-        if !record.relative_path.eq_ignore_ascii_case(SM_INI_FILENAME)
-            || record.existed_before
-            || record.backup_relative_path.is_some()
-        {
-            continue;
-        }
-        let Ok(path) = TargetPath::combine(target_directory, &record.relative_path) else {
-            continue;
-        };
-        if path.is_file()
-            && let Ok(hash) = FileHasher::sha256_file(&path)
-            && !hash.eq_ignore_ascii_case(&record.sha256)
-        {
-            record.sha256 = hash;
-            record.size = std::fs::metadata(&path)
-                .map(|m| m.len() as i64)
-                .unwrap_or(record.size);
-            changed = true;
-        }
-    }
-    if changed {
-        let _ = store.save_manifest(&manifest);
-    }
 }
 
 #[cfg(test)]

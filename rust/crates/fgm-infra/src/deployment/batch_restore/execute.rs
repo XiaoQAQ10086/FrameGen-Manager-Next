@@ -333,7 +333,7 @@ fn cancelled_result(target: &BatchRestoreTarget) -> BatchRestoreItemResult {
         removed_files: 0,
         conflicts: Vec::new(),
         warnings: Vec::new(),
-        error_code: Some("Cancelled".to_string()),
+        error_code: Some("OperationCancelled".to_string()),
         error_context: Vec::new(),
     }
 }

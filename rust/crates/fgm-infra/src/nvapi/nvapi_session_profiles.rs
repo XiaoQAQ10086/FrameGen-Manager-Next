@@ -18,7 +18,7 @@ impl NvApiSession {
         if result != 0 {
             return None;
         }
-        let name = read_wide(&buffer, PROFILE_NAME_OFFSET, 2_048);
+        let name = read_wide(buffer.as_bytes(), PROFILE_NAME_OFFSET, 2_048);
         (!name.is_empty()).then_some(name)
     }
 

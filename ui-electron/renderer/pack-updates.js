@@ -5,12 +5,10 @@ import { checkAssetUpdates } from './assets.js';
 import { showUpdateDialog } from './update.js';
 import {
   formatPackBytes,
-  packUpdateSignature,
   summarizePackCheck,
 } from './pack-updates-state.js';
 
 let currentReport = null;
-let shownSignature = '';
 let installing = false;
 
 export function getLastPackCheckReport() {
@@ -191,19 +189,6 @@ export function showPackUpdateModal(report, onApplied) {
       await installPack(target, onApplied);
     });
   });
-  return true;
-}
-
-export async function checkPackUpdatesNow({ onApplied } = {}) {
-  const report = await call('packs.check', { force: true });
-  const summary = summarizePackCheck(report);
-  if (summary.mode === 'none') {
-    hideBanner();
-    return false;
-  }
-  currentReport = report;
-  renderBanner(report, onApplied);
-  showPackUpdateModal(report, onApplied);
   return true;
 }
 

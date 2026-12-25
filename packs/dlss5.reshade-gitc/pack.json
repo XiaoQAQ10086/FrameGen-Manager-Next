@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "id":  "dlss5.reshade-gitc",
-    "version":  "7.60900.20100",
-    "displayName":  "DLSS5 ReShade 6.9.0 + GITC Uplift 2.1.0",
+    "version":  "7.60901.20100",
+    "displayName":  "DLSS5 ReShade 6.9.1 + GITC Uplift 2.1.0",
     "minAppVersion":  "2.0.0",
     "gpuRoutes":  [
                       "Sm86",
@@ -1035,8 +1035,8 @@
                   {
                       "type":  "runInstaller",
                       "arguments":  {
-                                        "source":  "ReShade_Setup_6.9.0_Addon.exe",
-                                        "sha256":  "838cff900d7a3f43825ec53bdeb48cf16db0583096005b05d144f0336312bddc",
+                                        "source":  "ReShade_Setup_6.9.1_Addon.exe",
+                                        "sha256":  "bbc176d567b1c4f68b91f1362fb24f3f607104a494f431d99427c2d819551f5a",
                                         "arguments":  "--headless --api {api}"
                                     }
                   }

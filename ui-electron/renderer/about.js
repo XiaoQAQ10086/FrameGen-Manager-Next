@@ -15,12 +15,15 @@ export async function renderAbout(root) {
   try {
     const [settingsReply, pathsReply, versionReply] = await Promise.all([
       call('settings.get'),
-      call('paths'),
-      call('version'),
+      state.paths ? Promise.resolve(state.paths) : call('paths'),
+      state.version ? Promise.resolve(state.version) : call('version'),
     ]);
     settings = settingsReply.settings || {};
     paths = pathsReply || {};
     version = versionReply || '';
+    state.settings = settings;
+    if (!state.paths && pathsReply) state.paths = pathsReply;
+    if (!state.version && versionReply) state.version = versionReply;
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -107,15 +110,27 @@ function bind(root) {
   root.onchange = async (event) => {
     const input = event.target.closest('[data-setting]');
     if (!input) return;
-    settings = {
+    const key = input.dataset.setting;
+    const prevSettings = settings;
+    const prevStateSettings = state.settings;
+    const next = {
+      ...state.settings,
       ...settings,
-      [input.dataset.setting]: input.checked,
+      [key]: input.checked,
       theme: state.settings.theme || settings.theme,
+      language: state.settings.language ?? settings.language,
+      reframeworkChannel: state.settings.reframeworkChannel ?? settings.reframeworkChannel,
+      announcementSeen: state.settings.announcementSeen ?? settings.announcementSeen,
     };
+    settings = next;
+    state.settings = { ...next };
     try {
-      await call('settings.set', settings);
-      toast(input.dataset.setting === 'softwareRendering' ? t('settingsRestartRequired') : t('settingsSaved'));
+      await call('settings.set', next);
+      toast(key === 'softwareRendering' ? t('settingsRestartRequired') : t('settingsSaved'));
     } catch (error) {
+      settings = prevSettings;
+      state.settings = prevStateSettings;
+      input.checked = !input.checked;
       toast(error.message, 'error');
     }
   };
@@ -126,13 +141,21 @@ function bind(root) {
     try {
       if (action === 'theme') {
         const preference = target.dataset.themeChoice || 'system';
-        settings = { ...settings, theme: preference };
-        state.settings = { ...state.settings, theme: preference };
-        applyTheme(preference);
+        const next = {
+          ...state.settings,
+          ...settings,
+          theme: preference,
+          language: state.settings.language ?? settings.language,
+          reframeworkChannel: state.settings.reframeworkChannel ?? settings.reframeworkChannel,
+          announcementSeen: state.settings.announcementSeen ?? settings.announcementSeen,
+        };
+        settings = next;
+        state.settings = { ...next };
+        applyTheme(preference, { animate: true });
         root.querySelectorAll('[data-theme-choice]').forEach((node) => {
           node.classList.toggle('active', node.dataset.themeChoice === preference);
         });
-        await call('settings.set', settings);
+        await call('settings.set', next);
         toast(t('settingsSaved'));
         return;
       }

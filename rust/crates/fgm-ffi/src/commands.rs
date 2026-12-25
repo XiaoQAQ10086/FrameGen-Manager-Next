@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::version::VERSION;
-use fgm_infra::deployment::{AssetUpdateService, invalidate_fingerprint};
+use fgm_infra::deployment::AssetUpdateService;
 use fgm_infra::packs::PackLocator;
 use fgm_infra::paths::AppPaths;
-use fgm_infra::reframework::ReframeworkService;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -79,24 +78,6 @@ pub(crate) fn assets_reconcile() -> Result<Value, AppError> {
     }))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AssetUpgradeRequest {
-    target_dir: String,
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-pub(crate) fn assets_upgrade(request: &str) -> Result<Value, AppError> {
-    let request: AssetUpgradeRequest = parse(request)?;
-    let target = absolute(Path::new(&request.target_dir))?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    paths.ensure_created()?;
-    let upgraded = ReframeworkService::upgrade(&target, VERSION, &paths)?;
-    invalidate_fingerprint(&paths);
-    Ok(json!({ "ok": true, "upgraded": upgraded }))
-}
-
 pub(crate) fn settings_get() -> Result<Value, AppError> {
     let paths = AppPaths::create_default(None)?;
     let store = fgm_infra::settings::SettingsStore::new(paths.config().join("app.json"));
@@ -165,19 +146,4 @@ pub(crate) fn logs_tail(request: &str) -> Result<Value, AppError> {
     let log = fgm_infra::logging::OperationLog::new(paths.logs().join("fgm.log"));
     let lines = log.tail(request.max_lines.min(5_000))?;
     Ok(json!({ "ok": true, "lines": lines }))
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::commands_sm::sm_inspect_many;
-    use serde_json::json;
-
-    #[test]
-    fn sm_inspect_many_is_read_only() {
-        let exe = std::env::current_exe().unwrap();
-        let request = json!({ "exePaths": [exe] }).to_string();
-        let value = sm_inspect_many(&request).unwrap();
-        assert_eq!(value["ok"], true);
-        assert_eq!(value["states"].as_array().unwrap().len(), 1);
-    }
 }

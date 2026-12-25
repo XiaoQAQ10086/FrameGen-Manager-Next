@@ -11,6 +11,57 @@ use super::deployment_support::{
 };
 use super::restore_report::RestoreReport;
 
+/// Controls restore conflict tolerance and selective retention.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RestoreOptions<'a> {
+    /// File roles to leave in place (for example `["proxy", "config"]` when
+    /// clearing DLSS5 while preserving ReShade).
+    pub keep_roles: &'a [&'a str],
+    /// Allows removing app-created config/INI files (`existed_before == false`
+    /// with no user backup) even when modified at runtime by the game/overlay,
+    /// while strictly enforcing SHA-256 verification on every binary file and
+    /// every pre-existing file.
+    pub tolerate_modified_created_configs: bool,
+    /// Also allows restoring pre-existing config/INI files from their verified
+    /// backup even when the overlay rewrote the INI at runtime (e.g. OptiScaler
+    /// in ANR addon mode). Binary files and unbacked files are always strictly checked.
+    pub tolerate_modified_backed_up_configs: bool,
+}
+
+impl<'a> RestoreOptions<'a> {
+    pub const fn tolerate_modified_created_configs() -> Self {
+        Self {
+            keep_roles: &[],
+            tolerate_modified_created_configs: true,
+            tolerate_modified_backed_up_configs: false,
+        }
+    }
+
+    pub const fn tolerate_modified_configs() -> Self {
+        Self {
+            keep_roles: &[],
+            tolerate_modified_created_configs: true,
+            tolerate_modified_backed_up_configs: true,
+        }
+    }
+}
+
+fn is_tolerated_config(
+    record: &fgm_domain::deployment::DeployedFileRecord,
+    options: RestoreOptions<'_>,
+    has_backup: bool,
+) -> bool {
+    let is_config = record.role.eq_ignore_ascii_case("config")
+        || record.relative_path.to_ascii_lowercase().ends_with(".ini");
+    if !is_config {
+        return false;
+    }
+    if !record.existed_before && record.backup_relative_path.is_none() {
+        return options.tolerate_modified_created_configs;
+    }
+    options.tolerate_modified_backed_up_configs && record.existed_before && has_backup
+}
+
 impl super::deployment_engine::DeploymentEngine {
     pub fn restore(
         family: &str,
@@ -18,33 +69,12 @@ impl super::deployment_engine::DeploymentEngine {
         backups_root: &Path,
         lock_directory: &Path,
     ) -> Result<RestoreReport, AppError> {
-        Self::restore_impl(
+        Self::restore_with_options(
             family,
             target_directory,
             backups_root,
             lock_directory,
-            &[],
-            false,
-        )
-    }
-
-    /// Restores a deployment where runtime edits to tracked files (such as
-    /// OptiScaler rewriting `OptiScaler.ini` at exit) should not leave the
-    /// manifest stuck in `Partial`. Original backups are still restored when
-    /// present, and unbacked user files without a backup are kept with a warning.
-    pub fn restore_forced(
-        family: &str,
-        target_directory: &Path,
-        backups_root: &Path,
-        lock_directory: &Path,
-    ) -> Result<RestoreReport, AppError> {
-        Self::restore_impl(
-            family,
-            target_directory,
-            backups_root,
-            lock_directory,
-            &[],
-            true,
+            RestoreOptions::default(),
         )
     }
 
@@ -57,24 +87,28 @@ impl super::deployment_engine::DeploymentEngine {
         lock_directory: &Path,
         keep_roles: &[&str],
     ) -> Result<RestoreReport, AppError> {
-        Self::restore_impl(
+        Self::restore_with_options(
             family,
             target_directory,
             backups_root,
             lock_directory,
-            keep_roles,
-            false,
+            RestoreOptions {
+                keep_roles,
+                tolerate_modified_created_configs: false,
+                tolerate_modified_backed_up_configs: false,
+            },
         )
     }
 
-    fn restore_impl(
+    /// Restores a deployment with explicit retention and config-tolerance options.
+    pub fn restore_with_options(
         family: &str,
         target_directory: &Path,
         backups_root: &Path,
         lock_directory: &Path,
-        keep_roles: &[&str],
-        force: bool,
+        options: RestoreOptions<'_>,
     ) -> Result<RestoreReport, AppError> {
+        let keep_roles = options.keep_roles;
         validate_target_directory(target_directory)?;
         let _lock = acquire_target_lock(lock_directory, family, target_directory)?;
 
@@ -150,7 +184,8 @@ impl super::deployment_engine::DeploymentEngine {
             };
 
             if target.is_file() {
-                if !force {
+                let skip_hash_check = is_tolerated_config(record, options, backup.is_some());
+                if !skip_hash_check {
                     let current = match hash_file(&target) {
                         Ok(hash) => hash,
                         Err(error) => {
@@ -171,9 +206,7 @@ impl super::deployment_engine::DeploymentEngine {
                     }
                 }
                 if record.existed_before && backup.is_none() {
-                    if !force {
-                        report.conflicts.push(record.relative_path.clone());
-                    }
+                    report.conflicts.push(record.relative_path.clone());
                     report.warnings.push(format!(
                         "{}: deployed file backup is missing; original file was kept",
                         record.relative_path
@@ -231,7 +264,7 @@ impl super::deployment_engine::DeploymentEngine {
             }
         }
 
-        if !report.conflicts.is_empty() {
+        if !report.conflicts.is_empty() || !remaining_files.is_empty() {
             let mut next_files = kept;
             next_files.extend(remaining_files);
             manifest.files = next_files;

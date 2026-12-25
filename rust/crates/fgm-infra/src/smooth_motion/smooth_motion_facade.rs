@@ -74,14 +74,32 @@ impl SmoothMotionFacade {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<SmoothMotionChange, AppError> {
-        let _ = remove_components(target_directory, paths)?;
+        let (change, _) = Self::disable_with_report(game, executable, target_directory, paths)?;
+        Ok(change)
+    }
+
+    pub fn disable_with_report(
+        game: &str,
+        executable: &Path,
+        target_directory: &Path,
+        paths: &AppPaths,
+    ) -> Result<(SmoothMotionChange, RestoreReport), AppError> {
+        if crate::process::GameProcessProbe::is_running(executable) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", executable.display().to_string())
+                .with("reason", "the game is still running"));
+        }
+        let report = remove_components(target_directory, paths)?;
         clear_driver_profile_if_needed(game, executable, target_directory, paths);
-        Ok(SmoothMotionChange {
-            ok: true,
-            enabled: false,
-            profile_names: Vec::new(),
-            detail: String::new(),
-        })
+        Ok((
+            SmoothMotionChange {
+                ok: true,
+                enabled: false,
+                profile_names: Vec::new(),
+                detail: String::new(),
+            },
+            report,
+        ))
     }
 
     pub fn restore(
@@ -103,6 +121,11 @@ impl SmoothMotionFacade {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<(SmoothMotionChange, RestoreReport), AppError> {
+        if crate::process::GameProcessProbe::is_running(executable) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", executable.display().to_string())
+                .with("reason", "the game is still running"));
+        }
         let report = remove_components(target_directory, paths)?;
         clear_driver_profile_if_needed(game, executable, target_directory, paths);
         Ok((
@@ -148,6 +171,17 @@ fn clear_driver_profile_if_needed(
 /// Motion switched on with no way to switch it off.
 fn remove_components(target_directory: &Path, paths: &AppPaths) -> Result<RestoreReport, AppError> {
     if !target_directory.is_dir() {
+        // Never delete backups for an offline external-drive game that is still
+        // tracked in the library (AGENTS.md §6.3).
+        let target_key = crate::library::path_key(target_directory);
+        let in_library = crate::library::LibraryService::list(paths)
+            .into_iter()
+            .any(|game| crate::library::path_key(&game.target_directory) == target_key);
+        if in_library {
+            return Err(AppError::new(ErrorCode::FileNotFound)
+                .with("path", target_directory.display().to_string())
+                .with("reason", "target directory is offline or unreachable"));
+        }
         let store = BackupStore::new(paths.backups());
         if let Ok(manifest_path) =
             store.manifest_path(SmoothMotionComponents::FAMILY, target_directory)
@@ -240,6 +274,48 @@ mod tests {
         remove_components(&missing_game_dir, &paths).unwrap();
         assert!(!manifest_path.exists());
         assert!(!backup_dir.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn offline_library_game_preserves_manifest_when_directory_is_unreachable() {
+        let root = std::env::temp_dir().join(format!("fgm-sm-offline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = AppPaths::new(root.join("data"), false).unwrap();
+        paths.ensure_created().unwrap();
+
+        let offline_game_dir = root.join("ExternalDrive").join("OfflineGame");
+        let store = BackupStore::new(paths.backups());
+        let backup_dir = store
+            .directory(SmoothMotionComponents::FAMILY, &offline_game_dir)
+            .unwrap();
+        std::fs::create_dir_all(&backup_dir).unwrap();
+        let manifest_path = store
+            .manifest_path(SmoothMotionComponents::FAMILY, &offline_game_dir)
+            .unwrap();
+        std::fs::write(&manifest_path, b"{}").unwrap();
+
+        let lib_store = crate::library::LibraryStore::new(paths.library().join("library.json"));
+        let mut cache = crate::library::LibraryCache::default();
+        cache.games.push(fgm_domain::library::GameEntry {
+            id: "manual-offline".to_string(),
+            name: "OfflineGame".to_string(),
+            source: fgm_domain::library::LibrarySource::Manual,
+            install_directory: offline_game_dir.clone(),
+            render_exe: Some(offline_game_dir.join("game.exe")),
+            target_directory: offline_game_dir.clone(),
+            graphics_api: fgm_domain::library::GraphicsApi::Dx12,
+            app_id: None,
+            is_manual: true,
+        });
+        lib_store.save(&cache).unwrap();
+
+        let err = remove_components(&offline_game_dir, &paths).unwrap_err();
+        assert_eq!(err.code, ErrorCode::FileNotFound);
+        assert!(
+            manifest_path.is_file(),
+            "offline external drive backup manifest must be preserved"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

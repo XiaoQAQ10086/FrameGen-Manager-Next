@@ -7,9 +7,16 @@ const ELEVATED_COMMANDS = new Set([
   'gpuSpoof.restore',
   'deploy',
   'restore',
+  'frayxel.deploy',
+  'frayxel.updateConfig',
+  'frayxel.restore',
+  'sm.enable',
+  'sm.updateConfig',
+  'sm.disable',
+  'sm.restore',
   'dlss5.install',
   'dlss5.uninstall',
-  'dlss5.restore',
+  'dlss5.setHotkey',
   'anr.deploy',
   'anr.restore',
   'batchRestore.execute',
@@ -46,6 +53,7 @@ function runElevatedMode({ app, native, mode, onError }) {
         }
         if (req.dataDir) process.env.FGM_DATA_DIR = req.dataDir;
         if (req.packsDir) process.env.FGM_PACKS_DIR = req.packsDir;
+        if (req.portable) process.env.FGM_PORTABLE = req.portable;
         result = JSON.parse(await native.invoke(req.name, req.payload || {}));
       } catch (error) {
         onError?.('elevated command', error);
@@ -99,9 +107,10 @@ function psQuote(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-function spawnElevated({ packaged, appRoot, args, tempDir, resultPath }) {
+function spawnElevated({ packaged, args, tempDir, resultPath }) {
   return new Promise((resolve) => {
-    const commandArgs = packaged ? args : [appRoot, ...args];
+    const devElectronDir = path.resolve(__dirname, '..');
+    const commandArgs = packaged ? args : [devElectronDir, ...args];
     const argList = commandArgs
       .map((arg) => psQuote(arg.includes(' ') || arg.includes('"') ? `"${arg.replace(/"/g, '\\"')}"` : arg))
       .join(',');
@@ -145,6 +154,7 @@ function elevateCommand({ app, packaged, appRoot, name, payload }) {
     return Promise.resolve({ ok: false, code: 'AccessDenied', message: 'access denied' });
   }
   const baseDir = process.env.FGM_DATA_DIR || app.getPath('temp');
+  fs.mkdirSync(baseDir, { recursive: true });
   const tempDir = fs.mkdtempSync(path.join(baseDir, 'fgm-elevate-'));
   const requestPath = path.join(tempDir, 'request.json');
   const resultPath = path.join(tempDir, 'result.json');
@@ -155,6 +165,7 @@ function elevateCommand({ app, packaged, appRoot, name, payload }) {
       payload: payload || {},
       dataDir: process.env.FGM_DATA_DIR || '',
       packsDir: process.env.FGM_PACKS_DIR || '',
+      portable: process.env.FGM_PORTABLE || '',
     }),
     'utf8',
   );

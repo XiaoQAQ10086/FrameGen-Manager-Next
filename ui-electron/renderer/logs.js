@@ -100,11 +100,16 @@ async function load(root, current = serial) {
   }
 }
 
+let searchTimer = null;
+
 function bind(root) {
   root.oninput = (event) => {
     if (event.target.matches('[data-role="log-search"]')) {
       query = event.target.value || '';
-      renderBox(root);
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if (state.section === 'logs') renderBox(root);
+      }, 100);
     }
   };
   root.onclick = async (event) => {

@@ -71,13 +71,17 @@ async function main() {
     }
   }
   const payloads = path.join(root, '..', 'assets', 'packs');
-  if (fs.existsSync(payloads)) {
-    fs.mkdirSync(path.join(stage, 'packs'), { recursive: true });
-    fs.cpSync(payloads, path.join(stage, 'packs'), {
-      recursive: true,
-      filter: (source) => path.basename(source) !== 'pack.json',
-    });
+  const payloadDirs = fs.existsSync(payloads)
+    ? fs.readdirSync(payloads, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    : [];
+  if (!payloadDirs.length) {
+    throw new Error(`Bundled pack payloads missing at ${payloads}; run build/generate-packs.ps1 first.`);
   }
+  fs.mkdirSync(path.join(stage, 'packs'), { recursive: true });
+  fs.cpSync(payloads, path.join(stage, 'packs'), {
+    recursive: true,
+    filter: (source) => path.basename(source) !== 'pack.json',
+  });
 
   const size = directorySize(stage);
   console.log(`portable folder: ${stage}`);

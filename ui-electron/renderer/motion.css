@@ -1,42 +1,47 @@
-/* Electron prototype: extra motion on top of the legacy WebAssets stylesheet. */
+/* Apple Fluid + Subtle Spring motion layer (compositor-only transform/opacity). */
 
 :root {
-  --motion-quick: 120ms;
-  --motion-standard: 180ms;
+  --motion-press: 110ms;
+  --motion-quick: 140ms;
+  --motion-standard: 190ms;
   --motion-enter: 220ms;
-  --motion-page: 300ms;
-  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+  --motion-nav: 280ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring: cubic-bezier(0.32, 1.24, 0.58, 1);
+  --motion-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 .nav-indicator {
   transition:
-    left var(--motion-page) var(--motion-ease),
-    width var(--motion-page) var(--motion-ease),
-    top var(--motion-standard) var(--motion-ease),
-    height var(--motion-standard) var(--motion-ease);
+    transform var(--motion-nav) var(--motion-spring),
+    width var(--motion-nav) var(--motion-spring);
 }
 
 .nav-item {
-  transition: color var(--motion-standard) var(--motion-ease), transform var(--motion-standard) var(--motion-ease);
+  transition:
+    color var(--motion-standard) var(--motion-ease),
+    background var(--motion-quick) var(--motion-ease),
+    transform var(--motion-press) var(--motion-ease);
 }
 
 .btn {
   transition:
-    transform var(--motion-quick) var(--motion-ease),
-    box-shadow var(--motion-standard) var(--motion-ease),
+    transform var(--motion-press) var(--motion-ease),
     background var(--motion-standard) var(--motion-ease),
-    border-color var(--motion-standard) var(--motion-ease);
+    border-color var(--motion-standard) var(--motion-ease),
+    box-shadow var(--motion-standard) var(--motion-ease),
+    color var(--motion-standard) var(--motion-ease);
 }
 
-.btn:active {
-  transform: translateY(0) scale(.975);
+.btn:active:not(:disabled) {
+  transform: scale(0.965);
 }
 
 .gcard {
   transition:
-    transform var(--motion-quick) var(--motion-ease),
     background var(--motion-quick) var(--motion-ease),
-    border-color var(--motion-quick) var(--motion-ease);
+    border-color var(--motion-quick) var(--motion-ease),
+    box-shadow var(--motion-standard) var(--motion-ease);
 }
 
 .page-host > .page {
@@ -48,12 +53,22 @@
   to { opacity: 1; }
 }
 
+/* Modal enter & smooth exit choreography (all modal animations live exclusively here) */
 #modal-root .overlay {
-  animation: overlayIn 120ms var(--motion-ease) both;
+  animation: overlayIn 150ms var(--motion-ease) both;
 }
 
 #modal-root .modal {
-  animation: modalIn 150ms var(--motion-ease) both;
+  animation: modalIn 210ms var(--motion-spring) both;
+}
+
+#modal-root .overlay.closing {
+  pointer-events: none;
+  animation: overlayOut 140ms var(--motion-exit) both;
+}
+
+#modal-root .overlay.closing .modal {
+  animation: modalOut 135ms var(--motion-exit) both;
 }
 
 @keyframes overlayIn {
@@ -61,28 +76,101 @@
   to { opacity: 1; }
 }
 
+@keyframes overlayOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes modalIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes modalOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(5px) scale(0.975); }
 }
 
 .global-progress {
-  animation: progressIn var(--motion-enter) var(--motion-ease) both;
+  animation: progressIn var(--motion-enter) var(--motion-spring) both;
 }
 
 @keyframes progressIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Interruptible Apple toast pill */
 .toast {
-  animation: toastIn var(--motion-enter) var(--motion-ease) both;
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  transition:
+    opacity 180ms var(--motion-ease),
+    transform 230ms var(--motion-spring);
+}
+
+.toast.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.toast.closing {
+  opacity: 0;
+  transform: translateY(6px) scale(0.975);
+  transition:
+    opacity 140ms var(--motion-exit),
+    transform 140ms var(--motion-exit);
+}
+
+/* Silky Apple light <-> dark theme crossfade (GPU View Transition + fallback) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+  animation-name: themeFadeOut;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation-name: themeFadeIn;
+}
+
+@keyframes themeFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes themeFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html.theme-switching body,
+html.theme-switching .panel,
+html.theme-switching .gcard,
+html.theme-switching .nav,
+html.theme-switching .nav-indicator,
+html.theme-switching .btn,
+html.theme-switching .modal,
+html.theme-switching .select-trigger {
+  transition:
+    background-color 240ms var(--motion-ease),
+    color 240ms var(--motion-ease),
+    border-color 240ms var(--motion-ease),
+    box-shadow 240ms var(--motion-ease) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

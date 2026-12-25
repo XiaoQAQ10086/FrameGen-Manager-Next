@@ -4,6 +4,7 @@
 
 export const CATEGORY_ORDER = [
   'framegen',
+  'frayxel',
   'smooth-motion',
   'dlss5',
   'anr',

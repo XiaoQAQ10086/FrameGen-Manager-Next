@@ -42,6 +42,10 @@ export function formatSmFpsCap(raw) {
 }
 
 export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
+  if (!isEdit && (!game?.renderExe || !String(game.renderExe).trim())) {
+    toast(t('errFileNotFound'), 'error');
+    return;
+  }
   const saved = mode?.smoothMotionOptions || {};
   let proxyInfo = { proxies: [], recommendedSmProxy: 'version.dll' };
   if (!isEdit) {
@@ -181,6 +185,11 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
     const onKeyDown = (event) => {
       event.preventDefault();
       event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') {
+        stopRecording?.();
+        return;
+      }
       const vk = keyToVirtualKey(event);
       stopRecording?.();
       if (!vk) {
@@ -203,7 +212,9 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
     btn.onclick = close;
   });
 
+  let submitting = false;
   $('[data-submit]', overlay).onclick = async () => {
+    if (submitting) return;
     stopRecording?.();
     let sourceFpsCap = fpsSelect.value;
     if (sourceFpsCap === 'custom') {
@@ -215,6 +226,7 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
       }
       sourceFpsCap = String(parsed);
     }
+    submitting = true;
     const logging = $('[data-field="logging"]', overlay).value === '1';
     const chosenProxy = isEdit ? initialSlot : $('[data-field="proxy"]', overlay).value;
     close();

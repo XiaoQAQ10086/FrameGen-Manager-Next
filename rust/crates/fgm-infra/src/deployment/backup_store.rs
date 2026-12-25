@@ -30,10 +30,11 @@ impl BackupStore {
         let current = self.root.join(&family).join(&key);
         // C# 2.x recorded frame generation under `framegen`; the Rust engine
         // uses the pack id. Keep reading the old directory so upgrades retain
-        // manifests, versions and backups.
-        if family == "framegen.sm86" && !current.exists() {
+        // manifests, versions and backups, and do not let a Restored/RolledBack
+        // stub under `framegen.sm86` shadow an active legacy manifest.
+        if family == "framegen.sm86" {
             let legacy = self.root.join("framegen").join(&key);
-            if legacy.exists() {
+            if legacy.join("manifest.json").is_file() && !has_active_manifest(&current) {
                 return Ok(legacy);
             }
         }
@@ -124,6 +125,21 @@ impl BackupStore {
         }
         AtomicFile::copy(&source, target)
     }
+}
+
+fn has_active_manifest(directory: &Path) -> bool {
+    let Ok(bytes) = std::fs::read(directory.join("manifest.json")) else {
+        return false;
+    };
+    let Ok(manifest) = serde_json::from_slice::<DeploymentManifest>(&bytes) else {
+        return false;
+    };
+    !matches!(
+        manifest.state,
+        fgm_domain::deployment::DeploymentManifestState::Restored
+            | fgm_domain::deployment::DeploymentManifestState::RolledBack
+            | fgm_domain::deployment::DeploymentManifestState::Planned
+    )
 }
 
 fn quarantine(path: &Path) -> Option<PathBuf> {

@@ -77,6 +77,20 @@ impl DiagnosticsService {
                     None,
                 )
                 .ok();
+                let smooth_motion = DeploymentInspector::inspect(
+                    "smooth-motion",
+                    &game.target_directory,
+                    &paths.backups(),
+                    None,
+                )
+                .ok();
+                let reframework = DeploymentInspector::inspect(
+                    "reframework",
+                    &game.target_directory,
+                    &paths.backups(),
+                    None,
+                )
+                .ok();
                 json!({
                     "name": game.name,
                     "source": game.source,
@@ -108,13 +122,25 @@ impl DiagnosticsService {
                         "mode": item.options.as_ref().and_then(|o| o.get("mode")).cloned(),
                         "multiplier": item.options.as_ref().and_then(|o| o.get("multiplier")).cloned(),
                     })),
+                    "smoothMotion": smooth_motion.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                        "proxySlot": item.options.as_ref().and_then(|o| o.get("proxySlot")).cloned(),
+                    })),
+                    "reframework": reframework.map(|item| json!({
+                        "state": item.state,
+                        "packVersion": item.pack_version,
+                    })),
                 })
             })
             .collect();
+        let active_packs = PackLocator::active_versions(fgm_domain::version::VERSION);
         let summary = json!({
             "schemaVersion": 1,
             "version": fgm_domain::version::VERSION,
             "platform": "windows-x64",
+            "windowsVersion": crate::platform::windows_version(),
+            "activePacks": active_packs,
             "games": games.len(),
             "gpu": gpu.map(|gpu| json!({
                 "name": gpu.name,
@@ -130,6 +156,7 @@ impl DiagnosticsService {
                 "showCovers": settings.show_covers,
                 "localCoversOnly": settings.local_covers_only,
                 "autoInstallReframework": settings.auto_install_reframework,
+                "reframeworkChannel": settings.reframework_channel,
                 "softwareRendering": settings.software_rendering,
             },
             "library": library,

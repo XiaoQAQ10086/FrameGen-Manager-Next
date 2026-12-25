@@ -5,7 +5,7 @@ use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::ini::{IniDocument, IniMerger};
 use fgm_domain::pack::{AssetPack, AssetPackFile, AssetPackIni, IniSetting, PackValidator};
 
-use crate::hashing::{FileHasher, sha256_hex};
+use crate::hashing::sha256_hex;
 use crate::paths::TargetPath;
 
 use super::deployment_file::DeploymentFile;
@@ -130,7 +130,7 @@ fn plan_ini(
             .with("path", template_path.display().to_string())
             .with("reason", "INI template size does not match pack.json"));
     }
-    let actual_hash = FileHasher::sha256_file(&template_path)?;
+    let actual_hash = sha256_hex(&template_bytes);
     if !actual_hash.eq_ignore_ascii_case(ini.template_sha256.as_deref().unwrap_or("")) {
         return Err(AppError::new(ErrorCode::PackHashMismatch)
             .with("path", template_path.display().to_string())
@@ -140,7 +140,8 @@ fn plan_ini(
     let template_text = String::from_utf8_lossy(&template_bytes);
     let template = IniDocument::parse(&template_text);
     let target_path = TargetPath::combine(target_directory, &ini.target)?;
-    let target_text = if target_path.is_file() {
+    let replace_mode = ini.mode.eq_ignore_ascii_case("replace");
+    let target_text = if !replace_mode && target_path.is_file() {
         let bytes = std::fs::read(&target_path).map_err(|error| {
             AppError::new(ErrorCode::Internal)
                 .with("path", target_path.display().to_string())

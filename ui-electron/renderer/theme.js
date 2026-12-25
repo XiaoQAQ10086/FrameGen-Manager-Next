@@ -13,25 +13,55 @@ export function resolvedTheme(value = preference) {
   return systemDark.matches ? 'dark' : 'light';
 }
 
-export function applyTheme(value, { persist = true } = {}) {
-  preference = normalizeTheme(value);
-  const resolved = resolvedTheme(preference);
+let themeSwitchTimer = null;
+
+function commitTheme(pref, resolved, persist) {
   document.documentElement.dataset.theme = resolved;
-  document.documentElement.dataset.themePreference = preference;
+  document.documentElement.dataset.themePreference = pref;
   document.documentElement.style.colorScheme = resolved;
   try {
     window.fgm?.setWindowTheme?.(resolved);
   } catch {}
   if (persist) {
     try {
-      localStorage.setItem(KEY, preference);
+      localStorage.setItem(KEY, pref);
     } catch {}
   }
   window.dispatchEvent(
     new CustomEvent('fgm-theme-change', {
-      detail: { preference, resolved },
+      detail: { preference: pref, resolved },
     }),
   );
+}
+
+export function applyTheme(value, { persist = true, animate = false } = {}) {
+  const previousResolved = document.documentElement.dataset.theme;
+  preference = normalizeTheme(value);
+  const resolved = resolvedTheme(preference);
+  const shouldAnimate = animate
+    && previousResolved
+    && previousResolved !== resolved
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+  if (!shouldAnimate) {
+    commitTheme(preference, resolved, persist);
+    return;
+  }
+
+  const swRender = document.documentElement.dataset.swRender === '1';
+  if (!swRender && typeof document.startViewTransition === 'function') {
+    try {
+      document.startViewTransition(() => commitTheme(preference, resolved, persist));
+      return;
+    } catch {}
+  }
+
+  clearTimeout(themeSwitchTimer);
+  document.documentElement.classList.add('theme-switching');
+  commitTheme(preference, resolved, persist);
+  themeSwitchTimer = setTimeout(() => {
+    document.documentElement.classList.remove('theme-switching');
+  }, 260);
 }
 
 export function initTheme() {

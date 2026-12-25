@@ -199,7 +199,7 @@ export function openDeployDialog(game, refresh) {
         await call('library.setGraphicsApi', { gameId: game.id, api: apiSelect.value });
         game.graphicsApi = apiSelect.value;
         toast(t('deployApiUpdated'));
-        await refresh();
+        await refresh({ modesOnly: true });
       } catch (error) {
         toast(error.message, 'error');
       }
@@ -265,11 +265,11 @@ export function openDeployDialog(game, refresh) {
   $('[data-close]', modal).onclick = close;
   $('[data-restore]', modal).onclick = async () => {
     close();
-    await restoreGame(game, refresh);
+    await restoreGame(game, () => refresh({ modesOnly: true }));
   };
   $('[data-deploy]', modal).onclick = async () => {
     close();
-    await deployGame(game, modal, refresh);
+    await deployGame(game, modal, () => refresh({ modesOnly: true }));
   };
 }
 

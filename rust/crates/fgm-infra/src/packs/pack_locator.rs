@@ -21,6 +21,10 @@ impl PackLocator {
         Self::find_in_for_app(&Self::roots(), pack_id, app_version)
     }
 
+    pub fn find_in(roots: &[PathBuf], pack_id: &str) -> Option<PathBuf> {
+        Self::find_in_for_app(roots, pack_id, fgm_domain::version::VERSION)
+    }
+
     /// Finds the bundled (non-user-downloaded) baseline pack directory.
     pub fn find_bundled_for_app(
         pack_id: &str,
@@ -94,14 +98,10 @@ impl PackLocator {
         }
 
         let mut best: Option<(String, PathBuf)> = None;
-        let mut fallback: Option<PathBuf> = None;
 
         for root in roots {
             let base = root.join(&normalized);
             for candidate in candidate_dirs(&base) {
-                if fallback.is_none() {
-                    fallback = Some(candidate.clone());
-                }
                 let Ok(pack) = PackJson::load(&candidate.join("pack.json")) else {
                     continue;
                 };
@@ -121,7 +121,7 @@ impl PackLocator {
             }
         }
 
-        best.map(|(_, path)| path).or(fallback)
+        best.map(|(_, path)| path)
     }
 }
 

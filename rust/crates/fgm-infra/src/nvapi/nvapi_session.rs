@@ -6,15 +6,16 @@ use std::sync::{Mutex, MutexGuard};
 use fgm_domain::error::{AppError, ErrorCode};
 
 use super::nvapi_native::{
-    APPLICATION_BUFFER_SIZE, APPLICATION_SLOTS, DestroySession, ID_CREATE_APPLICATION,
-    ID_CREATE_PROFILE, ID_CREATE_SESSION, ID_DELETE_SETTING, ID_DESTROY_SESSION,
-    ID_ENUM_APPLICATIONS, ID_ENUM_PROFILES, ID_FIND_APPLICATION, ID_FIND_PROFILE,
-    ID_GET_BASE_PROFILE, ID_GET_SETTING, ID_INITIALIZE, ID_LOAD_SETTINGS, ID_PROFILE_INFO,
-    ID_SAVE_SETTINGS, ID_SET_SETTING, ID_UNLOAD, NvApiFunctions, SMOOTH_MOTION_SETTING_ID,
-    application_buffer, free_library, get_setting_value, initialize_application_slots, load_nvapi,
-    query_fn, read_wide, set_setting_value, setting_buffer, wide,
+    APPLICATION_BUFFER_SIZE, APPLICATION_SLOTS, AlignedBuffer, DestroySession,
+    ID_CREATE_APPLICATION, ID_CREATE_PROFILE, ID_CREATE_SESSION, ID_DELETE_SETTING,
+    ID_DESTROY_SESSION, ID_ENUM_APPLICATIONS, ID_ENUM_PROFILES, ID_FIND_APPLICATION,
+    ID_FIND_PROFILE, ID_GET_BASE_PROFILE, ID_GET_SETTING, ID_INITIALIZE, ID_LOAD_SETTINGS,
+    ID_PROFILE_INFO, ID_SAVE_SETTINGS, ID_SET_SETTING, ID_UNLOAD, NVAPI_END_ENUMERATION,
+    NvApiFunctions, application_buffer, free_library, initialize_application_slots, load_nvapi,
+    query_fn, read_wide, wide,
 };
 use super::nvapi_profile::NvApiProfile;
+use super::nvapi_session_settings::matches_executable;
 
 static NVAPI_LOCK: Mutex<()> = Mutex::new(());
 
@@ -199,29 +200,33 @@ impl NvApiSession {
             .map_or_else(String::new, |value| value.to_string_lossy().into_owned());
         let mut buffer = application_buffer(&executable);
 
-        if let Some(profile) = self.find_application(&name, &mut buffer) {
+        if let Some(profile) = self.find_application(&name, buffer.as_bytes_mut()) {
             return Ok(Some(profile));
         }
 
+        // Reinitialize the out-buffer cleanly before the full-path lookup so
+        // any struct fields mutated by the first NVAPI call cannot corrupt it.
+        let mut full_buffer = application_buffer(&executable);
         let full_path = executable.to_string_lossy();
-        Ok(self.find_application(&full_path, &mut buffer))
+        Ok(self.find_application(&full_path, full_buffer.as_bytes_mut()))
     }
 
     /// Every driver profile that binds this executable. NVIDIA can store more
     /// than one profile for the same EXE, so writes must target all of them.
     pub fn find_profiles_for_exe(&self, executable: &Path) -> Result<Vec<NvApiProfile>, AppError> {
         let executable = absolute(executable)?;
+        let base_profile = self.base_profile().ok();
         let mut matches = Vec::new();
         let mut seen = std::collections::HashSet::new();
 
         if let Some(profile) = self.find_profile_for_exe(&executable)?
-            && !self.is_base_profile(profile)
+            && base_profile != Some(profile)
             && seen.insert(profile)
         {
             matches.push(profile);
         }
 
-        let mut buffer = vec![0_u8; APPLICATION_SLOTS * APPLICATION_BUFFER_SIZE];
+        let mut buffer = AlignedBuffer::zeroed(APPLICATION_SLOTS * APPLICATION_BUFFER_SIZE);
         let mut index = 0_u32;
         loop {
             let mut profile = ptr::null_mut();
@@ -231,9 +236,9 @@ impl NvApiSession {
                 break;
             }
             let profile = NvApiProfile::from_raw(profile);
-            if !self.is_base_profile(profile)
+            if base_profile != Some(profile)
                 && seen.insert(profile)
-                && self.profile_binds_executable(profile, &executable, &mut buffer)
+                && self.profile_binds_executable(profile, &executable, buffer.as_bytes_mut())
             {
                 matches.push(profile);
             }
@@ -252,8 +257,9 @@ impl NvApiSession {
             .iter()
             .map(|path| absolute(path))
             .collect::<Result<Vec<_>, _>>()?;
+        let base_profile = self.base_profile().ok();
         let mut result = vec![Vec::new(); targets.len()];
-        let mut buffer = vec![0_u8; APPLICATION_SLOTS * APPLICATION_BUFFER_SIZE];
+        let mut buffer = AlignedBuffer::zeroed(APPLICATION_SLOTS * APPLICATION_BUFFER_SIZE);
         let mut index = 0_u32;
         loop {
             let mut profile = ptr::null_mut();
@@ -264,10 +270,10 @@ impl NvApiSession {
             }
             let profile = NvApiProfile::from_raw(profile);
             index += 1;
-            if self.is_base_profile(profile) {
+            if base_profile == Some(profile) {
                 continue;
             }
-            let applications = self.profile_applications(profile, &mut buffer);
+            let applications = self.profile_applications(profile, buffer.as_bytes_mut());
             if applications.is_empty() {
                 continue;
             }
@@ -284,133 +290,45 @@ impl NvApiSession {
     }
 
     fn profile_applications(&self, profile: NvApiProfile, buffer: &mut [u8]) -> Vec<String> {
-        initialize_application_slots(buffer);
-        let mut count = APPLICATION_SLOTS as u32;
-        let result = unsafe {
-            (self.functions.enum_applications)(
-                self.session,
-                profile.as_ptr(),
-                0,
-                &mut count,
-                buffer.as_mut_ptr(),
-            )
-        };
-        if result != 0 {
-            return Vec::new();
-        }
-        let limit = (count as usize).min(APPLICATION_SLOTS);
         let mut found = Vec::new();
-        for index in 0..limit {
-            let slot = index * APPLICATION_BUFFER_SIZE;
-            for offset in [8, 4_104, 8_200, 12_296] {
-                let stored = read_wide(buffer, slot + offset, 2_048);
-                if !stored.is_empty() {
-                    found.push(stored);
+        let mut start_index = 0_u32;
+        loop {
+            initialize_application_slots(buffer);
+            let mut count = APPLICATION_SLOTS as u32;
+            let result = unsafe {
+                (self.functions.enum_applications)(
+                    self.session,
+                    profile.as_ptr(),
+                    start_index,
+                    &mut count,
+                    buffer.as_mut_ptr(),
+                )
+            };
+            if result == NVAPI_END_ENUMERATION || result != 0 || count == 0 {
+                break;
+            }
+            let limit = (count as usize).min(APPLICATION_SLOTS);
+            for index in 0..limit {
+                let slot = index * APPLICATION_BUFFER_SIZE;
+                // Read `appName` (8), `userFriendlyName` (4104), and `fileInFolder`
+                // (12296); skip `launcher` (8200) so launchers never falsely match.
+                for offset in [8, 4_104, 12_296] {
+                    let stored = read_wide(buffer, slot + offset, 2_048);
+                    if !stored.is_empty() {
+                        found.push(stored);
+                    }
                 }
             }
+            if limit < APPLICATION_SLOTS {
+                break;
+            }
+            start_index = start_index.saturating_add(limit as u32);
         }
         found
     }
 
     pub fn is_base_profile(&self, profile: NvApiProfile) -> bool {
         self.base_profile().is_ok_and(|base| base == profile)
-    }
-
-    pub fn read_setting(
-        &self,
-        profile: NvApiProfile,
-        setting_id: u32,
-    ) -> Result<Option<u32>, AppError> {
-        let mut buffer = setting_buffer(setting_id);
-        let mut extra = 0_u32;
-        let result = unsafe {
-            (self.functions.get_setting)(
-                self.session,
-                profile.as_ptr(),
-                setting_id,
-                buffer.as_mut_ptr(),
-                &mut extra,
-            )
-        };
-
-        Ok((result == 0).then(|| get_setting_value(&buffer)))
-    }
-
-    pub fn read_smooth_motion(&self, profile: NvApiProfile) -> Result<Option<u32>, AppError> {
-        self.read_setting(profile, SMOOTH_MOTION_SETTING_ID)
-    }
-
-    pub fn set_dword(
-        &self,
-        profile: NvApiProfile,
-        setting_id: u32,
-        value: u32,
-    ) -> Result<(), AppError> {
-        let mut buffer = setting_buffer(setting_id);
-        set_setting_value(&mut buffer, value);
-        let result = unsafe {
-            (self.functions.set_setting)(self.session, profile.as_ptr(), buffer.as_mut_ptr(), 0, 0)
-        };
-        if result != 0 {
-            return Err(call_failed("DRS_SetSetting", result));
-        }
-        Ok(())
-    }
-
-    pub fn save(&self) -> Result<(), AppError> {
-        let result = unsafe { (self.functions.save_settings)(self.session) };
-        if result != 0 {
-            return Err(call_failed("DRS_SaveSettings", result));
-        }
-        Ok(())
-    }
-
-    fn find_application(&self, name: &str, buffer: &mut [u8]) -> Option<NvApiProfile> {
-        let name = wide(name);
-        let mut profile = ptr::null_mut();
-        let result = unsafe {
-            (self.functions.find_application)(
-                self.session,
-                name.as_ptr(),
-                &mut profile,
-                buffer.as_mut_ptr(),
-            )
-        };
-        (result == 0 && !profile.is_null()).then(|| NvApiProfile::from_raw(profile))
-    }
-
-    fn profile_binds_executable(
-        &self,
-        profile: NvApiProfile,
-        executable: &Path,
-        buffer: &mut [u8],
-    ) -> bool {
-        initialize_application_slots(buffer);
-        let mut count = APPLICATION_SLOTS as u32;
-        let result = unsafe {
-            (self.functions.enum_applications)(
-                self.session,
-                profile.as_ptr(),
-                0,
-                &mut count,
-                buffer.as_mut_ptr(),
-            )
-        };
-        if result != 0 {
-            return false;
-        }
-
-        let limit = (count as usize).min(APPLICATION_SLOTS);
-        for index in 0..limit {
-            let slot = index * APPLICATION_BUFFER_SIZE;
-            for offset in [8, 4_104, 8_200, 12_296] {
-                let stored = read_wide(buffer, slot + offset, 2_048);
-                if matches_executable(&stored, executable) {
-                    return true;
-                }
-            }
-        }
-        false
     }
 }
 
@@ -434,35 +352,11 @@ pub(super) fn absolute(path: &Path) -> Result<PathBuf, AppError> {
     })
 }
 
-fn matches_executable(stored: &str, executable: &Path) -> bool {
-    let stored = stored.replace('/', "\\").trim().to_string();
-    if stored.is_empty() {
-        return false;
-    }
-
-    let target = executable.to_string_lossy().replace('/', "\\");
-    if stored.eq_ignore_ascii_case(&target) {
-        return true;
-    }
-
-    let Some(name) = target.rsplit('\\').next() else {
-        return false;
-    };
-    if !stored.contains('\\') {
-        return stored.eq_ignore_ascii_case(name);
-    }
-
-    !Path::new(&stored).is_absolute()
-        && target
-            .to_lowercase()
-            .ends_with(&format!("\\{}", stored.to_lowercase()))
-}
-
 fn unavailable(reason: &str) -> AppError {
     AppError::new(ErrorCode::NvApiUnavailable).with("reason", reason)
 }
 
-fn call_failed(operation: &str, status: i32) -> AppError {
+pub(super) fn call_failed(operation: &str, status: i32) -> AppError {
     AppError::new(ErrorCode::NvApiCallFailed)
         .with("operation", operation)
         .with("status", status.to_string())

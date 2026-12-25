@@ -27,9 +27,6 @@ if ($FrameGenOnly) {
     $dlss5Root = Join-Path $OldRoot 'apps\electron\bundled-dlss5'
     $gitcRoot = Join-Path $RepoRoot 'build\vendor\gitc-2.0.0\extracted'
     $requiredRoots += @($fgRoot, $dlss5Root, $gitcRoot)
-    if (-not [string]::IsNullOrWhiteSpace($FluxMotionRoot)) {
-        $requiredRoots += @($FluxMotionRoot)
-    }
 }
 
 foreach ($path in $requiredRoots) {
@@ -331,8 +328,7 @@ foreach ($item in @(
     [pscustomobject]@{ Root = $gitcRoot; Source = 'Addons/gitc-uplift.addon32'; Target = 'gitc-uplift.addon32'; Role = 'addon' },
     [pscustomobject]@{ Root = $gitcRoot; Source = 'Addons/gitc-uplift-helper64.exe'; Target = 'gitc-uplift-helper64.exe'; Role = 'other' },
     [pscustomobject]@{ Root = $gitcRoot; Source = 'Shaders/Uplift.fx'; Target = 'reshade-shaders/Shaders/GITC-Uplift/Uplift.fx'; Role = 'shader' },
-    [pscustomobject]@{ Root = $gitcRoot; Source = 'Shaders/UpliftMask.fx'; Target = 'reshade-shaders/Shaders/GITC-Uplift/UpliftMask.fx'; Role = 'shader' },
-    [pscustomobject]@{ Root = $dlss5Root; Source = 'nvngx_dlssnr.dll'; Target = 'GITC-Uplift/nvngx_dlssnr.dll'; Role = 'model' }
+    [pscustomobject]@{ Root = $gitcRoot; Source = 'Shaders/UpliftMask.fx'; Target = 'reshade-shaders/Shaders/GITC-Uplift/UpliftMask.fx'; Role = 'shader' }
 )) {
     Copy-PackFile `
         -SourceRoot $item.Root `
@@ -356,16 +352,16 @@ Add-PackTree `
     -PayloadDir $workspace.PayloadDir `
     -Files $files
 
-$installerRelative = 'ReShade_Setup_6.9.0_Addon.exe'
+$installerRelative = 'ReShade_Setup_6.9.1_Addon.exe'
 $installer = Copy-PayloadOnly `
-    -SourceRoot (Join-Path $RepoRoot 'build\vendor\reshade-6.9.0') `
+    -SourceRoot (Join-Path $RepoRoot 'build\vendor\reshade-6.9.1') `
     -SourceRelative $installerRelative `
     -PayloadDir $workspace.PayloadDir
 
 Write-PackManifest `
     -Id 'dlss5.reshade-gitc' `
-    -Version '7.60900.20100' `
-    -DisplayName 'DLSS5 ReShade 6.9.0 + GITC Uplift 2.1.0' `
+    -Version '7.60901.20100' `
+    -DisplayName 'DLSS5 ReShade 6.9.1 + GITC Uplift 2.1.0' `
     -GpuRoutes @('Sm86', 'Sm75') `
     -OwnedDirectories @('GITC-Uplift') `
     -Files $files `

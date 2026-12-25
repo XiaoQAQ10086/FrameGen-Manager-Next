@@ -20,9 +20,11 @@ export async function showRemoved(refresh) {
   });
   loadCovers();
   $('[data-close]', modal).onclick = close;
+  let busy = false;
   modal.addEventListener('click', async (event) => {
     const target = event.target.closest('[data-action]');
-    if (!target) return;
+    if (!target || busy) return;
+    busy = true;
     try {
       if (target.dataset.action === 'restore') {
         await call('library.restoreRemoved', { gameId: target.dataset.id });
@@ -37,6 +39,8 @@ export async function showRemoved(refresh) {
       }
     } catch (error) {
       toast(error.message, 'error');
+    } finally {
+      busy = false;
     }
   });
 }

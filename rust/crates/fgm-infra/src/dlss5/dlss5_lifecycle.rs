@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use fgm_domain::deployment::DeploymentManifest;
 use fgm_domain::error::{AppError, ErrorCode};
 
-use crate::deployment::{BackupStore, DeploymentEngine, RestoreReport};
+use crate::deployment::{
+    BackupStore, DeploymentEngine, RestoreOptions, RestoreReport, acquire_target_lock,
+    clear_readonly,
+};
 use crate::hashing::FileHasher;
 use crate::library::{LibraryService, path_key};
 use crate::pack_json::PackJson;
@@ -24,6 +27,11 @@ impl Dlss5Service {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<RestoreReport, AppError> {
+        if crate::process::GameProcessProbe::is_directory_running(target_directory) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", target_directory.display().to_string())
+                .with("reason", "the game is still running"));
+        }
         DeploymentEngine::restore_keeping(
             Self::FAMILY,
             target_directory,
@@ -47,6 +55,11 @@ impl Dlss5Service {
         paths: &AppPaths,
         uninstall_reframework: bool,
     ) -> Result<RestoreReport, AppError> {
+        if crate::process::GameProcessProbe::is_directory_running(target_directory) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", target_directory.display().to_string())
+                .with("reason", "the game is still running"));
+        }
         let store = BackupStore::new(paths.backups());
         let previous = store.load_manifest(Self::FAMILY, target_directory)?;
         if previous.is_none() {
@@ -57,6 +70,12 @@ impl Dlss5Service {
                 .options
                 .get("api")
                 .is_some_and(|api| api == "vulkan")
+        });
+        let vulkan_ini_existed = previous.as_ref().is_some_and(|manifest| {
+            manifest
+                .options
+                .get("vulkanIniExisted")
+                .is_some_and(|flag| flag == "true")
         });
         let pack_directory = previous
             .as_ref()
@@ -82,24 +101,13 @@ impl Dlss5Service {
                 file.relative_path.eq_ignore_ascii_case("ReShade.ini") && !file.existed_before
             })
         });
-        let mut report = if owned_ini {
-            // ReShade mutates its own newly-created INI during gameplay; remove
-            // it alongside the pack rather than leaving a `Partial` conflict.
-            DeploymentEngine::restore_keeping(
-                Self::FAMILY,
-                target_directory,
-                &paths.backups(),
-                &paths.state().join("locks"),
-                &["config"],
-            )?
-        } else {
-            DeploymentEngine::restore(
-                Self::FAMILY,
-                target_directory,
-                &paths.backups(),
-                &paths.state().join("locks"),
-            )?
-        };
+        let mut report = DeploymentEngine::restore_with_options(
+            Self::FAMILY,
+            target_directory,
+            &paths.backups(),
+            &paths.state().join("locks"),
+            RestoreOptions::tolerate_modified_created_configs(),
+        )?;
         // C# 2.x manifests only track pack files. Its ReShade proxy and INI are
         // untracked, so a plain manifest restore leaves them behind; verify by
         // hash and remove them like the asset-update path does.
@@ -109,18 +117,12 @@ impl Dlss5Service {
             cleanup_csharp_reshade(target_directory, manifest, paths, &mut report);
         }
         if owned_ini && report.conflicts.is_empty() {
-            for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
-                let _ = std::fs::remove_file(target_directory.join(name));
-            }
-            if let Ok(manifest_path) = store.manifest_path(Self::FAMILY, target_directory) {
-                let _ = std::fs::remove_file(manifest_path);
-            }
-            if let Ok(directory) = store.directory(Self::FAMILY, target_directory) {
-                let files_dir = directory.join("files");
-                if files_dir.is_dir() {
-                    let _ = std::fs::remove_dir_all(&files_dir);
+            for name in ["ReShade.log", "ReShadePreset.ini"] {
+                let p = target_directory.join(name);
+                if p.is_file() {
+                    let _ = clear_readonly(&p);
+                    let _ = std::fs::remove_file(&p);
                 }
-                let _ = std::fs::remove_dir(directory);
             }
         }
         if vulkan {
@@ -142,8 +144,17 @@ impl Dlss5Service {
                 ),
             }
             if report.conflicts.is_empty() {
-                for name in ["ReShade.ini", "ReShade.log", "ReShadePreset.ini"] {
-                    let _ = std::fs::remove_file(target_directory.join(name));
+                let names: &[&str] = if vulkan_ini_existed {
+                    &["ReShade.log", "ReShadePreset.ini"]
+                } else {
+                    &["ReShade.ini", "ReShade.log", "ReShadePreset.ini"]
+                };
+                for name in names {
+                    let p = target_directory.join(name);
+                    if p.is_file() {
+                        let _ = clear_readonly(&p);
+                        let _ = std::fs::remove_file(&p);
+                    }
                 }
             }
         }
@@ -278,6 +289,8 @@ impl Dlss5Service {
         virtual_key: u32,
         paths: &AppPaths,
     ) -> Result<(), AppError> {
+        let _lock =
+            acquire_target_lock(&paths.state().join("locks"), Self::FAMILY, target_directory)?;
         let store = BackupStore::new(paths.backups());
         let Some(mut manifest) = store.load_manifest(Self::FAMILY, target_directory)? else {
             return Err(AppError::new(ErrorCode::ManifestMissing)

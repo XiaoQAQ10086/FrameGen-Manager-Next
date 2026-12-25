@@ -22,12 +22,15 @@ function formatConflict({ context, t }) {
   const owner = readErrorContext(context, 'owner');
   if (owner) {
     const labels = {
-      'smooth-motion': 'Smooth Motion',
+      smoothMotion: t('proxyOwnerSmoothMotion'),
+      'smooth-motion': t('proxyOwnerSmoothMotion'),
       framegen: t('navFrameGeneration'),
       'framegen.sm86': t('navFrameGeneration'),
-      anr: 'ANR',
+      anr: t('proxyOwnerAnr'),
       frayxel: t('navFrayxel'),
-      dlss5: 'DLSS5',
+      dlss5: t('proxyOwnerDlss5'),
+      reframework: t('proxyOwnerReframework'),
+      other: t('proxyOwnerOther'),
     };
     return t('errConflictMode', { owner: labels[owner] || owner });
   }

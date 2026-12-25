@@ -41,8 +41,9 @@ pub(super) fn download_verified(
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), AppError> {
     let candidates = expand_urls(urls);
+    let total_candidates = candidates.len();
     let mut last_error = None;
-    for url in candidates {
+    for (index, url) in candidates.into_iter().enumerate() {
         if cancelled.load(Ordering::Relaxed) {
             return Err(AppError::new(ErrorCode::OperationCancelled));
         }
@@ -56,11 +57,16 @@ pub(super) fn download_verified(
                 continue;
             }
         } else {
+            let min_speed = if index + 1 < total_candidates {
+                Some(MIN_MIRROR_BYTES_PER_SEC)
+            } else {
+                None
+            };
             let outcome = Downloader::download_with_min_speed(
                 &url,
                 destination,
                 cancelled,
-                Some(MIN_MIRROR_BYTES_PER_SEC),
+                min_speed,
                 &mut *progress,
             );
             if let Err(error) = outcome {
@@ -111,6 +117,14 @@ fn expand_urls(urls: &[String]) -> Vec<String> {
 }
 
 pub(super) fn prune_old_versions(pack_root: &Path, keep_current: &str) {
+    prune_old_versions_keeping(pack_root, keep_current, KEEP_PREVIOUS_VERSIONS);
+}
+
+pub(super) fn prune_old_versions_keeping(
+    pack_root: &Path,
+    keep_current: &str,
+    keep_previous: usize,
+) {
     let Ok(entries) = std::fs::read_dir(pack_root) else {
         return;
     };
@@ -129,9 +143,31 @@ pub(super) fn prune_old_versions(pack_root: &Path, keep_current: &str) {
         })
         .collect();
     others.sort_by(|(a, _), (b, _)| compare_pack_version_total(b, a));
-    for (_, path) in others.into_iter().skip(KEEP_PREVIOUS_VERSIONS) {
+    for (_, path) in others.into_iter().skip(keep_previous) {
         let _ = std::fs::remove_dir_all(path);
     }
+}
+
+pub(super) fn activate_staged_pack(
+    paths: &crate::paths::AppPaths,
+    pack_id: &str,
+    staging: &Path,
+    safe_version: &str,
+    keep_previous: usize,
+) -> Result<PathBuf, AppError> {
+    let pack_root = paths.packs().join(pack_id);
+    std::fs::create_dir_all(&pack_root).map_err(|error| io_error(&pack_root, error))?;
+    let final_dir = pack_root.join(safe_version);
+    if final_dir.exists() {
+        let _ = std::fs::remove_dir_all(&final_dir);
+    }
+    if let Err(error) = std::fs::rename(staging, &final_dir) {
+        let _ = std::fs::remove_dir_all(staging);
+        return Err(io_error(&final_dir, error));
+    }
+    prune_old_versions_keeping(&pack_root, safe_version, keep_previous);
+    crate::deployment::asset_update_service::invalidate_fingerprint(paths);
+    Ok(final_dir)
 }
 
 pub(super) fn single_segment(value: &str) -> Result<String, AppError> {

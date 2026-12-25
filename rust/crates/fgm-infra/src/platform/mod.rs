@@ -9,7 +9,6 @@ pub mod rtss;
 pub mod shell_launch;
 pub mod uptime;
 pub mod window_corners;
-pub mod window_state;
 
 pub use drive_roots::DriveRoots;
 pub use elevation::is_elevated;
@@ -20,16 +19,20 @@ pub use path_casing::{normalize_display_path, normalize_display_path_cached};
 pub use rtss::rtss_running;
 pub use shell_launch::{launch_elevated, open_uri};
 pub use uptime::boot_time_unix_ms;
-pub use window_corners::{clear_rounded_region, set_rounded_corners, set_rounded_region};
-pub use window_state::WindowStateService;
+pub use window_corners::set_rounded_corners;
 
 /// Human readable Windows version from the registry (product name + build).
 pub fn windows_version() -> String {
     const ROOT: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-    let product = registry::read_string(registry::HKEY_LOCAL_MACHINE, ROOT, "ProductName")
+    let mut product = registry::read_string(registry::HKEY_LOCAL_MACHINE, ROOT, "ProductName")
         .unwrap_or_else(|| "Windows".to_string());
     let build = registry::read_string(registry::HKEY_LOCAL_MACHINE, ROOT, "CurrentBuild")
         .unwrap_or_default();
+    if build.parse::<u32>().is_ok_and(|number| number >= 22_000)
+        && let Some(rest) = product.strip_prefix("Windows 10")
+    {
+        product = format!("Windows 11{rest}");
+    }
     let ubr = registry::read_dword(registry::HKEY_LOCAL_MACHINE, ROOT, "UBR").unwrap_or(0);
     if build.is_empty() {
         product
@@ -38,8 +41,7 @@ pub fn windows_version() -> String {
     }
 }
 
-/// Reads the WinINET proxy (used by browsers/Flutter) so WinHTTP downloads can
-/// follow the same proxy as the launcher.
+/// Reads the WinINET proxy so WinHTTP downloads can follow the system HTTP proxy.
 pub fn system_proxy() -> Option<String> {
     const ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
     let enabled = registry::read_dword(registry::HKEY_CURRENT_USER, ROOT, "ProxyEnable")?;
@@ -47,18 +49,92 @@ pub fn system_proxy() -> Option<String> {
         return None;
     }
     let raw = registry::read_string(registry::HKEY_CURRENT_USER, ROOT, "ProxyServer")?;
-    if raw.trim().is_empty() {
+    parse_system_proxy(&raw)
+}
+
+fn parse_system_proxy(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
         return None;
     }
-    if let Some((_, value)) = raw.split_once('=') {
-        for part in raw.split(';') {
-            if let Some((scheme, value)) = part.split_once('=')
-                && (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
-            {
-                return Some(value.trim().to_string());
+    if trimmed.contains('=') {
+        let mut http_fallback = None;
+        for part in trimmed.split(';') {
+            if let Some((scheme, value)) = part.split_once('=') {
+                let value = value.trim();
+                if value.is_empty() {
+                    continue;
+                }
+                if scheme.trim().eq_ignore_ascii_case("https") {
+                    return Some(value.to_string());
+                }
+                if scheme.trim().eq_ignore_ascii_case("http") && http_fallback.is_none() {
+                    http_fallback = Some(value.to_string());
+                }
             }
         }
-        return Some(value.trim().to_string());
+        return http_fallback;
     }
-    Some(raw.trim().to_string())
+    Some(trimmed.to_string())
+}
+
+/// Decodes active-codepage (CP_ACP) ANSI bytes such as non-Unicode Windows
+/// `.lnk` paths on CJK locales.
+pub fn decode_ansi_bytes(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes.is_ascii() {
+        return std::str::from_utf8(bytes).ok().map(str::to_string);
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MultiByteToWideChar(
+                code_page: u32,
+                flags: u32,
+                multi_byte_str: *const u8,
+                cb_multi_byte: i32,
+                wide_char_str: *mut u16,
+                cch_wide_char: i32,
+            ) -> i32;
+        }
+        const CP_ACP: u32 = 0;
+        const MB_ERR_INVALID_CHARS: u32 = 0x0000_0008;
+        let len = i32::try_from(bytes.len()).ok()?;
+        let needed = unsafe {
+            MultiByteToWideChar(
+                CP_ACP,
+                MB_ERR_INVALID_CHARS,
+                bytes.as_ptr(),
+                len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if needed <= 0 {
+            return None;
+        }
+        let mut wide = vec![0_u16; needed as usize];
+        let written = unsafe {
+            MultiByteToWideChar(
+                CP_ACP,
+                MB_ERR_INVALID_CHARS,
+                bytes.as_ptr(),
+                len,
+                wide.as_mut_ptr(),
+                needed,
+            )
+        };
+        if written <= 0 {
+            return None;
+        }
+        wide.truncate(written as usize);
+        Some(String::from_utf16_lossy(&wide))
+    }
+    #[cfg(not(windows))]
+    {
+        std::str::from_utf8(bytes).ok().map(str::to_string)
+    }
 }

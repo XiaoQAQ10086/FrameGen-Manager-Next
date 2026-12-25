@@ -125,8 +125,33 @@ fn quote_argument(argument: &str) -> String {
     {
         return argument.to_string();
     }
-    let escaped = argument.replace('"', "\\\"");
-    format!("\"{escaped}\"")
+    let mut quoted = String::with_capacity(argument.len() + 2);
+    quoted.push('"');
+    let mut backslashes = 0usize;
+    for ch in argument.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                for _ in 0..(backslashes * 2 + 1) {
+                    quoted.push('\\');
+                }
+                quoted.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                for _ in 0..backslashes {
+                    quoted.push('\\');
+                }
+                backslashes = 0;
+                quoted.push(ch);
+            }
+        }
+    }
+    for _ in 0..(backslashes * 2) {
+        quoted.push('\\');
+    }
+    quoted.push('"');
+    quoted
 }
 
 #[cfg(all(test, windows))]
@@ -134,9 +159,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quotes_arguments_with_spaces_or_quotes() {
+    fn quotes_arguments_with_spaces_quotes_or_trailing_backslashes() {
         assert_eq!(quote_argument("plain"), "plain");
         assert_eq!(quote_argument("two words"), "\"two words\"");
         assert_eq!(quote_argument("a\"b"), "\"a\\\"b\"");
+        assert_eq!(quote_argument("C:\\My Folder\\"), "\"C:\\My Folder\\\\\"");
+        assert_eq!(quote_argument("a\\\"b"), "\"a\\\\\\\"b\"");
     }
 }

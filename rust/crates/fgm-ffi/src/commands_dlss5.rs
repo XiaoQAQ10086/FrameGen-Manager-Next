@@ -1,4 +1,3 @@
-use std::ffi::c_char;
 use std::path::{Path, PathBuf};
 
 use fgm_domain::error::{AppError, ErrorCode};
@@ -11,7 +10,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::commands::{absolute, data_paths, parse};
-use super::{error_json, execute};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -182,30 +180,6 @@ fn inspection_json(inspection: fgm_infra::dlss5::Dlss5Inspection) -> Value {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Dlss5CleanRequest {
-    target_dir: String,
-}
-
-pub(crate) fn dlss5_clean_legacy(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5CleanRequest = parse(request)?;
-    let target_directory = absolute(Path::new(&request.target_dir))?;
-    let removed = Dlss5Service::clean_legacy(&target_directory)?;
-    if let Ok(paths) = data_paths(None) {
-        super::commands::log_event(
-            &paths,
-            "info",
-            "dlss5 clean legacy",
-            &[
-                ("target", &request.target_dir),
-                ("removed", &removed.to_string()),
-            ],
-        );
-    }
-    Ok(json!({ "ok": true, "removed": removed }))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Dlss5HotkeyRequest {
     target_dir: String,
     virtual_key: u32,
@@ -251,49 +225,6 @@ pub(crate) fn dlss5_set_hotkey(request: &str) -> Result<Value, AppError> {
         "hotkeyVk": request.virtual_key,
         "queued": outcome == fgm_infra::dlss5::HotkeyOutcome::Queued,
         "deferred": outcome == fgm_infra::dlss5::HotkeyOutcome::Deferred,
-    }))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dlss5RestoreRequest {
-    target_dir: String,
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-pub(crate) fn dlss5_restore(request: &str) -> Result<Value, AppError> {
-    let request: Dlss5RestoreRequest = parse(request)?;
-    let target_directory = absolute(Path::new(&request.target_dir))?;
-    let paths = data_paths(request.data_dir.as_deref())?;
-    paths.ensure_created()?;
-    let report = Dlss5Service::restore_keeping_reshade(&target_directory, &paths)?;
-    let conflict_sample = report
-        .conflicts
-        .iter()
-        .take(3)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("; ");
-    super::commands::log_event(
-        &paths,
-        "info",
-        "dlss5 restore",
-        &[
-            ("target", &request.target_dir),
-            ("restored", &report.restored_files.to_string()),
-            ("removed", &report.removed_files.to_string()),
-            ("conflicts", &report.conflicts.len().to_string()),
-            ("warnings", &report.warnings.len().to_string()),
-            ("conflict", &conflict_sample),
-        ],
-    );
-    Ok(json!({
-        "ok": true,
-        "restored": report.restored_files,
-        "removed": report.removed_files,
-        "conflicts": report.conflicts,
-        "warnings": report.warnings,
     }))
 }
 
@@ -370,16 +301,10 @@ fn parse_api(value: &str) -> Result<GraphicsApi, AppError> {
 }
 
 /// Retries queued DLSS5 hotkey writes; returns how many were applied.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_dlss5_process_hotkey_queue_json() -> *mut c_char {
-    execute(|| {
-        match fgm_infra::paths::AppPaths::create_default(None)
-            .and_then(|paths| Dlss5Service::process_hotkey_queue(&paths))
-        {
-            Ok(applied) => json!({ "ok": true, "applied": applied }),
-            Err(error) => error_json(&error),
-        }
-    })
+pub(crate) fn process_hotkey_queue() -> Result<Value, AppError> {
+    let paths = fgm_infra::paths::AppPaths::create_default(None)?;
+    let applied = Dlss5Service::process_hotkey_queue(&paths)?;
+    Ok(json!({ "ok": true, "applied": applied }))
 }
 
 pub(crate) use super::commands_dlss5_model::{

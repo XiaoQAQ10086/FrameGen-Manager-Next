@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use fgm_domain::deployment::DeploymentState;
+use fgm_domain::deployment::DeploymentFamily;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_infra::anr::{AnrDeploymentService, AnrPackageService};
 use fgm_infra::deployment::DeploymentInspector;
@@ -76,30 +76,11 @@ pub(crate) fn anr_deploy(request: &str) -> Result<Value, AppError> {
         .transpose()?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    for (family, owner, reason) in [
-        (
-            "framegen.sm86",
-            "framegen",
-            "frame generation is already deployed to this directory",
-        ),
-        (
-            "smooth-motion",
-            "smooth-motion",
-            "Smooth Motion is already deployed to this directory",
-        ),
-        (
-            "frayxel",
-            "frayxel",
-            "Frayxel is already deployed to this directory",
-        ),
-    ] {
-        let other = DeploymentInspector::inspect(family, &target, &paths.backups(), None)?;
-        if other.has_manifest && other.state != DeploymentState::NotDeployed {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("owner", owner)
-                .with("reason", reason));
-        }
-    }
+    DeploymentInspector::ensure_no_conflicting_family(
+        DeploymentFamily::Anr,
+        &target,
+        &paths.backups(),
+    )?;
     let package = AnrPackageService::load_current(paths.root()).ok_or_else(|| {
         AppError::new(ErrorCode::PackNotFound).with("reason", "no ANR package imported")
     })?;

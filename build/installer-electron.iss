@@ -1,5 +1,5 @@
 #define AppName "FrameGen Manager-Next"
-#define AppVersion "2.7.4"
+#define AppVersion "2.7.5"
 #define AppPublisher "FrameGen"
 #define AppExeName "FrameGen-Manager-Next.exe"
 
@@ -51,9 +51,9 @@ Source: "..\ui-electron\dist\FrameGen-Manager-Next\*"; DestDir: "{app}"; Flags: 
 ; existing installation intact.
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\userdata"
 Type: filesandordirs; Name: "{app}\logs"
-Type: filesandordirs; Name: "{app}\data"
+; `{app}\userdata` and `{app}\data` are intentionally omitted here and handled
+; only after explicit user confirmation in `CurUninstallStepChanged`.
 ; Electron stores Chromium profile data outside our FGM_DATA_DIR.
 Type: filesandordirs; Name: "{userappdata}\FrameGen Manager-Next"
 Type: filesandordirs; Name: "{userappdata}\framegen-manager-next-ui"
@@ -79,10 +79,10 @@ Filename: "{app}\{#AppExeName}"; Flags: nowait; Check: WizardSilent
 function SetFileAttributes(FileName: String; Attributes: Cardinal): Boolean;
   external 'SetFileAttributesW@kernel32.dll stdcall';
 function FgmCreateFile(FileName: String; DesiredAccess, ShareMode: Cardinal;
-  SecurityAttributes: Cardinal; CreationDisposition, FlagsAndAttributes: Cardinal;
-  TemplateFile: Cardinal): Cardinal;
+  SecurityAttributes: THandle; CreationDisposition, FlagsAndAttributes: Cardinal;
+  TemplateFile: THandle): THandle;
   external 'CreateFileW@kernel32.dll stdcall';
-function FgmCloseHandle(Handle: Cardinal): Boolean;
+function FgmCloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
 
 const
@@ -92,7 +92,7 @@ const
   ShareAll = $00000007;
   OpenExisting = 3;
   NormalAttributes = $00000080;
-  InvalidHandle = $FFFFFFFF;
+  InvalidHandle = -1;
 
 function ClearReadOnlyAttributes(const Directory: String): Integer;
 var
@@ -162,7 +162,7 @@ function FirstUnwritableFile(const Directory: String): String;
 var
   FindRec: TFindRec;
   Entry: String;
-  Handle: Cardinal;
+  Handle: THandle;
 begin
   Result := '';
   if not FindFirst(AddBackslash(Directory) + '*', FindRec) then
@@ -279,20 +279,22 @@ end;
 procedure RemoveInstallDirectory;
 var
   ResultCode: Integer;
+  AppDir: String;
 begin
   // Setup cannot remove its own folder while unins000.exe is still running.
   // A detached shell retries after the uninstaller exits; plain rmdir only
   // removes the folder when it is empty, so unrelated user files are kept.
+  AppDir := ExpandConstant('{app}');
   Exec(ExpandConstant('{cmd}'),
-    '/c ping -n 4 127.0.0.1 >nul & rmdir "' + ExpandConstant('{app}') + '"'
-      + ' & if exist "' + ExpandConstant('{app}') + '" (ping -n 3 127.0.0.1 >nul & rmdir "'
-      + ExpandConstant('{app}') + '")',
+    '/c "ping -n 4 127.0.0.1 >nul & rmdir "' + AppDir + '"'
+      + ' & if exist "' + AppDir + '" (ping -n 3 127.0.0.1 >nul & rmdir "'
+      + AppDir + '")"',
     '', SW_HIDE, ewNoWait, ResultCode);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir: String;
+  DataDir, AppUserdata, AppData: String;
   ResultCode: Integer;
 begin
   // Close both the Electron build and the frozen C# process before the
@@ -311,13 +313,19 @@ begin
   if CurUninstallStep <> usPostUninstall then
     Exit;
   DataDir := ExpandConstant('{localappdata}\FrameGen-Manager-Next');
+  AppUserdata := ExpandConstant('{app}\userdata');
+  AppData := ExpandConstant('{app}\data');
   // Silent uninstalls keep user data: deleting deployment backups without an
   // explicit answer would make already deployed game files impossible to restore.
-  if DirExists(DataDir) and not UninstallSilent then
+  if (DirExists(DataDir) or DirExists(AppUserdata) or DirExists(AppData)) and not UninstallSilent then
   begin
     if MsgBox(ExpandConstant('{cm:UninstallDataPrompt}') + #13#10 + #13#10 + DataDir,
               mbConfirmation, MB_YESNO) = IDYES then
-      DelTree(DataDir, True, True, True);
+    begin
+      if DirExists(DataDir) then DelTree(DataDir, True, True, True);
+      if DirExists(AppUserdata) then DelTree(AppUserdata, True, True, True);
+      if DirExists(AppData) then DelTree(AppData, True, True, True);
+    end;
   end;
   RemoveInstallDirectory;
 end;

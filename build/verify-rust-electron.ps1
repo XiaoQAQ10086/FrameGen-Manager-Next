@@ -37,13 +37,20 @@ try {
 }
 finally { Pop-Location }
 
+function Get-PhysicalLineCount {
+    param([string]$FilePath)
+    $raw = Get-Content -Path $FilePath -Raw
+    if (-not $raw) { return 0 }
+    return ($raw -split "`r?`n").Count
+}
+
 $electronRoot = Join-Path $root "ui-electron"
 $overHard = @()
 Get-ChildItem -Path $electronRoot -Recurse -File -Include *.js, *.css | Where-Object {
     $_.FullName -notmatch '\\(node_modules|dist|native|data)\\' -and
     $_.FullName -notmatch '\\renderer\\l10n\.js$'
 } | ForEach-Object {
-    $count = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    $count = Get-PhysicalLineCount $_.FullName
     $rel = $_.FullName.Replace("$root\", "")
     if ($count -gt 500) {
         $overHard += "${rel} (${count} lines)"
@@ -56,7 +63,7 @@ Get-ChildItem -Path (Join-Path $root "rust\crates") -Recurse -File -Filter *.rs 
     $_.FullName -notmatch '\\(tests|target)\\' -and
     $_.Name -notmatch 'tests.*\.rs$'
 } | ForEach-Object {
-    $count = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    $count = Get-PhysicalLineCount $_.FullName
     $rel = $_.FullName.Replace("$root\", "")
     if ($count -gt 500) {
         $overHard += "${rel} (${count} lines)"

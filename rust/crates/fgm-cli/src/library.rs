@@ -84,8 +84,44 @@ fn run_scan(args: &[String]) -> i32 {
         Ok(cache) => cache,
         Err(error) => return print_error(&error),
     };
+    let mut merged: Vec<_> = cache
+        .games
+        .iter()
+        .filter(|game| game.is_manual)
+        .cloned()
+        .collect();
+    for game in games {
+        let key = game
+            .install_directory
+            .to_string_lossy()
+            .to_lowercase()
+            .replace('/', "\\");
+        if merged.iter().any(|existing| {
+            existing
+                .install_directory
+                .to_string_lossy()
+                .to_lowercase()
+                .replace('/', "\\")
+                == key
+        }) {
+            continue;
+        }
+        merged.push(game);
+    }
+    for game in &mut merged {
+        if let Some(path) = cache.target_overrides.get(&game.id) {
+            let executable = PathBuf::from(path);
+            if let Some(directory) = executable.parent().map(Path::to_path_buf) {
+                game.render_exe = Some(executable);
+                game.target_directory = directory;
+            }
+        }
+        if let Some(api) = cache.graphics_api_overrides.get(&game.id) {
+            game.graphics_api = *api;
+        }
+    }
     cache.schema_version = 1;
-    cache.games = games;
+    cache.games = merged;
     if let Err(error) = store.save(&cache) {
         return print_error(&error);
     }

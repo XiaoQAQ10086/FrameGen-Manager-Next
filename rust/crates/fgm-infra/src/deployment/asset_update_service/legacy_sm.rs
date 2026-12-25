@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-use crate::deployment::DeploymentEngine;
 use crate::library::{LibraryService, path_key, render_exe_for_target};
 use crate::paths::AppPaths;
 use crate::process::GameProcessProbe;
@@ -10,27 +9,18 @@ use crate::smooth_motion::{SmProfileStore, SmoothMotionComponents, SmoothMotionS
 
 /// Cleanly uninstalls a bundled (`smooth-motion.rtx30` / `smooth-motion.rtx20`)
 /// manifested deployment when a newer bundled pack version ships: verifies the
-/// game is not running, restores component files via `DeploymentEngine`, turns
-/// off and restores the NVIDIA driver profile, and deletes `RTXMFG/`.
+/// game is not running, restores component files (including un-chaining any
+/// original proxy and cleaning runtime dirs), and turns off leftover NVAPI DRS.
 pub(super) fn clear_manifested_legacy(target: &Path, paths: &AppPaths) -> Result<(), AppError> {
     let executable = resolve_executable(target, paths);
     ensure_not_running(target, executable.as_deref())?;
 
-    let report = DeploymentEngine::restore(
-        SmoothMotionComponents::FAMILY,
-        target,
-        &paths.backups(),
-        &paths.state().join("locks"),
-    )?;
+    let report = SmoothMotionComponents::restore(target, paths)?;
     if !report.conflicts.is_empty() {
         return Err(AppError::new(ErrorCode::Conflict).with("reason", report.conflicts.join(", ")));
     }
 
     disable_and_restore_driver(target, executable.as_deref(), paths);
-    let _ = std::fs::remove_dir_all(target.join("RTXMFG"));
-    let flux_dir = target.join("fluxmotion");
-    let _ = std::fs::remove_dir_all(flux_dir.join("logs"));
-    let _ = std::fs::remove_dir(&flux_dir);
     Ok(())
 }
 

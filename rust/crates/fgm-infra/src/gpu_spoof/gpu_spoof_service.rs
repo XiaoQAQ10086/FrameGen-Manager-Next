@@ -132,11 +132,7 @@ impl GpuSpoofService {
         };
         let current = read_string(&adapter.instance_path, "DeviceDesc").unwrap_or_default();
         if current != preset {
-            let _ = write_string(
-                &adapter.instance_path,
-                "DeviceDesc",
-                &manifest.original_device_desc,
-            );
+            let _ = write_string(&adapter.instance_path, "DeviceDesc", &from_value);
             rollback_manifest(paths, previous_manifest.as_ref());
             return Err(AppError::new(ErrorCode::Internal)
                 .with("reason", "the adapter name could not be verified"));

@@ -11,9 +11,9 @@
 | `framegen.sm86` | 0.4.3-bugfix2 | 六个代理 DLL（只把选中的那个部署到游戏根目录，其余五个留在 `alternatives/`）、`dlssg_sm86` 运行时、stock INI | Sm86 / Sm75 |
 | `smooth-motion.rtx30` | 3.0.0-fix40 | SmoothMotion 3.0.0 Fix 40 统一版（`rtx30/version.dll`） | Sm86 |
 | `smooth-motion.rtx20` | 3.0.0-fix40 | SmoothMotion 3.0.0 Fix 40 统一版（`rtx20/version.dll`） | Sm75 |
-| `frayxel.optiscaler` | 0.7.5 | Frayxel 0.7.5 双向光流核心 + 精简 OptiScaler 注入（DX11/DX12/Vulkan，上采样默认关闭） | Sm86 / Sm75 / Gtx16 / Pascal / NotNeeded |
-| `dlss5.reshade-gitc` | 6.9.0 | ReShade 安装器、GITC Uplift 2.1.0 addon/helper/model、shaders、effects | Sm86 / Sm75 |
-| `reframework` | 1.2.0 | REFramework 的 `dinput8.dll` 与 revision 记录 | Sm86 / Sm75 |
+| `frayxel.optiscaler` | 0.8.3 | Frayxel 0.8.3 双向光流核心（标准/平衡/性能三档）+ 精简 OptiScaler 注入（DX11/DX12/Vulkan，上采样默认关闭） | Sm86 / Sm75 / Gtx16 / Pascal / NotNeeded |
+| `dlss5.reshade-gitc` | 7.60901.20100 | ReShade 6.9.1 安装器、GITC Uplift 2.1.0 addon/helper、shaders、effects | Sm86 / Sm75 |
+| `reframework` | 1.4.1481 | REFramework nightly-01481 的 `dinput8.dll` 与 revision 记录 | Any |
 
 ## 生成
 

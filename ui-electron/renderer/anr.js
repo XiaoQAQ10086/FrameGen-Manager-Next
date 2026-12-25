@@ -1,18 +1,20 @@
 import {
-  $, apiLabel, call, confirmAction, esc, folderIcon, githubIcon, hideProgress, isLibraryScanning,
-  markModesDirty, prettyPath, proxyOwnerLabel, runLibraryScan, showProgress, sourceLabel, state,
+  $, apiLabel, call, esc, folderIcon, githubIcon, hideProgress, isLibraryScanning,
+  markModesDirty, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state,
   syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 import { loadCovers } from './covers.js';
 import { showRestoreIssues } from './deploy.js';
-import { openBatchRestoreModal } from './batch-restore.js';
-import { showRemoved } from './removed.js';
+import { handleSharedGameAction } from './game-actions.js';
 
 let packageInfo = null;
 let modes = {};
 let serial = 0;
+let cachedKey = '';
+let cachedAt = 0;
+let actionBusy = false;
 
 export async function renderAnr(root) {
   const current = ++serial;
@@ -53,7 +55,25 @@ export async function renderAnr(root) {
       </main>
     </section>`;
 
+  const key = `${state.modesVersion || 0}|${state.games.map((game) => game.targetDirectory).join('|')}`;
+  const cacheHit = cachedKey === key && cachedAt > 0 && current === serial && state.section === 'anr';
+  if (cacheHit) {
+    renderPackage(root);
+    renderGames(root);
+    bind(root);
+    syncRemovedCount(root);
+    root.dataset.ready = '1';
+    if (Date.now() - cachedAt < 10000) return;
+    load().then(() => {
+      if (current === serial && state.section === 'anr') {
+        renderPackage(root);
+        renderGames(root);
+      }
+    });
+    return;
+  }
   await load();
+  cachedKey = key;
   if (current !== serial || state.section !== 'anr') return;
   renderPackage(root);
   renderGames(root);
@@ -70,6 +90,7 @@ async function load() {
     ]);
     packageInfo = current.package || null;
     modes = Object.fromEntries((modeReply.modes || []).map((mode) => [mode.gameId, mode]));
+    cachedAt = Date.now();
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -96,6 +117,12 @@ function renderPackage(root) {
 function renderGames(root) {
   if (state.section !== 'anr') return;
   const list = $('[data-role="games"]', root);
+  const status = $('[data-role="status"]', root);
+  if (status) {
+    status.textContent = state.games.length
+      ? t('anrChecked', { count: state.games.length })
+      : t('gameLibraryEmpty');
+  }
   if (!state.games.length) {
     list.innerHTML = '';
     return;
@@ -160,6 +187,7 @@ function anrLabel(anr) {
     outdated: t('frameGenStateOutdated'),
     partial: t('frameGenStatePartial'),
     conflict: t('frameGenStateConflict'),
+    installedWithoutManifest: t('frameGenStateNoManifest'),
     needsRepair: t('anrStateNeedsRepair'),
   }[anr] || t('anrStateNotDeployed');
 }
@@ -217,39 +245,59 @@ function bind(root) {
     const action = target.dataset.action;
     const game = state.games.find((item) => item.id === target.dataset.id);
     try {
-      if (action === 'removed') {
-        await showRemoved(async () => {
-          state.games = (await call('library.list')).games || [];
-          await load();
-          renderGames(root);
-        });
-      } else if (action === 'batch-restore') {
-        await openBatchRestoreModal(async () => {
+      if (await handleSharedGameAction({
+        action,
+        game,
+        root,
+        onRefresh: async () => {
           markModesDirty();
+          cachedKey = '';
+          cachedAt = 0;
           await load();
           renderGames(root);
-        });
-      } else if (action === 'download') {
+        },
+        onRemove: () => {
+          cachedKey = '';
+          cachedAt = 0;
+          renderGames(root);
+        },
+      })) return;
+      if (action === 'download') {
+        if (actionBusy) return;
+        actionBusy = true;
         showProgress(t('anrDownloadOnline'));
         try {
           packageInfo = (await call('anr.download', {})).package || null;
+          cachedKey = '';
+          cachedAt = 0;
           toast(t('anrImported'));
         } finally {
+          actionBusy = false;
           hideProgress();
         }
         renderPackage(root);
         renderGames(root);
       } else if (action === 'import') {
-        const reply = await call('anr.import', {});
-        if (!reply.cancelled) {
-          packageInfo = reply.package || null;
-          renderPackage(root);
-          renderGames(root);
-          toast(t('anrImported'));
+        if (actionBusy) return;
+        actionBusy = true;
+        try {
+          const reply = await call('anr.import', {});
+          if (!reply.cancelled) {
+            packageInfo = reply.package || null;
+            cachedKey = '';
+            cachedAt = 0;
+            renderPackage(root);
+            renderGames(root);
+            toast(t('anrImported'));
+          }
+        } finally {
+          actionBusy = false;
         }
       } else if (action === 'deploy' && game) {
+        if (actionBusy) return;
         const proxy = packageInfo?.kind === 'addon' ? null : await chooseProxy(game);
         if (packageInfo?.kind !== 'addon' && !proxy) return;
+        actionBusy = true;
         showProgress(t('deploy'));
         try {
           const reply = await call('anr.deploy', {
@@ -258,13 +306,18 @@ function bind(root) {
             proxy,
           });
           markModesDirty();
+          cachedKey = '';
+          cachedAt = 0;
           await load();
           renderGames(root);
           toast(t('anrDeployDone', { proxy: reply.proxyModule || '—' }));
         } finally {
+          actionBusy = false;
           hideProgress();
         }
       } else if (action === 'restore' && game) {
+        if (actionBusy) return;
+        actionBusy = true;
         showProgress(t('restore'));
         try {
           const reply = await call('anr.restore', {
@@ -272,6 +325,8 @@ function bind(root) {
             exePath: game.renderExe,
           });
           markModesDirty();
+          cachedKey = '';
+          cachedAt = 0;
           await load();
           renderGames(root);
           const conflicts = reply.conflicts || [];
@@ -282,41 +337,8 @@ function bind(root) {
             toast(t('anrRestored'));
           }
         } finally {
+          actionBusy = false;
           hideProgress();
-        }
-      } else if (action === 'launch' && game) {
-        await call('launch', { gameId: game.id });
-      } else if (action === 'folder' && game) {
-        await call('openPath', { path: game.targetDirectory });
-      } else if (action === 'remove' && game) {
-        const ok = await confirmAction({
-          title: t('removeGame'),
-          body: t('removeGameConfirm', { game: game.name }),
-          confirmLabel: t('removeGame'),
-          cancelLabel: t('cancel'),
-          danger: true,
-        });
-        if (!ok) return;
-        await call('library.remove', { gameId: game.id });
-        state.games = state.games.filter((item) => item.id !== game.id);
-        renderGames(root);
-        syncRemovedCount(root);
-      } else if (action === 'scan') {
-        await runLibraryScan({
-          onRefresh: async () => {
-            await load();
-            renderGames(root);
-          },
-        });
-      } else if (action === 'add') {
-        const picked = await call('pickExecutable', { title: t('pickExeTitle') });
-        if (!picked.cancelled) {
-          await call('library.addManual', { exePath: picked.path });
-          state.games = (await call('library.list')).games || [];
-          markModesDirty();
-          await load();
-          renderGames(root);
-          toast(t('gameAddedToast'));
         }
       } else if (action === 'baidu') {
         window.fgm.openUrl('https://pan.baidu.com/s/1DWG8f4767zpjD0Rk4HBX2w?pwd=1234');

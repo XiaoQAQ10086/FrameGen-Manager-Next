@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use fgm_domain::error::{AppError, ErrorCode};
+use fgm_domain::deployment::DeploymentFamily;
+use fgm_domain::error::AppError;
 use fgm_domain::gpu::GpuRoute;
 use fgm_domain::pack::IniSetting;
 use fgm_domain::version::VERSION;
@@ -16,12 +17,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::commands::{absolute, data_paths, parse};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SmInspectRequest {
-    exe_path: String,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,19 +69,6 @@ struct SmChangeRequest {
     data_dir: Option<String>,
 }
 
-pub(crate) fn sm_inspect(request: &str) -> Result<Value, AppError> {
-    let request: SmInspectRequest = parse(request)?;
-    let executable = absolute(Path::new(&request.exe_path))?;
-    let state = fgm_infra::smooth_motion::SmoothMotionService::inspect(&executable);
-    Ok(json!({
-        "ok": true,
-        "enabled": state.enabled,
-        "profiles": state.profile_names,
-        "ours": state.ours,
-        "detail": state.detail,
-    }))
-}
-
 pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     let request: SmEnableRequest = parse(request)?;
     let executable = absolute(Path::new(&request.exe_path))?;
@@ -95,23 +77,11 @@ pub(crate) fn sm_enable(request: &str) -> Result<Value, AppError> {
     paths.ensure_created()?;
     let route = fgm_infra::gpu::GpuDetector::detect_cached(&paths)
         .map_or(GpuRoute::Unsupported, |gpu| gpu.route);
-    for (family, owner) in [
-        ("framegen.sm86", "framegen"),
-        ("anr", "anr"),
-        ("frayxel", "frayxel"),
-    ] {
-        let other =
-            DeploymentInspector::inspect(family, &target_directory, &paths.backups(), None)?;
-        if other.has_manifest && other.state != fgm_domain::deployment::DeploymentState::NotDeployed
-        {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("owner", owner)
-                .with(
-                    "reason",
-                    "another frame generation mode is already deployed",
-                ));
-        }
-    }
+    DeploymentInspector::ensure_no_conflicting_family(
+        DeploymentFamily::SmoothMotion,
+        &target_directory,
+        &paths.backups(),
+    )?;
     let app_version = request.app_version.unwrap_or_else(|| VERSION.to_string());
     let config = Some(SmoothMotionConfig {
         source_fps_cap: request.source_fps_cap.unwrap_or_else(|| "auto".to_string()),
@@ -187,13 +157,13 @@ pub(crate) fn sm_disable(request: &str) -> Result<Value, AppError> {
     let target_directory = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::disable(
+    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::disable_with_report(
         &request.game,
         &executable,
         &target_directory,
         &paths,
     );
-    finish(&paths, "sm disable", &request.game, outcome)
+    finish_with_report(&paths, "sm disable", &request.game, outcome)
 }
 
 pub(crate) fn sm_restore(request: &str) -> Result<Value, AppError> {
@@ -202,13 +172,48 @@ pub(crate) fn sm_restore(request: &str) -> Result<Value, AppError> {
     let target_directory = absolute(Path::new(&request.target_dir))?;
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
-    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::restore(
+    let outcome = fgm_infra::smooth_motion::SmoothMotionFacade::restore_with_report(
         &request.game,
         &executable,
         &target_directory,
         &paths,
     );
-    finish(&paths, "sm restore", &request.game, outcome)
+    finish_with_report(&paths, "sm restore", &request.game, outcome)
+}
+
+fn finish_with_report(
+    paths: &AppPaths,
+    action: &str,
+    game: &str,
+    outcome: Result<(SmoothMotionChange, fgm_infra::deployment::RestoreReport), AppError>,
+) -> Result<Value, AppError> {
+    match outcome {
+        Ok((change, report)) => {
+            super::commands::log_event(
+                paths,
+                "info",
+                action,
+                &[
+                    ("game", game),
+                    ("conflicts", &report.conflicts.len().to_string()),
+                ],
+            );
+            Ok(json!({
+                "ok": change.ok,
+                "enabled": change.enabled,
+                "profiles": change.profile_names,
+                "detail": change.detail,
+                "restoredFiles": report.restored_files,
+                "removedFiles": report.removed_files,
+                "conflicts": report.conflicts,
+                "warnings": report.warnings,
+            }))
+        }
+        Err(error) => {
+            log_failure(paths, action, game, &error);
+            Err(error)
+        }
+    }
 }
 
 fn finish(
@@ -261,43 +266,6 @@ fn change_json(change: fgm_infra::smooth_motion::SmoothMotionChange) -> Value {
         "profiles": change.profile_names,
         "detail": change.detail,
     })
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SmInspectManyRequest {
-    exe_paths: Vec<String>,
-}
-
-pub(crate) fn sm_inspect_many(request: &str) -> Result<Value, AppError> {
-    let request: SmInspectManyRequest = parse(request)?;
-    let mut valid_indices = Vec::new();
-    let mut executables = Vec::new();
-    for (index, raw) in request.exe_paths.iter().enumerate() {
-        if let Ok(path) = absolute(Path::new(raw)) {
-            valid_indices.push(index);
-            executables.push(path);
-        }
-    }
-    let inspected = fgm_infra::smooth_motion::SmoothMotionService::inspect_many(&executables);
-    let mut values = vec![
-        json!({
-            "enabled": null,
-            "profiles": [],
-            "ours": false,
-            "detail": null,
-        });
-        request.exe_paths.len()
-    ];
-    for (index, state) in valid_indices.into_iter().zip(inspected) {
-        values[index] = json!({
-            "enabled": state.enabled,
-            "profiles": state.profile_names,
-            "ours": state.ours,
-            "detail": state.detail,
-        });
-    }
-    Ok(json!({ "ok": true, "states": values }))
 }
 
 pub(crate) fn sm_pack_info() -> Result<Value, AppError> {

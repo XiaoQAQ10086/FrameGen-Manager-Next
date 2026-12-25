@@ -3,8 +3,6 @@ use std::path::{Path, PathBuf};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::pack::{AssetPack, PackTrust};
 
-use crate::fs::AtomicFile;
-use crate::hashing::FileHasher;
 use crate::pack_json::PackJson;
 use crate::packs::{
     DLSS5_PACK_ID, Dlss5ReleaseService, PackLocator, RESHADE_DLL_32_REL, RESHADE_DLL_64_REL,
@@ -62,18 +60,19 @@ impl ReShadeInstaller {
             } else {
                 &meta.reshade32_sha256
             };
-            let actual = FileHasher::sha256_file(&dll_path)?;
+            let bytes = std::fs::read(&dll_path).map_err(|error| {
+                AppError::new(ErrorCode::FileNotFound)
+                    .with("path", dll_path.display().to_string())
+                    .with("reason", error.to_string())
+            })?;
+            let actual = crate::hashing::sha256_hex(&bytes);
             if expected.is_empty() || !actual.eq_ignore_ascii_case(expected) {
                 return Err(AppError::new(ErrorCode::PackHashMismatch)
                     .with("target", rel)
                     .with("expected", expected.clone())
                     .with("actual", actual));
             }
-            return std::fs::read(&dll_path).map_err(|error| {
-                AppError::new(ErrorCode::FileNotFound)
-                    .with("path", dll_path.display().to_string())
-                    .with("reason", error.to_string())
-            });
+            return Ok(bytes);
         }
 
         let setup_path = verified_installer_path(pack_directory, pack)?;
@@ -135,30 +134,5 @@ impl ReShadeInstaller {
 
     pub fn default_ini() -> &'static str {
         DEFAULT_INI
-    }
-
-    pub fn install_module(
-        target_directory: &Path,
-        proxy_module: &str,
-        module: &[u8],
-    ) -> Result<(), AppError> {
-        if proxy_module.trim().is_empty() {
-            return Err(AppError::new(ErrorCode::InvalidArgument)
-                .with("reason", "an offline ReShade module name is required"));
-        }
-
-        let target = TargetPath::combine(target_directory, proxy_module)?;
-        if target.is_file() && !Self::is_reshade_module(&target) {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("path", target.display().to_string())
-                .with("reason", "the target module belongs to another program"));
-        }
-
-        AtomicFile::write(&target, module)?;
-        let ini = TargetPath::combine(target_directory, "ReShade.ini")?;
-        if !ini.is_file() {
-            AtomicFile::write_text(&ini, DEFAULT_INI)?;
-        }
-        Ok(())
     }
 }

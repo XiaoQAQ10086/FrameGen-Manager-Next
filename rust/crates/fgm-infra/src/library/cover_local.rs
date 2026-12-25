@@ -118,7 +118,14 @@ fn find_steam_root(install_directory: &std::path::Path) -> Option<PathBuf> {
             .file_name()
             .is_some_and(|name| name.eq_ignore_ascii_case("steamapps"))
         {
-            return directory.parent().map(std::path::Path::to_path_buf);
+            let candidate = directory.parent()?;
+            // Only the primary Steam install root contains `appcache` / `userdata`;
+            // secondary library roots (e.g. D:\SteamLibrary) must fall through to
+            // `SteamLocator::locate()`.
+            if candidate.join("appcache").is_dir() || candidate.join("userdata").is_dir() {
+                return Some(candidate.to_path_buf());
+            }
+            return None;
         }
         directory = directory.parent()?;
     }
@@ -206,6 +213,20 @@ mod tests {
         let found = find_local_cover(&steam_game(install), "123");
 
         assert_eq!(found, Some(art));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn skips_secondary_steam_library_without_appcache_or_userdata() {
+        let root = unique_dir("secondary");
+        let install = root
+            .join("SteamLibrary")
+            .join("steamapps")
+            .join("common")
+            .join("Game");
+        std::fs::create_dir_all(&install).unwrap();
+
+        assert_eq!(find_steam_root(&install), None);
         let _ = std::fs::remove_dir_all(root);
     }
 }

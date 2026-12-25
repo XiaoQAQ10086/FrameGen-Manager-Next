@@ -109,6 +109,11 @@ fn has_unmanaged_dlss5_payload(target_directory: &Path, pack: &AssetPack) -> boo
         .flatten()
         .any(|file| is_gitc_exclusive_target(&file.target));
     pack.files.iter().flatten().any(|file| {
+        // When a pack contains GITC-exclusive entries, generic upstream ReShade
+        // shaders alone must NOT classify a vanilla ReShade install as DLSS5.
+        if has_gitc_entries && !is_gitc_exclusive_target(&file.target) {
+            return false;
+        }
         let Ok(path) = TargetPath::combine(target_directory, &file.target) else {
             return false;
         };

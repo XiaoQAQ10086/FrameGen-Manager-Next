@@ -1,6 +1,8 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use fgm_domain::deployment::DeploymentManifestState;
+use fgm_domain::deployment::{DeploymentFamily, DeploymentManifestState};
 use fgm_domain::error::AppError;
 
 use crate::anr::AnrPackageService;
@@ -24,14 +26,25 @@ pub enum ProxyOwner {
 }
 
 impl ProxyOwner {
+    pub const fn from_family(family: DeploymentFamily) -> Self {
+        match family {
+            DeploymentFamily::Framegen => Self::Framegen,
+            DeploymentFamily::SmoothMotion => Self::SmoothMotion,
+            DeploymentFamily::Dlss5 => Self::Dlss5,
+            DeploymentFamily::Anr => Self::Anr,
+            DeploymentFamily::Frayxel => Self::Frayxel,
+            DeploymentFamily::Reframework => Self::Reframework,
+        }
+    }
+
     pub fn key(self) -> &'static str {
         match self {
-            Self::Framegen => "framegen",
-            Self::Dlss5 => "dlss5",
-            Self::Anr => "anr",
-            Self::Frayxel => "frayxel",
-            Self::SmoothMotion => "smoothMotion",
-            Self::Reframework => "reframework",
+            Self::Framegen => DeploymentFamily::Framegen.owner_key(),
+            Self::Dlss5 => DeploymentFamily::Dlss5.owner_key(),
+            Self::Anr => DeploymentFamily::Anr.owner_key(),
+            Self::Frayxel => DeploymentFamily::Frayxel.owner_key(),
+            Self::SmoothMotion => DeploymentFamily::SmoothMotion.owner_key(),
+            Self::Reframework => DeploymentFamily::Reframework.owner_key(),
             Self::Other => "other",
         }
     }
@@ -58,14 +71,163 @@ const CANDIDATES: [&str; 11] = [
     "dsound.dll",
     "opengl32.dll",
 ];
-const FAMILIES: [(&str, ProxyOwner); 6] = [
-    ("framegen.sm86", ProxyOwner::Framegen),
-    ("smooth-motion", ProxyOwner::SmoothMotion),
-    ("dlss5", ProxyOwner::Dlss5),
-    ("anr", ProxyOwner::Anr),
-    ("frayxel", ProxyOwner::Frayxel),
-    ("reframework", ProxyOwner::Reframework),
-];
+
+/// Preloaded known-proxy index so library-wide `gameModes` scans do not
+/// re-discover pack roots, re-parse 5 `pack.json` files, or re-hash ANR's
+/// `dxgi.dll` for every game card.
+pub struct KnownProxyCache {
+    entries: HashMap<String, Vec<KnownPackProxy>>,
+    anr_dxgi: Option<(PathBuf, u64)>,
+    anr_hash: OnceLock<Option<String>>,
+}
+
+struct KnownPackProxy {
+    owner: ProxyOwner,
+    size: Option<u64>,
+    sha256: String,
+    requires_sm_asi: bool,
+}
+
+impl KnownProxyCache {
+    pub fn load(data_root: Option<&Path>) -> Self {
+        let roots = PackLocator::roots();
+        let mut entries: HashMap<String, Vec<KnownPackProxy>> = HashMap::new();
+        let specs: [(&str, ProxyOwner, &[&str]); 5] = [
+            (
+                "framegen.sm86",
+                ProxyOwner::Framegen,
+                &[
+                    "version.dll",
+                    "winmm.dll",
+                    "dbghelp.dll",
+                    "dinput8.dll",
+                    "dxgi.dll",
+                    "d3d12.dll",
+                ],
+            ),
+            (
+                "smooth-motion.rtx30",
+                ProxyOwner::SmoothMotion,
+                &[
+                    "version.dll",
+                    "winmm.dll",
+                    "dinput8.dll",
+                    "d3d11.dll",
+                    "dsound.dll",
+                ],
+            ),
+            (
+                "smooth-motion.rtx20",
+                ProxyOwner::SmoothMotion,
+                &[
+                    "version.dll",
+                    "winmm.dll",
+                    "dinput8.dll",
+                    "d3d11.dll",
+                    "dsound.dll",
+                ],
+            ),
+            (
+                "frayxel.optiscaler",
+                ProxyOwner::Frayxel,
+                &[
+                    "dxgi.dll",
+                    "version.dll",
+                    "winmm.dll",
+                    "dbghelp.dll",
+                    "d3d12.dll",
+                ],
+            ),
+            ("reframework", ProxyOwner::Reframework, &["dinput8.dll"]),
+        ];
+
+        for (pack_id, owner, allowed_slots) in specs {
+            let Some(pack_dir) = PackLocator::find_in(&roots, pack_id) else {
+                continue;
+            };
+            let Ok(pack) = PackJson::load(&pack_dir.join("pack.json")) else {
+                continue;
+            };
+            for file in pack.files.iter().flatten() {
+                let lower = file.target.to_ascii_lowercase();
+                if !allowed_slots.contains(&lower.as_str()) {
+                    continue;
+                }
+                let Some(sha256) = file.sha256.as_ref().filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                let requires_sm_asi = owner == ProxyOwner::SmoothMotion && lower != "version.dll";
+                entries.entry(lower).or_default().push(KnownPackProxy {
+                    owner,
+                    size: file.size.map(|s| s as u64),
+                    sha256: sha256.clone(),
+                    requires_sm_asi,
+                });
+            }
+        }
+
+        let anr_dxgi = data_root
+            .and_then(AnrPackageService::load_current)
+            .and_then(|package| {
+                let reference = package.payload_directory.join("dxgi.dll");
+                let len = std::fs::metadata(&reference).ok()?.len();
+                Some((reference, len))
+            });
+
+        Self {
+            entries,
+            anr_dxgi,
+            anr_hash: OnceLock::new(),
+        }
+    }
+
+    fn match_file(
+        &self,
+        target_directory: &Path,
+        module_lower: &str,
+        path: &Path,
+    ) -> Option<ProxyOwner> {
+        let size = std::fs::metadata(path).ok()?.len();
+        let pack_candidates: Vec<&KnownPackProxy> = self
+            .entries
+            .get(module_lower)
+            .map(|list| {
+                list.iter()
+                    .filter(|item| item.size.is_none_or(|expected| expected == size))
+                    .filter(|item| {
+                        !item.requires_sm_asi
+                            || target_directory.join("SmoothMotion30.asi").is_file()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let anr_candidate = matches!(module_lower, "dxgi.dll" | "winmm.dll" | "version.dll")
+            && self.anr_dxgi.as_ref().is_some_and(|(_, len)| *len == size);
+        if pack_candidates.is_empty() && !anr_candidate {
+            return None;
+        }
+        let hash = FileHasher::sha256_file(path).ok()?;
+        if let Some(found) = pack_candidates
+            .iter()
+            .find(|item| item.sha256.eq_ignore_ascii_case(&hash))
+        {
+            return Some(found.owner);
+        }
+        if anr_candidate {
+            let ref_hash = self.anr_hash.get_or_init(|| {
+                let (reference, _) = self.anr_dxgi.as_ref()?;
+                FileHasher::sha256_file(reference).ok()
+            });
+            if ref_hash
+                .as_deref()
+                .is_some_and(|expected| expected.eq_ignore_ascii_case(&hash))
+            {
+                return Some(ProxyOwner::Anr);
+            }
+        }
+        None
+    }
+}
 
 /// Reports occupied proxy slots and their owning deployment family.
 pub struct ProxyStatus;
@@ -77,15 +239,17 @@ impl ProxyStatus {
     ) -> Result<Vec<ProxyEntry>, AppError> {
         let store = BackupStore::new(backups_root.to_path_buf());
         let mut loaded = Vec::new();
-        for (family, _) in FAMILIES {
-            if let Some(manifest) = store.load_manifest(family, target_directory)? {
-                loaded.push((family.to_string(), manifest));
+        for family in DeploymentFamily::ALL {
+            let id = family.family_id();
+            if let Some(manifest) = store.load_manifest(id, target_directory)? {
+                loaded.push((id.to_string(), manifest));
             }
         }
+        let cache = KnownProxyCache::load(backups_root.parent());
         Ok(Self::inspect_loaded_owned(
             target_directory,
             &loaded,
-            backups_root.parent(),
+            &cache,
         ))
     }
 
@@ -101,20 +265,29 @@ impl ProxyStatus {
         manifests: &[(&str, &fgm_domain::deployment::DeploymentManifest)],
         data_root: Option<&Path>,
     ) -> Vec<ProxyEntry> {
+        let cache = KnownProxyCache::load(data_root);
+        Self::inspect_loaded_with_cache(target_directory, manifests, &cache)
+    }
+
+    pub fn inspect_loaded_with_cache(
+        target_directory: &Path,
+        manifests: &[(&str, &fgm_domain::deployment::DeploymentManifest)],
+        cache: &KnownProxyCache,
+    ) -> Vec<ProxyEntry> {
         Self::inspect_loaded_owned(
             target_directory,
             &manifests
                 .iter()
                 .map(|(family, manifest)| ((*family).to_string(), (*manifest).clone()))
                 .collect::<Vec<_>>(),
-            data_root,
+            cache,
         )
     }
 
     fn inspect_loaded_owned(
         target_directory: &Path,
         manifests: &[(String, fgm_domain::deployment::DeploymentManifest)],
-        data_root: Option<&Path>,
+        cache: &KnownProxyCache,
     ) -> Vec<ProxyEntry> {
         let mut owners: Vec<(String, ProxyOwner)> = Vec::new();
         let mut has_dlss5_manifest = false;
@@ -128,10 +301,11 @@ impl ProxyStatus {
             ) {
                 continue;
             }
-            let Some((_, owner)) = FAMILIES.iter().find(|(name, _)| name == family) else {
+            let Some(owner) = DeploymentFamily::from_family_id(family).map(ProxyOwner::from_family)
+            else {
                 continue;
             };
-            if *owner == ProxyOwner::Dlss5 {
+            if owner == ProxyOwner::Dlss5 {
                 has_dlss5_manifest = true;
                 if manifest
                     .files
@@ -151,12 +325,12 @@ impl ProxyStatus {
                     .replace('\\', "/")
                     .trim_start_matches("./")
                     .to_ascii_lowercase();
-                owners.push((rel, *owner));
+                owners.push((rel, owner));
             }
             if let Some(slot) = manifest.options.get("proxySlot") {
                 let slot = slot.trim().to_ascii_lowercase();
                 if !slot.is_empty() {
-                    owners.push((slot, *owner));
+                    owners.push((slot, owner));
                 }
             }
         }
@@ -177,15 +351,26 @@ impl ProxyStatus {
             // directory was reset (portable rebuild, wiped cache) or migrated
             // from C# 2.x without a proxy entry in the manifest.
             let owner = if owner == ProxyOwner::Other {
-                matches_known_proxy(
-                    target_directory,
-                    module,
-                    data_root,
-                    is_reshade,
-                    has_dlss5_manifest,
-                    has_explicit_dlss5_proxy,
-                )
-                .unwrap_or(ProxyOwner::Other)
+                cache
+                    .match_file(target_directory, &lower, &path)
+                    .or_else(|| {
+                        if !has_explicit_dlss5_proxy
+                            && is_reshade
+                            && (has_dlss5_manifest
+                                || target_directory.join("GITC-Uplift").is_dir()
+                                || target_directory.join("Shaders").join("Uplift.fx").is_file()
+                                || target_directory
+                                    .join("reshade-shaders")
+                                    .join("Shaders")
+                                    .join("Uplift.fx")
+                                    .is_file())
+                        {
+                            Some(ProxyOwner::Dlss5)
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(ProxyOwner::Other)
             } else {
                 owner
             };
@@ -198,121 +383,6 @@ impl ProxyStatus {
         }
         entries
     }
-}
-
-fn matches_known_proxy(
-    target_directory: &Path,
-    module: &str,
-    data_root: Option<&Path>,
-    is_reshade: bool,
-    has_dlss5_manifest: bool,
-    has_explicit_dlss5_proxy: bool,
-) -> Option<ProxyOwner> {
-    let lower = module.to_ascii_lowercase();
-    if matches!(
-        lower.as_str(),
-        "version.dll" | "winmm.dll" | "dbghelp.dll" | "dinput8.dll" | "dxgi.dll" | "d3d12.dll"
-    ) && matches_pack_proxy(target_directory, module, "framegen.sm86")
-    {
-        return Some(ProxyOwner::Framegen);
-    }
-    if (lower == "version.dll"
-        || (matches!(
-            lower.as_str(),
-            "winmm.dll" | "dinput8.dll" | "d3d11.dll" | "dsound.dll"
-        ) && target_directory.join("SmoothMotion30.asi").is_file()))
-        && (matches_pack_proxy(target_directory, module, "smooth-motion.rtx30")
-            || matches_pack_proxy(target_directory, module, "smooth-motion.rtx20"))
-    {
-        return Some(ProxyOwner::SmoothMotion);
-    }
-    if matches!(
-        lower.as_str(),
-        "dxgi.dll" | "version.dll" | "winmm.dll" | "dbghelp.dll" | "d3d12.dll"
-    ) && matches_pack_proxy(target_directory, module, "frayxel.optiscaler")
-    {
-        return Some(ProxyOwner::Frayxel);
-    }
-    if lower == "dinput8.dll" && matches_pack_proxy(target_directory, module, "reframework") {
-        return Some(ProxyOwner::Reframework);
-    }
-    if matches!(lower.as_str(), "dxgi.dll" | "winmm.dll" | "version.dll")
-        && let Some(root) = data_root
-        && matches_anr_proxy(target_directory, module, root)
-    {
-        return Some(ProxyOwner::Anr);
-    }
-
-    if !has_explicit_dlss5_proxy
-        && is_reshade
-        && (has_dlss5_manifest
-            || target_directory.join("GITC-Uplift").is_dir()
-            || target_directory.join("Shaders").join("Uplift.fx").is_file()
-            || target_directory
-                .join("reshade-shaders")
-                .join("Shaders")
-                .join("Uplift.fx")
-                .is_file())
-    {
-        return Some(ProxyOwner::Dlss5);
-    }
-    None
-}
-
-fn matches_anr_proxy(target_directory: &Path, module: &str, data_root: &Path) -> bool {
-    let Some(package) = AnrPackageService::load_current(data_root) else {
-        return false;
-    };
-    let reference = package.payload_directory.join("dxgi.dll");
-    let target = target_directory.join(module);
-    let (Ok(ref_meta), Ok(target_meta)) =
-        (std::fs::metadata(&reference), std::fs::metadata(&target))
-    else {
-        return false;
-    };
-    if ref_meta.len() != target_meta.len() {
-        return false;
-    }
-    let (Ok(ref_hash), Ok(target_hash)) = (
-        FileHasher::sha256_file(&reference),
-        FileHasher::sha256_file(&target),
-    ) else {
-        return false;
-    };
-    ref_hash.eq_ignore_ascii_case(&target_hash)
-}
-
-fn matches_pack_proxy(target_directory: &Path, module: &str, pack_id: &str) -> bool {
-    let Some(pack_directory) = PackLocator::find(pack_id) else {
-        return false;
-    };
-    let Ok(pack) = PackJson::load(&pack_directory.join("pack.json")) else {
-        return false;
-    };
-    let path = target_directory.join(module);
-    let Ok(metadata) = std::fs::metadata(&path) else {
-        return false;
-    };
-    let candidates = pack
-        .files
-        .iter()
-        .flatten()
-        .filter(|file| {
-            file.target.eq_ignore_ascii_case(module)
-                && file.size.is_none_or(|size| size as u64 == metadata.len())
-        })
-        .collect::<Vec<_>>();
-    if candidates.is_empty() {
-        return false;
-    }
-    let Ok(hash) = FileHasher::sha256_file(&path) else {
-        return false;
-    };
-    candidates.iter().any(|file| {
-        file.sha256
-            .as_deref()
-            .is_some_and(|expected| expected.eq_ignore_ascii_case(&hash))
-    })
 }
 
 #[cfg(test)]

@@ -17,6 +17,8 @@ pub struct LibraryCache {
     pub ignored_ids: Vec<String>,
     #[serde(default)]
     pub target_overrides: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub graphics_api_overrides: BTreeMap<String, GraphicsApi>,
 }
 
 impl LibraryCache {
@@ -75,6 +77,7 @@ impl Default for LibraryCache {
             games: Vec::new(),
             ignored_ids: Vec::new(),
             target_overrides: BTreeMap::new(),
+            graphics_api_overrides: BTreeMap::new(),
         }
     }
 }
@@ -158,6 +161,7 @@ impl CSharpLibrary {
             games,
             ignored_ids,
             target_overrides,
+            graphics_api_overrides: BTreeMap::new(),
         }
     }
 }
@@ -332,5 +336,20 @@ mod tests {
         assert_eq!(cache.games.len(), 1);
         assert_eq!(cache.games[0].id, "manual-1");
         assert!(cache.games[0].is_manual);
+    }
+
+    #[test]
+    fn v2_7_4_library_without_graphics_api_overrides_loads_and_omits_empty_field() {
+        let v274 = br#"{
+          "schemaVersion": 1,
+          "games": [],
+          "ignoredIds": [],
+          "targetOverrides": {}
+        }"#;
+        let cache: LibraryCache = serde_json::from_slice(v274).unwrap();
+        assert!(cache.graphics_api_overrides.is_empty());
+
+        let serialized = serde_json::to_string(&cache).unwrap();
+        assert!(!serialized.contains("graphicsApiOverrides"));
     }
 }

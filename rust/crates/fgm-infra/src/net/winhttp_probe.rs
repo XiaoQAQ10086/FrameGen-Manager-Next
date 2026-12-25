@@ -2,11 +2,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-use super::winhttp::{
-    Handle, MAX_REDIRECTS, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY,
-    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen,
-    WinHttpOpenRequest, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WinHttpSetTimeouts, query_location, query_status,
+use super::winhttp_ffi::{
+    Handle, MAX_REDIRECTS, WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
+    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
+    proxy_attempts, query_location, query_status,
 };
 use super::winhttp_url::{last_network_error, network, parse_url, resolve_redirect, wide};
 
@@ -16,17 +15,11 @@ pub(crate) fn probe(url: &str, max_bytes: u64, cancelled: &AtomicBool) -> Result
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
     let mut last_error = None;
-    let mut attempts: Vec<(u32, Option<String>)> = Vec::new();
-    if let Some(proxy) = crate::platform::system_proxy() {
-        attempts.push((WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(proxy)));
-    }
-    attempts.push((WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, None));
-    attempts.push((WINHTTP_ACCESS_TYPE_NO_PROXY, None));
-    for (access, proxy) in attempts {
+    for (access, proxy) in proxy_attempts() {
         match probe_with_access(url, max_bytes, cancelled, access, proxy.as_deref()) {
             Ok(bytes) => return Ok(bytes),
             Err(error) => {
-                if error.code == ErrorCode::OperationCancelled {
+                if super::should_stop_proxy_retry(&error) {
                     return Err(error);
                 }
                 last_error = Some(error);

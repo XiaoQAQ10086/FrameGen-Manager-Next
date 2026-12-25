@@ -5,6 +5,7 @@ pub mod sm_profile_target;
 pub mod smooth_motion_change;
 pub mod smooth_motion_components;
 pub mod smooth_motion_facade;
+mod smooth_motion_orphan;
 pub mod smooth_motion_plan;
 pub mod smooth_motion_service;
 pub mod smooth_motion_state;

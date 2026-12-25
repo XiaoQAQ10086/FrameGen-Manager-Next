@@ -80,7 +80,14 @@ impl BatchRestoreService {
         });
 
         let mut system_items = Vec::new();
-        if let Ok(spoof) = GpuSpoofService::inspect(paths)
+        // Skip full PCI registry + DevNode enumeration when no GPU spoof
+        // manifest exists on disk (the common case for >95% of users).
+        if paths
+            .state()
+            .join("gpu-name")
+            .join("manifest.json")
+            .is_file()
+            && let Ok(spoof) = GpuSpoofService::inspect(paths)
             && let Some(applied) = spoof.applied
         {
             let driver_name = if !applied.driver_name.is_empty() {

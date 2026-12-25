@@ -22,6 +22,24 @@ impl OperationLog {
         Self { path: path.into() }
     }
 
+    /// Removes all files in the log directory under `LOG_LOCK` so clearing
+    /// logs never races with concurrent appends or rotations.
+    pub fn clear_dir(directory: &Path) -> usize {
+        let _guard = LOG_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut removed = 0_usize;
+        if let Ok(entries) = std::fs::read_dir(directory) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() && std::fs::remove_file(&path).is_ok() {
+                    removed += 1;
+                }
+            }
+        }
+        removed
+    }
+
     pub fn append(
         &self,
         operation_id: u64,

@@ -57,12 +57,12 @@ fn deploys_updates_config_and_restores_cleanly_even_after_ingame_ini_edit() {
     assert!(ini.contains("Mode=performance"));
     assert!(ini.contains("ShortcutKey=0x79"));
 
-    // Live config update without reinstalling.
+    // Live config update without reinstalling (including v0.8.3 balanced mode).
     let updated = FrayxelService::update_config(
         &fx.target,
         Some(&fx.exe),
         &FrayxelConfig {
-            mode: "standard".to_string(),
+            mode: "balanced".to_string(),
             multiplier: 3,
             shortcut_key: "0x24".to_string(),
             proxy_slot: None,
@@ -70,12 +70,12 @@ fn deploys_updates_config_and_restores_cleanly_even_after_ingame_ini_edit() {
         &paths,
     )
     .unwrap();
-    assert_eq!(updated.mode, "standard");
+    assert_eq!(updated.mode, "balanced");
     assert_eq!(updated.multiplier, 3);
     assert_eq!(updated.shortcut_key, "0x24");
     let ini2 = fs::read_to_string(fx.target.join("OptiScaler.ini")).unwrap();
     assert!(ini2.contains("Multiplier=3"));
-    assert!(ini2.contains("Mode=standard"));
+    assert!(ini2.contains("Mode=balanced"));
     assert!(ini2.contains("ShortcutKey=0x24"));
 
     // Simulate in-game OptiScaler menu modifying OptiScaler.ini + creating OptiScaler.log.

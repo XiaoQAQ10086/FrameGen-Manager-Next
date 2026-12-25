@@ -316,28 +316,90 @@ fn duplicate_targets_are_rejected() {
 }
 
 #[test]
-fn restore_forced_restores_backup_and_removes_modified_deployed_files() {
-    let fixture = Fixture::new("engine-restore-forced");
-    fixture.apply(&fixture.files()).unwrap();
-    fs::write(fixture.target.join("version.dll"), b"runtime-modified").unwrap();
-    fs::write(fixture.target.join("runtime.dll"), b"runtime-modified").unwrap();
+fn restore_tolerates_modified_created_config_but_protects_modified_binaries() {
+    let fixture = Fixture::new("engine-restore-config-tolerant");
+    let ini_src = fixture.source.join("OptiScaler.ini");
+    fs::write(&ini_src, b"[FrameGen]\r\nEnabled=true\r\n").unwrap();
+    let mut files = fixture.files();
+    files.push(deployment_file(&ini_src, "OptiScaler.ini", "config"));
+    fixture.apply(&files).unwrap();
 
-    let report = DeploymentEngine::restore_forced(
+    // Runtime modification of an app-created INI is tolerated; binary edits are conflicts.
+    fs::write(
+        fixture.target.join("OptiScaler.ini"),
+        b"[FrameGen]\r\nEnabled=false\r\n",
+    )
+    .unwrap();
+    fs::write(fixture.target.join("version.dll"), b"user-modified-binary").unwrap();
+
+    let report = DeploymentEngine::restore_with_options(
         "framegen.sm86",
         &fixture.target,
         &fixture.backups,
         &fixture.locks,
+        fgm_infra::deployment::RestoreOptions::tolerate_modified_created_configs(),
     )
     .unwrap();
 
-    assert!(report.conflicts.is_empty());
-    assert_eq!(report.restored_files, 1);
-    assert_eq!(report.removed_files, 1);
+    assert_eq!(report.conflicts, vec!["version.dll".to_string()]);
+    assert_eq!(report.removed_files, 2); // runtime.dll + modified OptiScaler.ini
+    assert!(!fixture.target.join("OptiScaler.ini").exists());
+    assert!(!fixture.target.join("runtime.dll").exists());
     assert_eq!(
         fs::read_to_string(fixture.target.join("version.dll")).unwrap(),
-        "original"
+        "user-modified-binary"
     );
-    assert!(!fixture.target.join("runtime.dll").exists());
+}
+
+#[test]
+fn rolled_back_fresh_install_does_not_block_other_families() {
+    let fixture = Fixture::new("engine-rolled-back-inspect");
+    let cancelled = AtomicBool::new(true);
+    let err = DeploymentEngine::apply(
+        &fixture.files(),
+        &fixture.target,
+        "framegen.sm86",
+        "framegen.sm86",
+        "0.4.3",
+        &BTreeMap::new(),
+        &[],
+        None,
+        &fixture.backups,
+        &fixture.locks,
+        &cancelled,
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::OperationCancelled);
+
+    // Even if a RolledBack manifest exists on disk, inspect reports NotDeployed
+    // and mutual-exclusion checks allow deploying another family.
+    let store = fgm_infra::deployment::BackupStore::new(fixture.backups.clone());
+    let manifest = fgm_domain::deployment::DeploymentManifest {
+        family_id: "framegen.sm86".to_string(),
+        target_directory: fixture.target.display().to_string(),
+        state: DeploymentManifestState::RolledBack,
+        ..Default::default()
+    };
+    store.save_manifest(&manifest).unwrap();
+
+    let inspection = fgm_infra::deployment::DeploymentInspector::inspect(
+        "framegen.sm86",
+        &fixture.target,
+        &fixture.backups,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        inspection.state,
+        fgm_domain::deployment::DeploymentState::NotDeployed
+    );
+    fgm_infra::deployment::DeploymentInspector::ensure_no_conflicting_family(
+        fgm_domain::deployment::DeploymentFamily::Frayxel,
+        &fixture.target,
+        &fixture.backups,
+    )
+    .unwrap();
 }
 
 struct Fixture {

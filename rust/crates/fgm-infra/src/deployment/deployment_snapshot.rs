@@ -1,19 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use fgm_domain::deployment::{DeploymentManifest, DeploymentManifestState, DeploymentState};
+use fgm_domain::deployment::{
+    DeploymentFamily, DeploymentManifest, DeploymentManifestState, DeploymentState,
+};
 
 use super::backup_store::BackupStore;
-use super::proxy_status::{ProxyEntry, ProxyStatus};
-
-const FAMILIES: [&str; 6] = [
-    "framegen.sm86",
-    "smooth-motion",
-    "dlss5",
-    "anr",
-    "frayxel",
-    "reframework",
-];
+use super::proxy_status::{KnownProxyCache, ProxyEntry, ProxyStatus};
 
 /// Loads every deployment manifest for one game directory exactly once.
 pub struct DeploymentSnapshot {
@@ -24,13 +17,11 @@ pub struct DeploymentSnapshot {
 impl DeploymentSnapshot {
     pub fn new(target_directory: &Path, backups_root: &Path) -> Self {
         let store = BackupStore::new(backups_root.to_path_buf());
-        let manifests = FAMILIES
+        let manifests = DeploymentFamily::ALL
             .into_iter()
             .map(|family| {
-                (
-                    family,
-                    store.load_manifest(family, target_directory).ok().flatten(),
-                )
+                let id = family.family_id();
+                (id, store.load_manifest(id, target_directory).ok().flatten())
             })
             .collect();
         Self {
@@ -104,6 +95,19 @@ impl DeploymentSnapshot {
             &loaded,
             self.data_root.as_deref(),
         )
+    }
+
+    pub fn proxies_with_cache(
+        &self,
+        target_directory: &Path,
+        cache: &KnownProxyCache,
+    ) -> Vec<ProxyEntry> {
+        let loaded = self
+            .manifests
+            .iter()
+            .filter_map(|(family, manifest)| manifest.as_ref().map(|manifest| (*family, manifest)))
+            .collect::<Vec<_>>();
+        ProxyStatus::inspect_loaded_with_cache(target_directory, &loaded, cache)
     }
 }
 

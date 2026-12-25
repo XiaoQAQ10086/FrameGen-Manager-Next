@@ -14,54 +14,64 @@ pub(crate) fn log_event(paths: &AppPaths, level: &str, message: &str, fields: &[
     let _ = log.append(operation_id, level, message, fields);
 }
 
-/// Writes the one-time startup banner with environment and GPU details.
+/// Writes the one-time startup banner with environment and GPU details off the
+/// cold-start critical path so `settings.get` never blocks first paint.
 pub(crate) fn log_startup(paths: &AppPaths, settings: &fgm_infra::settings::AppSettings) {
     if STARTUP_LOGGED.swap(true, Ordering::Relaxed) {
         return;
     }
-    let portable = if paths.is_portable() { "true" } else { "false" };
-    let data_dir = paths.root().display().to_string();
-    let os = fgm_infra::platform::windows_version();
-    log_event(
-        paths,
-        "info",
-        "app start",
-        &[
-            ("version", VERSION),
-            ("portable", portable),
-            ("dataDir", &data_dir),
-            ("os", &os),
-        ],
-    );
-    if let Some(gpu) = fgm_infra::gpu::GpuDetector::detect_cached(paths) {
-        let route = format!("{:?}", gpu.route);
-        let hags = format!("{:?}", gpu.hags);
-        log_event(
-            paths,
-            "info",
-            "gpu detected",
-            &[
-                ("name", &gpu.name),
-                ("driver", &gpu.driver_version),
-                ("route", &route),
-                ("hags", &hags),
-            ],
-        );
-    }
+    let root = paths.root().to_path_buf();
+    let portable = paths.is_portable();
     let auto_scan = if settings.auto_scan_on_startup {
         "true"
     } else {
         "false"
     };
     let language = format!("{:?}", settings.language);
-    log_event(
-        paths,
-        "info",
-        "settings loaded",
-        &[("autoScanOnStartup", auto_scan), ("language", &language)],
-    );
-    let games = fgm_infra::library::LibraryService::list(paths)
-        .len()
-        .to_string();
-    log_event(paths, "info", "library cache loaded", &[("games", &games)]);
+    let _ = std::thread::Builder::new()
+        .name("fgm-startup-log".to_string())
+        .spawn(move || {
+            let Ok(paths) = AppPaths::new(root, portable) else {
+                return;
+            };
+            let portable_str = if paths.is_portable() { "true" } else { "false" };
+            let data_dir = paths.root().display().to_string();
+            let os = fgm_infra::platform::windows_version();
+            log_event(
+                &paths,
+                "info",
+                "app start",
+                &[
+                    ("version", VERSION),
+                    ("portable", portable_str),
+                    ("dataDir", &data_dir),
+                    ("os", &os),
+                ],
+            );
+            if let Some(gpu) = fgm_infra::gpu::GpuDetector::detect_cached(&paths) {
+                let route = format!("{:?}", gpu.route);
+                let hags = format!("{:?}", gpu.hags);
+                log_event(
+                    &paths,
+                    "info",
+                    "gpu detected",
+                    &[
+                        ("name", &gpu.name),
+                        ("driver", &gpu.driver_version),
+                        ("route", &route),
+                        ("hags", &hags),
+                    ],
+                );
+            }
+            log_event(
+                &paths,
+                "info",
+                "settings loaded",
+                &[("autoScanOnStartup", auto_scan), ("language", &language)],
+            );
+            let games = fgm_infra::library::LibraryService::list(&paths)
+                .len()
+                .to_string();
+            log_event(&paths, "info", "library cache loaded", &[("games", &games)]);
+        });
 }

@@ -4,7 +4,9 @@ use std::path::Path;
 const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
+const STACK_PATH_UNITS: usize = 1_024;
 const MAX_PATH_UNITS: usize = 32_768;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 
 #[repr(C)]
 struct ProcessEntry32W {
@@ -33,6 +35,7 @@ unsafe extern "system" {
         name: *mut u16,
         size: *mut u32,
     ) -> i32;
+    fn GetLastError() -> u32;
 }
 
 /// Checks whether a game executable is running.
@@ -162,14 +165,25 @@ fn query_process_path_key(process_id: u32) -> Option<String> {
     }
     let process = Handle(process);
 
-    let mut buffer = [0_u16; MAX_PATH_UNITS];
-    let mut size = buffer.len() as u32;
-    let ok = unsafe { QueryFullProcessImageNameW(process.0, 0, buffer.as_mut_ptr(), &mut size) };
+    let mut stack_buf = [0_u16; STACK_PATH_UNITS];
+    let mut size = stack_buf.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(process.0, 0, stack_buf.as_mut_ptr(), &mut size) };
+    if ok != 0 {
+        return normalized_path_key(Path::new(&utf16z(&stack_buf[..size as usize])));
+    }
+    if unsafe { GetLastError() } != ERROR_INSUFFICIENT_BUFFER {
+        return None;
+    }
+
+    let mut heap_buf = vec![0_u16; MAX_PATH_UNITS];
+    let mut heap_size = heap_buf.len() as u32;
+    let ok =
+        unsafe { QueryFullProcessImageNameW(process.0, 0, heap_buf.as_mut_ptr(), &mut heap_size) };
     if ok == 0 {
         return None;
     }
 
-    normalized_path_key(Path::new(&utf16z(&buffer[..size as usize])))
+    normalized_path_key(Path::new(&utf16z(&heap_buf[..heap_size as usize])))
 }
 
 fn process_matches(process_id: u32, full_path: &str) -> bool {

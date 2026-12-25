@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 
-use fgm_domain::deployment::DeploymentState;
+use fgm_domain::deployment::{DeploymentFamily, DeploymentState};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::library::{GameEntry, LibrarySource};
 
@@ -12,16 +12,14 @@ use crate::hashing::sha256_hex;
 use crate::paths::AppPaths;
 use crate::platform::file_version::product_name;
 use crate::platform::{DriveRoots, normalize_display_path};
-use crate::process::ProcessLauncher;
 
 use super::graphics_api_detector::GraphicsApiDetector;
 use super::library_cache::LibraryCache;
+pub use super::library_launch::resolve_launch_target;
+use super::library_launch::{apply_steam_identity, launch as launch_game};
 use super::library_scanner::LibraryScanner;
 use super::library_store::LibraryStore;
 use super::path_key;
-use super::steam_game_scanner::SteamGameScanner;
-use super::steam_launcher::launch_steam_app;
-use super::steam_locator::SteamLocator;
 
 /// Library cache operations: scanning with manual entries, manual add, launch.
 pub struct LibraryService;
@@ -62,6 +60,7 @@ impl LibraryService {
         cache.schema_version = 1;
         let mut games = merge(manual, scanned);
         apply_overrides(&mut games, &cache.target_overrides);
+        apply_api_overrides(&mut games, &cache.graphics_api_overrides);
         cache.games = games;
         cache.normalize_paths();
         store.save(&cache)?;
@@ -75,6 +74,7 @@ impl LibraryService {
         // C# applied per-game target overrides when listing; keep that behavior
         // so a corrected render executable is used immediately.
         apply_overrides(&mut cache.games, &cache.target_overrides);
+        apply_api_overrides(&mut cache.games, &cache.graphics_api_overrides);
         visible(&cache)
     }
 
@@ -114,6 +114,7 @@ impl LibraryService {
         cache.games.retain(|game| game.id != game_id);
         cache.ignored_ids.retain(|id| id != game_id);
         cache.target_overrides.remove(game_id);
+        cache.graphics_api_overrides.remove(game_id);
         store.save(&cache)
     }
 
@@ -195,6 +196,14 @@ impl LibraryService {
                 .with("path", executable.display().to_string())
                 .with("reason", "the selected executable does not exist"));
         }
+        let is_exe = executable
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+        if !is_exe {
+            return Err(AppError::new(ErrorCode::InvalidArgument)
+                .with("path", executable.display().to_string())
+                .with("reason", "select a Windows executable"));
+        }
         let Some(directory) = executable.parent().map(Path::to_path_buf) else {
             return Err(AppError::new(ErrorCode::InvalidPath)
                 .with("path", executable.display().to_string()));
@@ -223,6 +232,7 @@ impl LibraryService {
         cache
             .target_overrides
             .insert(game_id.to_string(), executable.display().to_string());
+        cache.graphics_api_overrides.remove(game_id);
         store.save(&cache)?;
         Ok(updated)
     }
@@ -240,130 +250,21 @@ impl LibraryService {
         };
         game.graphics_api = api;
         let updated = game.clone();
+        cache
+            .graphics_api_overrides
+            .insert(game_id.to_string(), api);
         store.save(&cache)?;
         Ok(updated)
     }
 
     /// Launches through the store's protocol handler; the UI never supplies paths.
     pub fn launch(paths: &AppPaths, game_id: &str) -> Result<(), AppError> {
-        let game = Self::list(paths)
-            .into_iter()
-            .find(|game| game.id == game_id)
-            .ok_or_else(|| {
-                AppError::new(ErrorCode::FileNotFound).with("gameId", game_id.to_string())
-            })?;
-
-        match game.source {
-            LibrarySource::Steam => {
-                let app_id = game.app_id.as_deref().ok_or_else(|| {
-                    AppError::new(ErrorCode::InvalidArgument)
-                        .with("gameId", game_id.to_string())
-                        .with("reason", "the Steam app id is missing")
-                })?;
-                if !app_id.chars().all(|character| character.is_ascii_digit()) {
-                    return Err(AppError::new(ErrorCode::InvalidArgument)
-                        .with("gameId", game_id.to_string()));
-                }
-                launch_steam_app(app_id, game.render_exe, game.install_directory)
-            }
-            LibrarySource::Epic => {
-                let app_name = game.app_id.as_deref().ok_or_else(|| {
-                    AppError::new(ErrorCode::InvalidArgument)
-                        .with("gameId", game_id.to_string())
-                        .with("reason", "the Epic app name is missing")
-                })?;
-                if !app_name
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || "._-".contains(character))
-                {
-                    return Err(AppError::new(ErrorCode::InvalidArgument)
-                        .with("gameId", game_id.to_string()));
-                }
-                ProcessLauncher::open_protocol(&format!(
-                    "com.epicgames.launcher://apps/{app_name}?action=launch&silent=true"
-                ))
-            }
-            LibrarySource::Xbox => Err(AppError::new(ErrorCode::InvalidArgument)
-                .with("gameId", game_id.to_string())
-                .with("reason", "Xbox games must be started from the Xbox app")),
-            LibrarySource::Manual | LibrarySource::WeGame | LibrarySource::Loose => {
-                let executable: PathBuf = game.render_exe.ok_or_else(|| {
-                    AppError::new(ErrorCode::FileNotFound)
-                        .with("gameId", game_id.to_string())
-                        .with("reason", "no render executable is known")
-                })?;
-                let target = resolve_launch_target(&executable);
-                let directory = target.parent().map(Path::to_path_buf);
-                ProcessLauncher::launch_detached(&target, directory.as_deref())
-            }
-        }
+        launch_game(paths, game_id)
     }
 
     fn store(paths: &AppPaths) -> LibraryStore {
         LibraryStore::new(paths.library().join("library.json"))
     }
-}
-
-/// Resolves the actual process to spawn for standalone/manual titles.
-///
-/// Kuro's Wuthering Waves client (`Client-Win64-Shipping.exe`) crashes at
-/// startup unless launched through its top-level `launcher.exe`.
-pub fn resolve_launch_target(executable: &Path) -> PathBuf {
-    let is_kuro_shipping = executable
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.eq_ignore_ascii_case("client-win64-shipping.exe"));
-    if is_kuro_shipping
-        && is_client_binaries_win64(executable)
-        && let Some(dir) = executable.parent()
-    {
-        for ancestor in dir.ancestors().skip(1).take(4) {
-            let launcher = ancestor.join("launcher.exe");
-            if launcher.is_file() {
-                return launcher;
-            }
-        }
-    }
-    executable.to_path_buf()
-}
-
-fn is_client_binaries_win64(executable: &Path) -> bool {
-    let mut parents = executable
-        .parent()
-        .into_iter()
-        .flat_map(|dir| dir.ancestors().take(3))
-        .filter_map(|dir| dir.file_name().and_then(|name| name.to_str()));
-    let win64 = parents
-        .next()
-        .is_some_and(|name| name.eq_ignore_ascii_case("win64"));
-    let binaries = parents
-        .next()
-        .is_some_and(|name| name.eq_ignore_ascii_case("binaries"));
-    let client = parents
-        .next()
-        .is_some_and(|name| name.eq_ignore_ascii_case("client"));
-    win64 && binaries && client
-}
-
-/// A game added by hand may still be a Steam install. Remember its AppID so
-/// the launch button uses `steam://rungameid` (online) instead of running the
-/// executable directly (offline for Steamworks titles).
-fn apply_steam_identity(entry: &mut GameEntry) {
-    if !matches!(entry.source, LibrarySource::Manual | LibrarySource::Loose) {
-        return;
-    }
-    let Some(executable) = entry.render_exe.as_deref() else {
-        return;
-    };
-    let Some(steam_root) = SteamLocator::locate() else {
-        return;
-    };
-    let Some(app) = SteamGameScanner::identify_executable(&steam_root, executable) else {
-        return;
-    };
-    entry.source = LibrarySource::Steam;
-    entry.app_id = Some(app.app_id);
-    entry.install_directory = normalize_display_path(&app.install_directory);
 }
 
 fn normalized_stores() -> &'static Mutex<HashSet<PathBuf>> {
@@ -396,11 +297,12 @@ fn load_normalized(store: &LibraryStore) -> LibraryCache {
 
 /// Moving a target while files are deployed would orphan the old deployment.
 fn ensure_nothing_deployed(paths: &AppPaths, target: &Path) -> Result<(), AppError> {
-    for family in ["framegen.sm86", "smooth-motion", "dlss5", "anr"] {
-        let state = DeploymentSummary::state(family, target, &paths.backups(), None)?;
+    for family in DeploymentFamily::ALL {
+        let family_id = family.family_id();
+        let state = DeploymentSummary::state(family_id, target, &paths.backups(), None)?;
         if !matches!(state, DeploymentState::NotDeployed) {
             return Err(AppError::new(ErrorCode::Conflict)
-                .with("family", family.to_string())
+                .with("family", family_id.to_string())
                 .with(
                     "reason",
                     "restore existing deployments before changing the target executable",
@@ -424,6 +326,17 @@ fn apply_overrides(
         };
         game.render_exe = Some(executable);
         game.target_directory = directory;
+    }
+}
+
+fn apply_api_overrides(
+    games: &mut [GameEntry],
+    overrides: &std::collections::BTreeMap<String, fgm_domain::library::GraphicsApi>,
+) {
+    for game in games {
+        if let Some(api) = overrides.get(&game.id) {
+            game.graphics_api = *api;
+        }
     }
 }
 

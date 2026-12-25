@@ -39,7 +39,7 @@ export function keyToVirtualKey(event) {
   }[key] || null;
 }
 
-export function startHotkeyRecording({ detail, game, onApplied }) {
+export function startHotkeyRecording({ detail, game, onApplied, onFinish }) {
   const button = detail?.querySelector('[data-action="record-hotkey"]');
   const buttonText = button?.textContent || t('dlss5RecordHotkey');
   if (button) {
@@ -55,10 +55,17 @@ export function startHotkeyRecording({ detail, game, onApplied }) {
       button.textContent = buttonText;
       button.disabled = false;
     }
+    onFinish?.();
   };
   const handler = async (event) => {
     event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
     window.removeEventListener('keydown', handler, true);
+    if (event.key === 'Escape') {
+      finish();
+      return;
+    }
     const virtualKey = keyToVirtualKey(event);
     if (!virtualKey) {
       finish();

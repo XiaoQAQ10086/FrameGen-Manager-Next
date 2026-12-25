@@ -714,3 +714,70 @@ fn frayxel_0_7_5_clears_cleanly_on_upgrade_to_0_8_1_even_after_ingame_ini_edit()
     assert!(!target.join("OptiScaler").exists());
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn reframework_stable_channel_is_not_overwritten_by_bundled_nightly() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-reframework-stable-{stamp}"));
+    let target = root.join("game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+
+    // User selected Stable channel in app settings.
+    let store = crate::settings::SettingsStore::new(paths.config().join("app.json"));
+    let mut settings = store.load().unwrap();
+    settings.reframework_channel = "stable".to_string();
+    store.save(&settings).unwrap();
+
+    // Existing deployed REFramework at older version 1.3.0.
+    deploy_files(
+        &target,
+        &paths,
+        "reframework",
+        "reframework",
+        "1.3.0",
+        &[("dinput8.dll", b"stable-dinput8", "runtime")],
+    );
+
+    // Bundled Nightly REFramework pack at newer version 1.4.1481.
+    let packs = root.join("packs");
+    let pack_dir = packs.join("reframework");
+    std::fs::create_dir_all(&pack_dir).unwrap();
+    std::fs::write(pack_dir.join("dinput8.dll"), b"nightly-dinput8").unwrap();
+    let hash = crate::hashing::FileHasher::sha256_file(&pack_dir.join("dinput8.dll")).unwrap();
+    std::fs::write(
+        pack_dir.join("pack.json"),
+        format!(
+            r#"{{
+  "schemaVersion": 1,
+  "id": "reframework",
+  "version": "1.4.1481",
+  "displayName": "REFramework Nightly",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Sm86"],
+  "files": [{{"source":"dinput8.dll","target":"dinput8.dll","role":"runtime","required":true,"proxySlot":false,"sha256":"{hash}","size":15}}],
+  "trust": "bundled"
+}}"#
+        ),
+    )
+    .unwrap();
+
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.7.5")
+    };
+
+    assert!(report.failed.is_empty());
+    assert!(report.upgraded.is_empty());
+    assert!(report.cleared.is_empty());
+    assert_eq!(
+        std::fs::read(target.join("dinput8.dll")).unwrap(),
+        b"stable-dinput8"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

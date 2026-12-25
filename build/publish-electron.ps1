@@ -34,18 +34,32 @@ try {
 }
 finally { Pop-Location }
 
+if (Get-Process -Name "FrameGen-Manager-Next" -ErrorAction SilentlyContinue) {
+    throw "FrameGen-Manager-Next.exe is running; close it before updating the portable folder."
+}
+
 $userdata = Join-Path $portable "userdata"
 $userdataKeep = Join-Path $root "artifacts/.portable-userdata-keep"
-if (Test-Path $userdata) {
-    if (Test-Path $userdataKeep) { Remove-Item $userdataKeep -Recurse -Force }
-    Move-Item -LiteralPath $userdata -Destination $userdataKeep -Force
-}
-if (Test-Path $portableRoot) { Remove-Item $portableRoot -Recurse -Force }
-New-Item -ItemType Directory -Path $portableRoot -Force | Out-Null
-Copy-Item (Join-Path $app "dist/FrameGen-Manager-Next") $portable -Recurse -Force
-Set-Content -LiteralPath (Join-Path $portable 'portable.flag') -Value 'FrameGen Manager-Next portable build' -Encoding ascii
+$movedUserdata = $false
 if (Test-Path $userdataKeep) {
-    Move-Item -LiteralPath $userdataKeep -Destination $userdata -Force
+    throw "Leftover $userdataKeep exists from an interrupted publish run; inspect and restore it manually before retrying."
+}
+if (Test-Path $userdata) {
+    Move-Item -LiteralPath $userdata -Destination $userdataKeep -Force
+    $movedUserdata = $true
+}
+try {
+    if (Test-Path $portableRoot) { Remove-Item $portableRoot -Recurse -Force }
+    New-Item -ItemType Directory -Path $portableRoot -Force | Out-Null
+    Copy-Item (Join-Path $app "dist/FrameGen-Manager-Next") $portable -Recurse -Force
+    Set-Content -LiteralPath (Join-Path $portable 'portable.flag') -Value 'FrameGen Manager-Next portable build' -Encoding ascii
+} finally {
+    if ($movedUserdata -and (Test-Path $userdataKeep)) {
+        if (-not (Test-Path $portable)) {
+            New-Item -ItemType Directory -Path $portable -Force | Out-Null
+        }
+        Move-Item -LiteralPath $userdataKeep -Destination $userdata -Force
+    }
 }
 
 $releases = Join-Path $root "artifacts/installer-electron/releases"

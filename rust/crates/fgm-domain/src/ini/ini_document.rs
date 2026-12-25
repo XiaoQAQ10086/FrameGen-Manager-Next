@@ -42,7 +42,7 @@ impl IniDocument {
                 continue;
             }
 
-            let trimmed = raw.trim_start();
+            let trimmed = raw.trim();
             if trimmed.starts_with(';') || trimmed.starts_with('#') {
                 lines.push(Line {
                     text: raw.to_string(),
@@ -143,18 +143,33 @@ impl IniDocument {
             return;
         }
 
-        if !section.is_empty() {
-            if self.lines.last().is_some_and(|line| !line.text.is_empty()) {
-                self.lines.push(Line {
-                    text: String::new(),
-                    kind: LineKind::Blank,
-                });
+        if section.is_empty() {
+            if let Some(first_section) = self
+                .lines
+                .iter()
+                .position(|line| matches!(line.kind, LineKind::Section(_)))
+            {
+                let mut insert_at = first_section;
+                while insert_at > 0 && matches!(self.lines[insert_at - 1].kind, LineKind::Blank) {
+                    insert_at -= 1;
+                }
+                self.lines.insert(insert_at, pair);
+                return;
             }
+            self.lines.push(pair);
+            return;
+        }
+
+        if self.lines.last().is_some_and(|line| !line.text.is_empty()) {
             self.lines.push(Line {
-                text: format!("[{section}]"),
-                kind: LineKind::Section(section.to_string()),
+                text: String::new(),
+                kind: LineKind::Blank,
             });
         }
+        self.lines.push(Line {
+            text: format!("[{section}]"),
+            kind: LineKind::Section(section.to_string()),
+        });
         self.lines.push(pair);
     }
 

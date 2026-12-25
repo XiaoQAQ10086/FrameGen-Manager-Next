@@ -105,6 +105,12 @@ Write-Host ("  max page-switch-sync    : {0} ms ({1}) across {2} switch(es) (bud
 Write-Host ("  renderer/page errors    : {0} (budget == 0)" -f $errors.Count)
 
 $failures = @()
+if (-not $done) {
+    $failures += "timed out before perf-nav-done after ${TimeoutSeconds}s"
+}
+if ($switches.Count -eq 0) {
+    $failures += "no page-switch-sync samples recorded"
+}
 if ($null -eq $firstRender -or [double]$firstRender -gt $MaxFirstRenderMs) {
     $failures += "first-page-rendered ($firstRender ms) > $MaxFirstRenderMs ms"
 }

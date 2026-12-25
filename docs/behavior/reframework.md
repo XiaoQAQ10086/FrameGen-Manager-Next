@@ -42,10 +42,10 @@
 ## 资产来源与双通道（每夜版 / 正式版）
 
 - 支持在「资产管理」页自由切换 REFramework 通道（持久化在 `AppSettings.reframeworkChannel`，老版本默认 `nightly`）：
-  - **每夜版（`nightly`，默认·通用）**：直连官方 `praydog/REFramework-nightly` Releases（GitHub API + ETag 缓存 + 免限流 Atom feed 兜底），自动拉取通用 `REFramework.zip`，仅提取 `dinput8.dll`（严格校验 64 位 PE，绝不释放 VR 文件）与 `reframework_revision.txt`；本地内置基线为 `nightly-01466`（pack 版本 `1.3.0`，`dinput8.dll` 大小 22,421,504 bytes），在线更新版本映射为 `1.4.<build>`（界面展示上游真实 `nightly-XXXXX` 标签）。
+  - **每夜版（`nightly`，默认·通用）**：直连官方 `praydog/REFramework-nightly` Releases（GitHub API + ETag 缓存 + 免限流 Atom feed 兜底），自动拉取通用 `REFramework.zip`，仅提取 `dinput8.dll`（严格校验 64 位 PE，绝不释放 VR 文件）与 `reframework_revision.txt`；本地内置基线为 `nightly-01481`（pack 版本 `1.4.1481`，`dinput8.dll` 大小 22,507,008 bytes），在线更新版本映射为 `1.4.<build>`（界面展示上游真实 `nightly-XXXXX` 标签）。
   - **正式版（`stable`，官方稳定版）**：直连官方 `praydog/REFramework` Releases（例如 `v1.5.9.1`），因上游正式版没有单文件通用包而是按 10 款游戏分别打包（`RE2` / `RE3` / `RE4` / `RE7` / `RE8` / `DMC5` / `MHRISE` / `MHWILDS` / `DD2` / `SF6`），软件在后台一键自动拉取全部支持游戏的 `dinput8.dll` 到 `data/packs/reframework-stable/<version>/<GAME>/`（已下载的同版本文件自动跳过复用），无需用户手动挑选；部署时自动匹配该游戏专属正式版，未收录的新作自动安全回退至每夜版，绝不跨游戏误装 DLL。
 - 结构变更保护：下载与解压全程隔离在 `cache/pack-staging/`，若上游归档缺失 `dinput8.dll` 或提取文件未通过 64 位 Windows PE 校验，立即中止并清理暂存目录，原有本地可用资产包保持不动。
-- 旧版本部署会在启动或在线更新后被资产对账自动原位升级：先移除旧版本文件再安装新版本，保留原始备份，并弹窗告知旧 → 新版本。
+- 旧版本部署会在启动或在线更新后被资产对账自动原位升级：先移除旧版本文件再安装新版本，保留原始备份，并弹窗告知旧 → 新版本。若用户当前选择了正式版（`stable`）通道，启动资产对账不会用内置每夜版覆盖已部署的正式版文件。
 
 ## 测试
 

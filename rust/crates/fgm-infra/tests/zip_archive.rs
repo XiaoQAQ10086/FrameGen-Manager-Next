@@ -60,6 +60,9 @@ fn build_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
             content.to_vec()
         };
         let method = if *deflate { 8_u16 } else { 0_u16 };
+        let mut crc = flate2::Crc::new();
+        crc.update(content);
+        let crc_val = crc.sum();
         let local_offset = (data.len() - 512) as u32;
 
         data.extend_from_slice(&LOCAL);
@@ -68,7 +71,7 @@ fn build_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
         data.extend_from_slice(&method.to_le_bytes());
         data.extend_from_slice(&0_u16.to_le_bytes());
         data.extend_from_slice(&0_u16.to_le_bytes());
-        data.extend_from_slice(&0_u32.to_le_bytes());
+        data.extend_from_slice(&crc_val.to_le_bytes());
         data.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         data.extend_from_slice(&(content.len() as u32).to_le_bytes());
         data.extend_from_slice(&(name.len() as u16).to_le_bytes());
@@ -84,7 +87,7 @@ fn build_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
         central.extend_from_slice(&method.to_le_bytes());
         central.extend_from_slice(&0_u16.to_le_bytes());
         central.extend_from_slice(&0_u16.to_le_bytes());
-        central.extend_from_slice(&0_u32.to_le_bytes());
+        central.extend_from_slice(&crc_val.to_le_bytes());
         central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         central.extend_from_slice(&(content.len() as u32).to_le_bytes());
         central.extend_from_slice(&(name.len() as u16).to_le_bytes());

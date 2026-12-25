@@ -79,6 +79,12 @@ fn target_lock_is_exclusive_and_releases_on_drop() {
             .unwrap()
             .is_none()
     );
+    // Different families targeting the same directory must also serialize.
+    assert!(
+        TargetLock::try_acquire(&lock_dir, "frayxel", &target)
+            .unwrap()
+            .is_none()
+    );
     drop(first);
 
     assert!(
@@ -105,7 +111,7 @@ fn target_lock_rejects_unsafe_family_names() {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(entries.len(), 1);
-    assert!(entries[0].starts_with("unknown-"));
+    assert!(entries[0].starts_with("target-"));
 }
 
 struct TestDir(PathBuf);

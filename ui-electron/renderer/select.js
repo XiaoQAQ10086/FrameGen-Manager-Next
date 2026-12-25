@@ -16,14 +16,17 @@ function positionMenu(trigger, menu) {
   const rect = trigger.getBoundingClientRect();
   const estimatedHeight = Math.min(260, Math.max(44, menu.scrollHeight || 260));
   const below = rect.bottom + 6;
-  const top = below + estimatedHeight <= window.innerHeight
+  const openBelow = below + estimatedHeight <= window.innerHeight;
+  const top = openBelow
     ? below
     : Math.max(8, rect.top - estimatedHeight - 6);
-  menu.style.position = 'fixed';
-  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(120, rect.width) - 8))}px`;
-  menu.style.top = `${top}px`;
   const minimum = trigger.closest('.select-wrap-lang') ? 160 : 120;
-  menu.style.width = `${Math.max(minimum, rect.width)}px`;
+  const width = Math.max(minimum, rect.width);
+  menu.dataset.placement = openBelow ? 'bottom' : 'top';
+  menu.style.position = 'fixed';
+  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+  menu.style.top = `${top}px`;
+  menu.style.width = `${width}px`;
 }
 
 function syncTrigger(select, trigger) {
@@ -97,8 +100,10 @@ export function enhanceSelect(select) {
     openWrap = wrap;
     openMenu = menu;
     wrap.classList.add('open');
-    menu.classList.add('open');
     trigger.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+      if (openMenu === menu) menu.classList.add('open');
+    });
     if (focusMenu) {
       const target = menu.querySelector('.select-option.selected:not(:disabled)')
         || menu.querySelector('.select-option:not(:disabled)');
@@ -183,7 +188,11 @@ export function observeSelects() {
         if (SKIP_OBSERVER_TAGS.has(node.tagName)) continue;
         if (
           node.classList.contains('gcard')
+          || node.classList.contains('game-list')
           || node.classList.contains('tile')
+          || node.classList.contains('wall')
+          || node.classList.contains('dlss-wall-scroll')
+          || node.classList.contains('logs-view')
           || node.classList.contains('badges')
           || node.classList.contains('br-game-card')
           || node.classList.contains('br-result-row')
@@ -215,8 +224,12 @@ document.addEventListener('click', (event) => {
   if (!isInsideOpen(event.target)) closeOpen();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && openWrap) closeOpen({ restoreFocus: true });
-});
+  if (event.key === 'Escape' && openWrap) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeOpen({ restoreFocus: true });
+  }
+}, true);
 window.addEventListener('resize', closeOpen);
 window.addEventListener('scroll', (event) => {
   if (!openWrap) return;

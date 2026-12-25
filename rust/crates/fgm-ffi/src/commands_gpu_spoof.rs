@@ -1,12 +1,9 @@
-use std::ffi::c_char;
-
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_infra::gpu_spoof::{DisplayAdapter, GpuRestoreMode, GpuSpoofInspection, GpuSpoofService};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::commands::{data_paths, log_event, parse};
-use super::{error_json, execute, execute_request};
 
 pub(crate) fn inspect() -> Result<Value, AppError> {
     let paths = fgm_infra::paths::AppPaths::create_default(None)?;
@@ -224,25 +221,4 @@ fn adapter_json(index: usize, adapter: &DisplayAdapter) -> Value {
         "deviceDesc": adapter.device_desc,
         "instancePath": adapter.instance_path,
     })
-}
-
-/// Inspects NVIDIA display adapters and the GPU-name backup.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_gpu_spoof_inspect_json() -> *mut c_char {
-    execute(|| match inspect() {
-        Ok(value) => value,
-        Err(error) => error_json(&error),
-    })
-}
-
-/// Writes a whitelisted adapter name after backing up the original.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_gpu_spoof_apply_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, apply)
-}
-
-/// Restores the driver name or the original `DeviceDesc`.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_gpu_spoof_restore_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, restore)
 }

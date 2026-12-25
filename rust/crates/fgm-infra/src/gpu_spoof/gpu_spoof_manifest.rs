@@ -76,7 +76,9 @@ pub(crate) fn load_manifest(paths: &AppPaths) -> Result<Option<GpuSpoofManifest>
         let _ = save_manifest(paths, &manifest);
         return Ok(Some(manifest));
     }
-    let _ = std::fs::rename(&path, path.with_extension("json.bad"));
+    let bad = path.with_extension("json.bad");
+    let _ = std::fs::remove_file(&bad);
+    let _ = std::fs::rename(&path, &bad);
     Ok(None)
 }
 
@@ -90,17 +92,17 @@ pub(crate) fn reconcile_manifest(
     adapters: &[DisplayAdapter],
 ) -> Result<(Option<GpuSpoofManifest>, Option<String>), AppError> {
     reconcile_manifest_with(paths, adapters, |instance_path| {
-        read_string(instance_path, "DeviceDesc").is_some()
+        read_string(instance_path, "DeviceDesc")
     })
 }
 
 fn reconcile_manifest_with<F>(
     paths: &AppPaths,
     adapters: &[DisplayAdapter],
-    registry_key_exists: F,
+    read_device_desc: F,
 ) -> Result<(Option<GpuSpoofManifest>, Option<String>), AppError>
 where
-    F: Fn(&str) -> bool,
+    F: Fn(&str) -> Option<String>,
 {
     let Some(manifest) = load_manifest(paths)? else {
         return Ok((None, None));
@@ -113,11 +115,15 @@ where
     if matches_active {
         return Ok((Some(manifest), None));
     }
-    let key_exists = registry_key_exists(&manifest.instance_path);
-    // Keep the backup intact when no live NVIDIA adapter is enumerated yet and
-    // the recorded registry key still exists (e.g. Safe Mode / temporarily
-    // disabled GPU) so we never lose a valid backup.
-    if adapters.is_empty() && key_exists {
+    let current_desc = read_device_desc(&manifest.instance_path);
+    // Preserve the backup when:
+    // 1. The recorded PCI registry key still carries our applied spoof name
+    //    (for example a temporarily disabled GPU or unplugged eGPU on a multi-GPU system), OR
+    // 2. No live NVIDIA adapter is enumerated yet and the key still exists (Safe Mode).
+    let still_spoofed_in_registry = current_desc
+        .as_deref()
+        .is_some_and(|desc| desc.eq_ignore_ascii_case(&manifest.applied_name));
+    if still_spoofed_in_registry || (adapters.is_empty() && current_desc.is_some()) {
         return Ok((Some(manifest), None));
     }
     let stale_instance = manifest.instance_path.clone();
@@ -259,7 +265,7 @@ mod tests {
         save_manifest(&paths, &manifest).unwrap();
 
         let (active, cleared) =
-            reconcile_manifest_with(&paths, &[adapter(new_path)], |_| false).unwrap();
+            reconcile_manifest_with(&paths, &[adapter(new_path)], |_| None).unwrap();
 
         assert_eq!(active, None);
         assert_eq!(cleared.as_deref(), Some(old_path));
@@ -288,8 +294,10 @@ mod tests {
         );
         save_manifest(&paths, &manifest).unwrap();
 
-        let (active, cleared) =
-            reconcile_manifest_with(&paths, &[adapter(live_path)], |_| true).unwrap();
+        let (active, cleared) = reconcile_manifest_with(&paths, &[adapter(live_path)], |_| {
+            Some("NVIDIA GeForce RTX 5090".to_string())
+        })
+        .unwrap();
 
         assert_eq!(active, Some(manifest));
         assert_eq!(cleared, None);
@@ -312,10 +320,38 @@ mod tests {
         save_manifest(&paths, &manifest).unwrap();
 
         let (active, cleared) =
-            reconcile_manifest_with(&paths, &[adapter(gpu0), adapter(gpu1)], |_| true).unwrap();
+            reconcile_manifest_with(&paths, &[adapter(gpu0), adapter(gpu1)], |_| {
+                Some("NVIDIA GeForce RTX 5090".to_string())
+            })
+            .unwrap();
 
         assert_eq!(active, Some(manifest));
         assert_eq!(cleared, None);
+        let _ = std::fs::remove_dir_all(paths.root());
+    }
+
+    #[test]
+    fn preserves_manifest_on_multi_gpu_when_spoofed_gpu_is_disabled_but_still_spoofed() {
+        let paths = test_paths();
+        let gpu0 = r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2484\4&aaaa&0&0008";
+        let gpu1 = r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2684\4&bbbb&0&0009";
+        let manifest = GpuSpoofManifest::new(
+            gpu0,
+            "RTX 3070",
+            "NVIDIA GeForce RTX 3070",
+            "NVIDIA GeForce RTX 5090",
+            1_797_427_737_481,
+        );
+        save_manifest(&paths, &manifest).unwrap();
+
+        let (active, cleared) = reconcile_manifest_with(&paths, &[adapter(gpu1)], |_| {
+            Some("NVIDIA GeForce RTX 5090".to_string())
+        })
+        .unwrap();
+
+        assert_eq!(active, Some(manifest));
+        assert_eq!(cleared, None);
+        assert!(manifest_path(&paths).is_file());
         let _ = std::fs::remove_dir_all(paths.root());
     }
 
@@ -332,7 +368,8 @@ mod tests {
         );
         save_manifest(&paths, &manifest).unwrap();
 
-        let (active, cleared) = reconcile_manifest_with(&paths, &[], |_| true).unwrap();
+        let (active, cleared) =
+            reconcile_manifest_with(&paths, &[], |_| Some("RTX 3070".to_string())).unwrap();
 
         assert_eq!(active, Some(manifest));
         assert_eq!(cleared, None);
@@ -353,7 +390,7 @@ mod tests {
         );
         save_manifest(&paths, &manifest).unwrap();
 
-        let (active, cleared) = reconcile_manifest_with(&paths, &[], |_| false).unwrap();
+        let (active, cleared) = reconcile_manifest_with(&paths, &[], |_| None).unwrap();
 
         assert_eq!(active, None);
         assert_eq!(cleared.as_deref(), Some(gpu0));
@@ -390,7 +427,7 @@ mod tests {
         std::fs::write(directory.join("manifest.json"), legacy.to_string()).unwrap();
 
         let (active, cleared) =
-            reconcile_manifest_with(&paths, &[adapter(new_path)], |_| false).unwrap();
+            reconcile_manifest_with(&paths, &[adapter(new_path)], |_| None).unwrap();
 
         assert_eq!(active, None);
         assert_eq!(cleared.as_deref(), Some(old_path));

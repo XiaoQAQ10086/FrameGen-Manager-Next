@@ -16,7 +16,7 @@ fn csharp_uninstall_removes_untracked_reshade_proxy_and_ini() {
         .join("packs");
     let setup = packs
         .join("dlss5.reshade-gitc")
-        .join("ReShade_Setup_6.9.0_Addon.exe");
+        .join("ReShade_Setup_6.9.1_Addon.exe");
     if !setup.is_file() {
         return;
     }

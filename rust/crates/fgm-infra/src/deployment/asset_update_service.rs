@@ -79,6 +79,11 @@ impl AssetUpdateService {
         let mut report = AssetUpdateReport::default();
         let mut seen = HashSet::new();
         let mut deferred = false;
+        let reframework_channel =
+            crate::settings::SettingsStore::new(paths.config().join("app.json"))
+                .load()
+                .map(|settings| settings.reframework_channel)
+                .unwrap_or_else(|_| "nightly".to_string());
         for (family, target, manifest_directory, manifest) in manifests(paths) {
             if !target.is_dir() {
                 // Uninstalled games leave manifests pointing at directories
@@ -144,18 +149,24 @@ impl AssetUpdateService {
             let Some((current_version, pack_directory)) = bundled_pack(&pack_id) else {
                 continue;
             };
+            // Record canonical active deployments before evaluating version
+            // freshness so a leftover legacy `backups/framegen` manifest for
+            // the same game cannot shadow and clear an up-to-date `framegen.sm86`.
+            if !seen.insert((effective.to_string(), target.clone())) {
+                continue;
+            }
             if manifest.pack_version.is_empty()
                 || !is_newer_pack(&current_version, &manifest.pack_version)
             {
-                continue;
-            }
-            if !seen.insert((effective.to_string(), target.clone())) {
                 continue;
             }
             // REFramework is a small, self-contained deployment. Replace the
             // deployed files with the new pack in place, preserving the user's
             // original backup, and tell the user afterwards.
             if effective == "reframework" {
+                if reframework_channel.eq_ignore_ascii_case("stable") {
+                    continue;
+                }
                 match ReframeworkService::upgrade_from(&pack_directory, &target, app_version, paths)
                 {
                     Ok(true) => report.upgraded.push(AssetUpgrade {
@@ -285,6 +296,9 @@ fn manifests(paths: &AppPaths) -> Vec<(String, PathBuf, PathBuf, DeploymentManif
             found.push((family.clone(), target, key_entry.path(), manifest));
         }
     }
+    // Process canonical `framegen.sm86` before legacy `framegen` so dual-manifest
+    // setups never allow a stale legacy manifest to clear an active new deployment.
+    found.sort_by_key(|(family, _, _, _)| if family == "framegen" { 1_u8 } else { 0_u8 });
     found
 }
 

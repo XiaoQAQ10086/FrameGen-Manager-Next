@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use fgm_domain::deployment::DeploymentState;
+use fgm_domain::deployment::DeploymentFamily;
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::pack::IniSetting;
 use fgm_domain::version::VERSION;
@@ -180,31 +180,11 @@ pub(crate) fn deploy(request: &str) -> Result<Value, AppError> {
             return Err(AppError::new(ErrorCode::Conflict)
                 .with("reason", "smooth motion is enabled for this game"));
         }
-        let inspection = DeploymentInspector::inspect(
-            "smooth-motion",
+        DeploymentInspector::ensure_no_conflicting_family(
+            DeploymentFamily::Framegen,
             &target_directory,
             &paths.backups(),
-            None,
         )?;
-        if inspection.has_manifest && inspection.state != DeploymentState::NotDeployed {
-            return Err(AppError::new(ErrorCode::Conflict).with(
-                "reason",
-                "smooth motion is already deployed to this directory",
-            ));
-        }
-        let anr = DeploymentInspector::inspect("anr", &target_directory, &paths.backups(), None)?;
-        if anr.has_manifest && anr.state != DeploymentState::NotDeployed {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("owner", "anr")
-                .with("reason", "ANR is already deployed to this directory"));
-        }
-        let frayxel =
-            DeploymentInspector::inspect("frayxel", &target_directory, &paths.backups(), None)?;
-        if frayxel.has_manifest && frayxel.state != DeploymentState::NotDeployed {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("owner", "frayxel")
-                .with("reason", "Frayxel is already deployed to this directory"));
-        }
     }
 
     let mut options = BTreeMap::new();

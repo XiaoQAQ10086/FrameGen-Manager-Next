@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use fgm_domain::deployment::{DeploymentManifest, DeploymentState};
+use fgm_domain::deployment::{DeploymentFamily, DeploymentManifest, DeploymentState};
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::pack::AssetPack;
 
@@ -32,6 +32,29 @@ impl DeploymentInspector {
             None => inspect_without_manifest(target_directory, pack),
         }
     }
+
+    /// Rejects deployment when any mutually exclusive family from
+    /// [`DeploymentFamily::conflicting_families`] is already deployed in
+    /// `target_directory`.
+    pub fn ensure_no_conflicting_family(
+        family: DeploymentFamily,
+        target_directory: &Path,
+        backups_root: &Path,
+    ) -> Result<(), AppError> {
+        for other in family.conflicting_families() {
+            let inspection =
+                Self::inspect(other.family_id(), target_directory, backups_root, None)?;
+            if inspection.has_manifest && inspection.state != DeploymentState::NotDeployed {
+                return Err(AppError::new(ErrorCode::Conflict)
+                    .with("owner", other.owner_key())
+                    .with(
+                        "reason",
+                        "another frame generation mode is already deployed to this directory",
+                    ));
+            }
+        }
+        Ok(())
+    }
 }
 
 fn inspect_manifest(
@@ -39,12 +62,17 @@ fn inspect_manifest(
     target_directory: &Path,
     pack: Option<&AssetPack>,
 ) -> Result<DeploymentInspection, AppError> {
-    if manifest.state == fgm_domain::deployment::DeploymentManifestState::Restored {
+    if matches!(
+        manifest.state,
+        fgm_domain::deployment::DeploymentManifestState::Restored
+            | fgm_domain::deployment::DeploymentManifestState::RolledBack
+            | fgm_domain::deployment::DeploymentManifestState::Planned
+    ) {
         return Ok(DeploymentInspection {
             state: DeploymentState::NotDeployed,
             pack_version: Some(manifest.pack_version.clone()),
             has_manifest: true,
-            details: vec!["pack files were restored; optional components are kept".to_string()],
+            details: vec!["pack files are not currently deployed".to_string()],
             options: Some(manifest.options.clone()),
         });
     }

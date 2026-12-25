@@ -3,11 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-use super::winhttp::{
-    Handle, MAX_REDIRECTS, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY,
-    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen,
-    WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetTimeouts, query_location, query_status,
+use super::winhttp_ffi::{
+    Handle, MAX_REDIRECTS, WINHTTP_FLAG_SECURE, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
+    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetTimeouts, proxy_attempts, query_location, query_status,
 };
 use super::winhttp_url::{last_network_error, network, parse_url, resolve_redirect, wide};
 
@@ -31,17 +30,11 @@ pub(crate) fn fetch_conditional(
         return Err(AppError::new(ErrorCode::OperationCancelled));
     }
     let mut last_error = None;
-    let mut attempts: Vec<(u32, Option<String>)> = Vec::new();
-    if let Some(proxy) = crate::platform::system_proxy() {
-        attempts.push((WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(proxy)));
-    }
-    attempts.push((WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, None));
-    attempts.push((WINHTTP_ACCESS_TYPE_NO_PROXY, None));
-    for (access, proxy) in attempts {
+    for (access, proxy) in proxy_attempts() {
         match fetch_with_access(url, etag, cancelled, access, proxy.as_deref()) {
             Ok(result) => return Ok(result),
             Err(error) => {
-                if error.code == ErrorCode::OperationCancelled {
+                if super::should_stop_proxy_retry(&error) {
                     return Err(error);
                 }
                 last_error = Some(error);
@@ -122,7 +115,11 @@ fn fetch_with_access(
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             let location = query_location(request.0)?
                 .ok_or_else(|| network("redirect without a Location header"))?;
-            current = resolve_redirect(&parsed, &location)?;
+            let next_url = resolve_redirect(&parsed, &location)?;
+            if parsed.secure && !parse_url(&next_url)?.secure {
+                return Err(network("refused HTTPS-to-HTTP redirect downgrade"));
+            }
+            current = next_url;
             continue;
         }
         if status == 304 {

@@ -28,17 +28,51 @@ function staticImports(source) {
   return imports.sort();
 }
 
-test('perf contract: renderer CSS forbids backdrop-filter and root-level :has() selectors', () => {
+const BACKDROP_FILTER_ALLOWLIST = new Set([
+  '.nav',
+  '.select-menu',
+  '.modal',
+  '.toast',
+  '.global-progress',
+]);
+
+test('perf contract: renderer CSS restricts backdrop-filter to floating chrome allowlist and forbids root :has()', () => {
   const violations = [];
   for (const { name, content } of listFiles(rendererDir, '.css')) {
     const css = stripCssComments(content);
-    if (/(?:-webkit-)?backdrop-filter\s*:/i.test(css)) {
-      violations.push(`${name}: backdrop-filter is forbidden (re-blurs every scroll/hover frame)`);
+    for (const match of css.matchAll(/([^{}@]+)\{([^{}]*(?:-webkit-)?backdrop-filter\s*:[^}]*)\}/gi)) {
+      const selectors = match[1]
+        .split(',')
+        .map((sel) => sel.trim())
+        .filter(Boolean);
+      const body = match[2];
+      const decls = [...body.matchAll(/(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/gi)];
+      const disablesBlur = decls.length > 0
+        && decls.every((decl) => /^none(?:\s*!important)?$/i.test(decl[1].trim()));
+      if (disablesBlur) continue;
+      for (const selector of selectors) {
+        if (!BACKDROP_FILTER_ALLOWLIST.has(selector)) {
+          violations.push(
+            `${name}: backdrop-filter on '${selector}' is forbidden (only floating overlays ${[...BACKDROP_FILTER_ALLOWLIST].join(', ')} allowed)`,
+          );
+        }
+      }
     }
     if (/(?:^|[\s,}])(?:html|body|\.app-shell|#view)\b[^{]*:has\(/im.test(css)) {
       violations.push(`${name}: root-level :has() invalidates full-page style recalcs`);
     }
   }
+  const themeCss = stripCssComments(fs.readFileSync(path.join(rendererDir, 'theme.css'), 'utf8'));
+  assert.match(
+    themeCss,
+    /html\[data-sw-render="1"\][\s\S]*backdrop-filter\s*:\s*none/i,
+    'theme.css must disable backdrop-filter in software-rendering mode',
+  );
+  assert.match(
+    themeCss,
+    /@media\s*\(\s*prefers-reduced-transparency\s*:\s*reduce\s*\)[\s\S]*backdrop-filter\s*:\s*none/i,
+    'theme.css must disable backdrop-filter when prefers-reduced-transparency is enabled',
+  );
   assert.deepEqual(violations, []);
 });
 
@@ -135,6 +169,11 @@ test('perf contract: setInterval is strictly restricted to short-lived operation
   const mainJs = fs.readFileSync(path.join(uiRoot, 'main.js'), 'utf8');
   if (/\bsetInterval\s*\(/.test(mainJs)) {
     violations.push('main.js: unapproved setInterval');
+  }
+  for (const { name, content } of listFiles(path.join(uiRoot, 'main'), '.js')) {
+    if (/\bsetInterval\s*\(/.test(content)) {
+      violations.push(`main/${name}: unapproved setInterval`);
+    }
   }
   assert.deepEqual(violations, []);
 });

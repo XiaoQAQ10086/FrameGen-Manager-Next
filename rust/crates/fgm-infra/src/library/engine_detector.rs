@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Engine family that decides whether REFramework is offered.
@@ -22,16 +23,34 @@ impl EngineDetector {
     /// Checks the explicit roots (target and library install directory) plus
     /// the executable's parent, matching the C# detector.
     pub fn detect_with_roots(executable: &Path, roots: &[&Path]) -> GameEngine {
-        let mut candidates = roots
-            .iter()
-            .map(|root| (*root).to_path_buf())
-            .collect::<Vec<_>>();
+        let mut cache = HashMap::new();
+        Self::detect_with_roots_cached(executable, roots, &mut cache)
+    }
+
+    /// Batch-friendly variant that shares per-directory probe results across
+    /// all games in a library scan (`gameModes`).
+    pub fn detect_with_roots_cached(
+        executable: &Path,
+        roots: &[&Path],
+        dir_cache: &mut HashMap<String, bool>,
+    ) -> GameEngine {
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::with_capacity(roots.len() + 1);
+        for root in roots {
+            let key = super::path_key(root);
+            if seen.insert(key) {
+                candidates.push((*root).to_path_buf());
+            }
+        }
         if let Some(parent) = executable.parent() {
-            candidates.push(parent.to_path_buf());
+            let key = super::path_key(parent);
+            if seen.insert(key) {
+                candidates.push(parent.to_path_buf());
+            }
         }
         if candidates
             .iter()
-            .any(|root| Self::has_re_engine_marker(root))
+            .any(|root| Self::has_re_engine_marker(root, dir_cache))
         {
             return GameEngine::ReEngine;
         }
@@ -45,30 +64,62 @@ impl EngineDetector {
         GameEngine::Unknown
     }
 
-    fn has_re_engine_marker(directory: &Path) -> bool {
+    fn has_re_engine_marker(directory: &Path, dir_cache: &mut HashMap<String, bool>) -> bool {
         let mut current = Some(directory);
-        for _ in 0..4 {
-            let Some(directory) = current else {
+        for depth in 0..4 {
+            let Some(dir) = current else {
                 break;
             };
-            if contains_marker(directory) {
+            if depth > 0 && is_library_container_dir(dir) {
+                break;
+            }
+            let key = super::path_key(dir);
+            let found = if let Some(&cached) = dir_cache.get(&key) {
+                cached
+            } else {
+                let result = contains_marker(dir);
+                dir_cache.insert(key, result);
+                result
+            };
+            if found {
                 return true;
             }
-            current = directory.parent();
+            current = dir.parent();
         }
         false
     }
 }
 
+fn is_library_container_dir(directory: &Path) -> bool {
+    if directory.parent().is_none() {
+        return true;
+    }
+    let Some(name) = directory.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "common"
+            | "steamapps"
+            | "steamlibrary"
+            | "steam"
+            | "epic games"
+            | "xboxgames"
+            | "program files"
+            | "program files (x86)"
+    )
+}
+
 fn contains_marker(directory: &Path) -> bool {
+    if directory.join("re_chunk_000.pak").is_file() || directory.join("re_dlc_000.pak").is_file() {
+        return true;
+    }
     let Ok(entries) = std::fs::read_dir(directory) else {
         return false;
     };
     entries.flatten().any(|entry| {
         let name = entry.file_name().to_string_lossy().to_lowercase();
-        name == "re_chunk_000.pak"
-            || name == "re_dlc_000.pak"
-            || name.starts_with("re_chunk_000.pak.patch_")
+        name.starts_with("re_chunk_000.pak.patch_")
     })
 }
 

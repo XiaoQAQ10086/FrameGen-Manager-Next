@@ -1,18 +1,24 @@
 /* One-Click Batch Restore modal & header trigger */
 .lh-actions .btn.restore-all {
-  color: var(--danger, #c62828);
-  border-color: rgba(198, 40, 40, 0.28);
+  background: linear-gradient(180deg, #fffafa 0%, #fff0f0 100%);
+  border-color: rgba(215, 0, 21, 0.28);
+  border-bottom-color: rgba(215, 0, 21, 0.38);
+  color: #c80014;
+  box-shadow: 0 1px 2px rgba(215, 0, 21, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 .lh-actions .btn.restore-all:hover {
-  border-color: rgba(198, 40, 40, 0.55);
-  background: rgba(198, 40, 40, 0.08);
+  background: linear-gradient(180deg, #fff2f2 0%, #ffe4e4 100%);
+  border-color: rgba(215, 0, 21, 0.46);
 }
 html[data-theme="dark"] .lh-actions .btn.restore-all {
-  border-color: rgba(255, 154, 154, 0.28);
+  background: linear-gradient(180deg, #3d2225 0%, #311a1d 100%);
+  border-color: rgba(255, 105, 97, 0.36);
+  color: #ff7e77;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 160, 155, 0.10);
 }
 html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
-  border-color: rgba(255, 154, 154, 0.52);
-  background: rgba(255, 154, 154, 0.12);
+  background: linear-gradient(180deg, #4b282c 0%, #3d2024 100%);
+  border-color: rgba(255, 120, 112, 0.54);
 }
 
 .batch-restore-modal {
@@ -39,45 +45,48 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 .br-cats {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
   flex: 1 1 auto;
 }
 .br-cat-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: 600;
   cursor: pointer;
   user-select: none;
-  transition: border-color .16s var(--ease), background .16s var(--ease), color .16s var(--ease);
+  transition: border-color .15s var(--ease), background .15s var(--ease), color .15s var(--ease), transform .11s var(--ease);
 }
 .br-cat-pill:hover:not(.disabled) {
-  border-color: var(--accent);
+  border-color: rgba(0, 122, 255, 0.35);
   color: var(--ink);
+}
+.br-cat-pill:active:not(.disabled) {
+  transform: scale(.965);
 }
 .br-cat-pill.active {
-  border-color: var(--accent);
+  border-color: transparent;
   background: var(--accent-soft);
-  color: var(--ink);
+  color: var(--accent);
 }
 .br-cat-pill.disabled {
-  opacity: .5;
+  opacity: .45;
   cursor: not-allowed;
 }
 .br-cat-pill input { margin: 0; accent-color: var(--accent); cursor: inherit; }
-.br-cat-pill small { color: var(--muted); font-size: var(--text-xs); }
+.br-cat-pill small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 
 .br-offline-note {
   margin: var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid rgba(178, 106, 0, 0.22);
+  padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: rgba(194, 110, 0, 0.08);
+  background: var(--warn-soft);
   color: var(--warn);
   font-size: var(--text-sm);
 }
@@ -92,8 +101,8 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 }
 .br-section { display: grid; gap: var(--space-2); }
 .br-section-title {
-  font-size: var(--text-xs);
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 650;
   letter-spacing: .04em;
   text-transform: uppercase;
   color: var(--muted);
@@ -105,8 +114,8 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--field);
-  padding: var(--space-3);
-  transition: border-color .16s var(--ease), background .16s var(--ease);
+  padding: 12px 14px;
+  transition: border-color .15s var(--ease), background .15s var(--ease);
 }
 .br-sys-card {
   display: flex;
@@ -117,14 +126,14 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 .br-sys-card input { margin-top: 3px; accent-color: var(--accent); }
 .br-sys-card.checked,
 .br-game-card.checked {
-  border-color: rgba(0, 122, 255, 0.35);
+  border-color: rgba(0, 122, 255, 0.36);
 }
 .br-sys-info { min-width: 0; display: grid; gap: 4px; }
 .br-sys-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .br-sys-detail { color: var(--muted); font-size: var(--text-sm); }
 
 .br-game-card { display: grid; gap: var(--space-2); }
-.br-game-card.unreachable { opacity: .62; }
+.br-game-card.unreachable { opacity: .55; }
 .br-game-check {
   display: flex;
   align-items: center;
@@ -138,7 +147,7 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
   width: 34px;
   height: 44px;
   flex: 0 0 auto;
-  border-radius: var(--radius-sm);
+  border-radius: 9px;
   object-fit: cover;
   background: var(--accent-soft);
 }
@@ -150,10 +159,11 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 }
 .br-game-meta { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .br-game-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex-wrap: wrap; }
-.br-game-title b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.br-game-title b { font-size: var(--text-md); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .br-game-path {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-family: "SF Mono", Consolas, monospace;
+  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -162,7 +172,7 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 .br-item-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
   padding-left: 26px;
 }
 .br-item-chip {
@@ -174,23 +184,25 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: 600;
   cursor: pointer;
   user-select: none;
+  transition: background .14s var(--ease), color .14s var(--ease), border-color .14s var(--ease);
 }
 .br-item-chip input { margin: 0; accent-color: var(--accent); }
 .br-item-chip.checked {
-  border-color: var(--accent);
+  border-color: transparent;
   background: var(--accent-soft);
-  color: var(--ink);
+  color: var(--accent);
 }
 .br-item-chip.disabled { cursor: not-allowed; }
-.br-item-chip small { color: var(--muted); font-size: var(--text-xs); }
+.br-item-chip small { color: var(--muted); font-size: 11px; }
 
 .br-summary-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
   margin-top: var(--space-2);
 }
 .br-reboot-banner {
@@ -199,10 +211,9 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid rgba(178, 106, 0, 0.25);
+  padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: rgba(194, 110, 0, 0.1);
+  background: var(--warn-soft);
   color: var(--warn);
   font-size: var(--text-sm);
 }
@@ -217,7 +228,7 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-3);
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--field);
@@ -228,6 +239,6 @@ html[data-theme="dark"] .lh-actions .btn.restore-all:hover {
 .br-result-detail.warn { color: var(--warn); }
 .br-result-main code {
   color: var(--muted);
-  font: 11.5px/1.4 Consolas, "Courier New", monospace;
+  font: 11.5px/1.4 "SF Mono", Consolas, monospace;
   overflow-wrap: anywhere;
 }

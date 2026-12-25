@@ -1,10 +1,10 @@
 import {
-  $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty, runLibraryScan,
+  $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty,
   showProgress, state, syncRemovedCount, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
-import { openBatchRestoreModal } from './batch-restore.js';
+import { handleSharedGameAction } from './game-actions.js';
 import { openFrayxelModal } from './frayxel-modal.js';
 import {
   FRAYXEL_REPO_URL,
@@ -14,7 +14,6 @@ import {
   renderFrayxelNotesPanel,
   renderFrayxelSourcePanel,
 } from './frayxel-view.js';
-import { showRemoved } from './removed.js';
 
 let modes = {};
 let packInfo = null;
@@ -92,7 +91,7 @@ async function load() {
   try {
     const [modeReply, infoReply] = await Promise.all([
       call('gameModes', {}),
-      call('frayxel.packInfo').catch(() => null),
+      packInfo ? Promise.resolve(null) : call('frayxel.packInfo').catch(() => null),
     ]);
     if (infoReply?.ok) packInfo = infoReply;
     modes = Object.fromEntries((modeReply.modes || []).map((mode) => [mode.gameId, mode]));
@@ -134,14 +133,13 @@ function bind(root) {
     const action = target.dataset.action;
     const game = state.games.find((item) => item.id === target.dataset.id);
     try {
-      if (action === 'removed') {
-        await showRemoved(async () => {
-          state.games = (await call('library.list')).games || [];
-          await refreshAll(root);
-        });
-      } else if (action === 'batch-restore') {
-        await openBatchRestoreModal(async () => { await refreshAll(root); });
-      } else if (action === 'deploy' && game) {
+      if (await handleSharedGameAction({
+        action,
+        game,
+        root,
+        onRefresh: () => refreshAll(root),
+      })) return;
+      if (action === 'deploy' && game) {
         await openFrayxelModal({
           game,
           mode: modes[game.id] || {},
@@ -178,38 +176,6 @@ function bind(root) {
           }
         } finally {
           hideProgress();
-        }
-      } else if (action === 'launch' && game) {
-        await call('launch', { gameId: game.id });
-        toast(`${t('launchGame')}: ${game.name}`);
-      } else if (action === 'folder' && game) {
-        await call('openPath', { path: game.targetDirectory });
-      } else if (action === 'remove' && game) {
-        const ok = await confirmAction({
-          title: t('removeGame'),
-          body: t('removeGameConfirm', { game: game.name }),
-          confirmLabel: t('removeGame'),
-          cancelLabel: t('cancel'),
-          danger: true,
-        });
-        if (!ok) return;
-        await call('library.remove', { gameId: game.id });
-        state.games = state.games.filter((item) => item.id !== game.id);
-        await refreshAll(root);
-        syncRemovedCount(root);
-      } else if (action === 'scan') {
-        await runLibraryScan({
-          onRefresh: () => refreshAll(root),
-        });
-      } else if (action === 'add') {
-        const picked = await call('pickExecutable', { title: t('pickExeTitle') });
-        if (!picked.cancelled) {
-          await call('library.addManual', { exePath: picked.path });
-          const reply = await call('library.list');
-          state.games = reply.games || [];
-          markModesDirty();
-          await refreshAll(root);
-          toast(t('gameAddedToast'));
         }
       } else if (action === 'github') {
         event.preventDefault();

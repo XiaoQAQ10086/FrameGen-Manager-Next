@@ -26,8 +26,10 @@ pub(super) fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
         "http" => false,
         _ => return Err(network("unsupported URL scheme")),
     };
-    let (authority, path) = match rest.split_once('/') {
-        Some((authority, path)) => (authority, format!("/{path}")),
+    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+    let (authority, path) = match rest.find(['/', '?']) {
+        Some(idx) if rest.as_bytes()[idx] == b'/' => (&rest[..idx], rest[idx..].to_string()),
+        Some(idx) => (&rest[..idx], format!("/{}", &rest[idx..])),
         None => (rest, "/".to_string()),
     };
     if authority.contains('@') {

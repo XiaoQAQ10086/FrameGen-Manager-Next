@@ -1,4 +1,4 @@
-import { $, call, esc, prettyPath, state } from './core.js';
+import { $, call, esc, markModesDirty, prettyPath, state } from './core.js';
 import { formatErrorMessage } from './error-format.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
@@ -138,7 +138,9 @@ export function showAssetReport(report) {
 export async function checkAssetUpdates() {
   try {
     const report = await call('assets.reconcile');
-    if (!(report.cleared?.length || report.upgraded?.length || report.failed?.length)) {
+    const mutated = Boolean(report.cleared?.length || report.upgraded?.length);
+    if (mutated) markModesDirty();
+    if (!mutated && !report.failed?.length) {
       return false;
     }
     await loadReportCovers(report);
@@ -150,7 +152,7 @@ export async function checkAssetUpdates() {
       showAssetReport(report);
     };
     present();
-    return true;
+    return mutated;
   } catch {
     return false;
   }

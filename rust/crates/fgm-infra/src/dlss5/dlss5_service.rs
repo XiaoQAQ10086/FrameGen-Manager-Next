@@ -4,7 +4,6 @@ use std::sync::atomic::AtomicBool;
 
 use fgm_domain::error::{AppError, ErrorCode};
 use fgm_domain::library::GraphicsApi;
-use fgm_domain::pack::AssetPackStep;
 
 use crate::deployment::{
     BackupStore, DeploymentEngine, DeploymentFile, DeploymentProgress, PackDeploymentPlanner,
@@ -20,6 +19,8 @@ use super::dlss5_hotkey_outcome::HotkeyOutcome;
 use super::dlss5_hotkey_queue::HotkeyQueue;
 use super::dlss5_hotkey_store::Dlss5HotkeyStore;
 use super::dlss5_inspect::legacy_residue;
+use super::dlss5_install_helpers::{api_key, canonical_proxy, ensure_no_competing_reshade_proxy};
+pub(super) use super::dlss5_install_helpers::{first_reason, verified_installer_path};
 use super::dlss5_legacy_cleanup::{cleanup_csharp_reshade, is_csharp_manifest};
 use super::dlss5_model_store::Dlss5ModelStore;
 use super::dlss5_report::Dlss5Report;
@@ -69,6 +70,11 @@ impl Dlss5Service {
         progress: Option<&dyn DeploymentProgress>,
         proxy_override: Option<&str>,
     ) -> Result<Dlss5Report, AppError> {
+        if crate::process::GameProcessProbe::is_running(game_exe) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", game_exe.display().to_string())
+                .with("reason", "the game is still running"));
+        }
         let pack = PackJson::load(&pack_directory.join("pack.json"))?;
         let pending_hotkey = Dlss5HotkeyStore::pending(target_directory, paths);
         let legacy = legacy_residue(target_directory);
@@ -78,13 +84,6 @@ impl Dlss5Service {
                 .with("files", legacy.join(",")));
         }
         let model = Dlss5ModelStore::require(paths)?;
-        ReframeworkService::install_before_deploy(
-            game_exe,
-            target_directory,
-            app_version,
-            paths,
-            proxy_override,
-        )?;
         let proxy_module = if api == GraphicsApi::Vulkan {
             if proxy_override.is_some_and(|proxy| !proxy.trim().is_empty()) {
                 return Err(AppError::new(ErrorCode::InvalidArgument)
@@ -105,24 +104,9 @@ impl Dlss5Service {
             };
             Some(canonical)
         };
-        let module = match proxy_module {
-            Some(_) => Some(ReShadeInstaller::load_pack_module(
-                pack_directory,
-                &pack,
-                game_exe,
-            )?),
-            None => {
-                let setup_path = ReShadeInstaller::resolve_bundled_vulkan_installer(
-                    pack_directory,
-                    &pack,
-                    app_version,
-                    paths,
-                )?;
-                super::dlss5_vulkan::install_vulkan_layer(&setup_path, game_exe, target_directory)?;
-                None
-            }
-        };
-
+        let vulkan_ini_existed = api == GraphicsApi::Vulkan
+            && TargetPath::combine(target_directory, "ReShade.ini")
+                .is_ok_and(|path| path.is_file());
         let plan = PackDeploymentPlanner::plan(
             &pack,
             pack_directory,
@@ -131,7 +115,16 @@ impl Dlss5Service {
             &[],
             Some(app_version),
         )?;
-
+        let module = match proxy_module {
+            Some(_) => Some(ReShadeInstaller::load_pack_module(
+                pack_directory,
+                &pack,
+                game_exe,
+            )?),
+            None => None,
+        };
+        // Validate proxy conflicts before performing side effects like
+        // REFramework pre-install or global Vulkan layer registration.
         let mut files = plan.files;
         // The render model is user-imported in 2.5+; drop any legacy pack
         // entry and place the imported DLL at the fixed GITC location.
@@ -177,11 +170,12 @@ impl Dlss5Service {
 
             let ini_path = TargetPath::combine(target_directory, "ReShade.ini")?;
             let ini_text = if ini_path.is_file() {
-                std::fs::read_to_string(&ini_path).map_err(|error| {
+                let bytes = std::fs::read(&ini_path).map_err(|error| {
                     AppError::new(ErrorCode::FileLocked)
                         .with("path", ini_path.display().to_string())
                         .with("reason", error.to_string())
-                })?
+                })?;
+                String::from_utf8_lossy(&bytes).into_owned()
             } else {
                 ReShadeInstaller::default_ini().to_string()
             };
@@ -199,10 +193,36 @@ impl Dlss5Service {
                 role: "config".to_string(),
             });
         }
+        ReframeworkService::install_before_deploy(
+            game_exe,
+            target_directory,
+            app_version,
+            paths,
+            proxy_module,
+        )?;
+        if proxy_module.is_none() {
+            let setup_path = ReShadeInstaller::resolve_bundled_vulkan_installer(
+                pack_directory,
+                &pack,
+                app_version,
+                paths,
+            )?;
+            super::dlss5_vulkan::install_vulkan_layer(
+                &setup_path,
+                game_exe,
+                target_directory,
+                cancelled,
+            )?;
+        }
 
         let mut options = BTreeMap::new();
         if let Some(proxy_module) = proxy_module {
             options.insert("proxySlot".to_string(), proxy_module.to_string());
+        } else {
+            options.insert(
+                "vulkanIniExisted".to_string(),
+                if vulkan_ini_existed { "true" } else { "false" }.to_string(),
+            );
         }
         options.insert("api".to_string(), api_key(api).to_string());
         options.insert("packDir".to_string(), pack_directory.display().to_string());
@@ -251,6 +271,11 @@ impl Dlss5Service {
         target_directory: &Path,
         paths: &AppPaths,
     ) -> Result<RestoreReport, AppError> {
+        if crate::process::GameProcessProbe::is_directory_running(target_directory) {
+            return Err(AppError::new(ErrorCode::GameRunning)
+                .with("path", target_directory.display().to_string())
+                .with("reason", "the game is still running"));
+        }
         let store = BackupStore::new(paths.backups());
         let previous = store.load_manifest(Self::FAMILY, target_directory)?;
         if !previous.as_ref().is_some_and(is_csharp_manifest) {
@@ -305,142 +330,6 @@ impl Dlss5Service {
             Err(error) => Err(error),
         }
     }
-}
-
-fn ensure_no_competing_reshade_proxy(
-    target_directory: &Path,
-    chosen_proxy: &str,
-    module_hash: &str,
-    previous: Option<&fgm_domain::deployment::DeploymentManifest>,
-) -> Result<(), AppError> {
-    let active_previous = previous.filter(|manifest| {
-        !matches!(
-            manifest.state,
-            fgm_domain::deployment::DeploymentManifestState::Planned
-                | fgm_domain::deployment::DeploymentManifestState::RolledBack
-                | fgm_domain::deployment::DeploymentManifestState::Restored
-        )
-    });
-    for candidate in PROXY_CANDIDATES {
-        if candidate.eq_ignore_ascii_case(chosen_proxy)
-            || candidate.eq_ignore_ascii_case("vulkan-1.dll")
-        {
-            continue;
-        }
-        let other_path = target_directory.join(candidate);
-        if !other_path.is_file() {
-            continue;
-        }
-        let other_hash = FileHasher::sha256_file(&other_path).ok();
-        let is_reshade = ReShadeInstaller::is_reshade_module(&other_path)
-            || other_hash
-                .as_deref()
-                .is_some_and(|hash| hash.eq_ignore_ascii_case(module_hash));
-        if !is_reshade {
-            continue;
-        }
-        let will_be_deleted = active_previous.is_some_and(|manifest| {
-            manifest.files.iter().any(|record| {
-                record.role.eq_ignore_ascii_case("proxy")
-                    && record.relative_path.eq_ignore_ascii_case(candidate)
-                    && !record.existed_before
-                    && other_hash
-                        .as_deref()
-                        .is_some_and(|hash| hash.eq_ignore_ascii_case(&record.sha256))
-            })
-        });
-        if !will_be_deleted {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("existingModule", candidate)
-                .with("module", chosen_proxy)
-                .with("path", other_path.display().to_string())
-                .with(
-                    "reason",
-                    "another ReShade proxy module is already present in the target directory",
-                ));
-        }
-    }
-    Ok(())
-}
-
-fn canonical_proxy(api: GraphicsApi, proxy: &str) -> Option<&'static str> {
-    let allowed: &[&'static str] = match api {
-        GraphicsApi::Dx12 => &["dxgi.dll", "d3d12.dll"],
-        GraphicsApi::Dx11 => &["dxgi.dll", "d3d11.dll"],
-        GraphicsApi::Dx10 => &["dxgi.dll", "d3d10.dll"],
-        GraphicsApi::Dx9 => &["d3d9.dll"],
-        GraphicsApi::OpenGl => &["opengl32.dll"],
-        GraphicsApi::Vulkan | GraphicsApi::Unknown => &[],
-    };
-    allowed
-        .iter()
-        .copied()
-        .find(|candidate| candidate.eq_ignore_ascii_case(proxy))
-}
-
-fn api_key(api: GraphicsApi) -> &'static str {
-    match api {
-        GraphicsApi::Dx12 => "dx12",
-        GraphicsApi::Dx11 => "dx11",
-        GraphicsApi::Dx10 => "dx10",
-        GraphicsApi::Dx9 => "dx9",
-        GraphicsApi::Vulkan => "vulkan",
-        GraphicsApi::OpenGl => "opengl",
-        GraphicsApi::Unknown => "unknown",
-    }
-}
-
-pub(super) fn first_reason(error: &AppError) -> &str {
-    error
-        .context
-        .iter()
-        .find(|(key, _)| key == "reason")
-        .map_or("operation failed", |(_, value)| value.as_str())
-}
-
-pub(super) fn verified_installer_path(
-    pack_directory: &Path,
-    pack: &fgm_domain::pack::AssetPack,
-) -> Result<std::path::PathBuf, AppError> {
-    if pack.trust != fgm_domain::pack::PackTrust::Bundled {
-        return Err(AppError::new(ErrorCode::PackInvalid)
-            .with("reason", "runInstaller requires trust = bundled"));
-    }
-    let (source, expected_sha256) = installer_spec(&pack.steps).ok_or_else(|| {
-        AppError::new(ErrorCode::PackInvalid)
-            .with("reason", "the DLSS5 pack has no valid runInstaller step")
-    })?;
-    let setup_path = TargetPath::combine(pack_directory, &source)?;
-    let actual = FileHasher::sha256_file(&setup_path)?;
-    if !actual.eq_ignore_ascii_case(&expected_sha256) {
-        return Err(AppError::new(ErrorCode::PackHashMismatch)
-            .with("target", source)
-            .with("expected", expected_sha256)
-            .with("actual", actual));
-    }
-    Ok(setup_path)
-}
-
-fn installer_spec(steps: &[Option<AssetPackStep>]) -> Option<(String, String)> {
-    for step in steps.iter().flatten() {
-        if !step.kind.eq_ignore_ascii_case("runInstaller") {
-            continue;
-        }
-        let Some(arguments) = step.arguments.as_ref() else {
-            continue;
-        };
-        let source = arguments
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case("source"))
-            .map(|(_, value)| value.clone())?;
-        let sha256 = arguments
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case("sha256"))
-            .map(|(_, value)| value.clone())
-            .filter(|value| !value.trim().is_empty())?;
-        return Some((source, sha256));
-    }
-    None
 }
 
 #[cfg(test)]

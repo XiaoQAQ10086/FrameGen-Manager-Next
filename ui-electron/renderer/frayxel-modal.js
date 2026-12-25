@@ -42,8 +42,9 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
   const initialSlot = isEdit
     ? (saved.proxySlot || 'dxgi.dll')
     : (PROXY_SLOTS.includes(recommended) ? recommended : 'dxgi.dll');
-  const initialMode = String(saved.mode || 'standard').toLowerCase() === 'performance'
-    ? 'performance'
+  const savedMode = String(saved.mode || 'standard').toLowerCase();
+  const initialMode = savedMode === 'performance' || savedMode === 'balanced'
+    ? savedMode
     : 'standard';
   const initialMult = MULTIPLIERS.includes(Number(saved.multiplier)) ? Number(saved.multiplier) : 2;
   let currentShortcut = String(saved.shortcutKey || '0x2D').trim() || '0x2D';
@@ -89,6 +90,7 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
             <div class="select-wrap">
               <select data-field="mode">
                 <option value="standard"${initialMode === 'standard' ? ' selected' : ''}>${esc(t('frayxelModeStandardDesc'))}</option>
+                <option value="balanced"${initialMode === 'balanced' ? ' selected' : ''}>${esc(t('frayxelModeBalancedDesc'))}</option>
                 <option value="performance"${initialMode === 'performance' ? ' selected' : ''}>${esc(t('frayxelModePerformanceDesc'))}</option>
               </select>
             </div>
@@ -139,6 +141,11 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
     const onKeyDown = (event) => {
       event.preventDefault();
       event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') {
+        stopRecording?.();
+        return;
+      }
       const vk = keyToVirtualKey(event);
       stopRecording?.();
       if (!vk) {
@@ -167,7 +174,10 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
     btn.onclick = close;
   });
 
+  let submitting = false;
   $('[data-submit]', overlay).onclick = async () => {
+    if (submitting) return;
+    submitting = true;
     stopRecording?.();
     const chosenMode = $('[data-field="mode"]', overlay).value;
     const chosenMult = Number($('[data-field="multiplier"]', overlay).value) || 2;

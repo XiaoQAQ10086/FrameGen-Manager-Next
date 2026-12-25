@@ -65,8 +65,11 @@ fn read_string(path: &Path, key: &str) -> Option<String> {
                 &mut length,
             )
         };
-        if ok != 0 && !pointer.is_null() && length > 0 {
-            let units = unsafe { read_unaligned_u16s(pointer.cast::<u16>(), length as usize) };
+        if ok != 0
+            && !pointer.is_null()
+            && length > 0
+            && let Some(units) = read_unaligned_u16s_in_block(&block, pointer, length as usize)
+        {
             let text = utf16z(&units);
             if !text.is_empty() {
                 return Some(text);
@@ -92,7 +95,9 @@ fn translations(block: &[u8]) -> Vec<String> {
         return Vec::new();
     }
 
-    let units = unsafe { read_unaligned_u16s(pointer.cast::<u16>(), length as usize / 2) };
+    let Some(units) = read_unaligned_u16s_in_block(block, pointer, length as usize / 2) else {
+        return Vec::new();
+    };
     units
         .as_chunks::<2>()
         .0
@@ -101,10 +106,28 @@ fn translations(block: &[u8]) -> Vec<String> {
         .collect()
 }
 
-unsafe fn read_unaligned_u16s(pointer: *const u16, count: usize) -> Vec<u16> {
-    (0..count)
-        .map(|index| unsafe { std::ptr::read_unaligned(pointer.add(index)) })
-        .collect()
+fn read_unaligned_u16s_in_block(
+    block: &[u8],
+    pointer: *const c_void,
+    count: usize,
+) -> Option<Vec<u16>> {
+    let byte_len = count.checked_mul(std::mem::size_of::<u16>())?;
+    let base = block.as_ptr() as usize;
+    let end = base.checked_add(block.len())?;
+    let start = pointer as usize;
+    let slice_end = start.checked_add(byte_len)?;
+    if start < base || slice_end > end {
+        return None;
+    }
+    let slice = &block[(start - base)..(slice_end - base)];
+    Some(
+        slice
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_ne_bytes(pair))
+            .collect(),
+    )
 }
 
 fn wide(value: &str) -> Vec<u16> {

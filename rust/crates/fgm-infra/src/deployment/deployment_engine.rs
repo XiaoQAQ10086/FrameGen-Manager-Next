@@ -1,19 +1,20 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use fgm_domain::deployment::{DeployedFileRecord, DeploymentManifest, DeploymentManifestState};
 use fgm_domain::error::{AppError, ErrorCode};
-
-use crate::fs::AtomicFile;
 
 use super::backup_store::BackupStore;
 use super::deployment_file::DeploymentFile;
 use super::deployment_progress::DeploymentProgress;
 use super::deployment_report::DeploymentReport;
 use super::deployment_support::{
-    acquire_target_lock, backup_relative_path, clear_readonly, ensure_sources_match, hash_file,
-    io_error, now_unix_ms, transient_backup_relative, validate_target_directory,
+    acquire_target_lock, ensure_sources_match, io_error, now_unix_ms, validate_target_directory,
+};
+use super::deployment_write::{
+    StaleOutcome, cancelled_error, first_reason, plan_files, prepare_record, remove_stale,
+    write_files,
 };
 
 /// Copies planned files into a target directory with backups, manifest state
@@ -81,10 +82,11 @@ impl DeploymentEngine {
         let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
 
         let mut records = Vec::with_capacity(planned.len());
+        let mut already_matches = Vec::with_capacity(planned.len());
         let mut files_backed_up = 0;
 
         for (file, target) in &planned {
-            let record = prepare_record(
+            let (record, matched) = prepare_record(
                 &store,
                 &backup_directory,
                 &previous_by_path,
@@ -93,6 +95,7 @@ impl DeploymentEngine {
                 &mut files_backed_up,
             )?;
             records.push(record);
+            already_matches.push(matched);
         }
 
         let mut manifest = previous.unwrap_or_else(DeploymentManifest::default);
@@ -112,24 +115,6 @@ impl DeploymentEngine {
         manifest.options = options.clone();
         store.save_manifest(&manifest)?;
 
-        let mut warnings = Vec::new();
-        let mut stale_proxy_removed = false;
-        for record in &previous_files {
-            if !record.role.eq_ignore_ascii_case("proxy")
-                || planned_keys.contains(&record.relative_path.to_ascii_lowercase())
-            {
-                continue;
-            }
-            match remove_stale(&store, &backup_directory, target_directory, record)? {
-                StaleOutcome::Removed | StaleOutcome::Restored => stale_proxy_removed = true,
-                StaleOutcome::Conflict => warnings.push(format!(
-                    "{}: stale proxy was modified and was left in place",
-                    record.relative_path
-                )),
-                StaleOutcome::Missing => {}
-            }
-        }
-
         manifest.state = DeploymentManifestState::Writing;
         store.save_manifest(&manifest)?;
 
@@ -137,7 +122,14 @@ impl DeploymentEngine {
             progress.start(planned.len());
         }
         let mut applied = Vec::new();
-        let write_result = write_files(&planned, cancelled, progress, family, &mut applied);
+        let write_result = write_files(
+            &planned,
+            &already_matches,
+            cancelled,
+            progress,
+            family,
+            &mut applied,
+        );
         if let Err(error) = write_result {
             let complete = super::deployment_rollback::rollback(
                 &planned,
@@ -148,16 +140,13 @@ impl DeploymentEngine {
                 target_directory,
             );
             let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
-            if complete
-                && !stale_proxy_removed
-                && let Some(previous) = previous_snapshot.as_ref()
-            {
+            if complete && let Some(previous) = previous_snapshot.as_ref() {
                 // A complete rollback put the old files back; keep the old
                 // manifest so the next attempt compares against what is
                 // actually deployed instead of the version that failed.
                 let _ = store.save_manifest(previous);
             } else {
-                manifest.state = if complete && !stale_proxy_removed {
+                manifest.state = if complete {
                     DeploymentManifestState::RolledBack
                 } else {
                     DeploymentManifestState::Partial
@@ -167,23 +156,49 @@ impl DeploymentEngine {
             return Err(error.with("rollback", if complete { "complete" } else { "partial" }));
         }
 
+        // Remove stale files (both previous proxies and non-proxy files) ONLY
+        // after `write_files` succeeds, so a write failure or cancel rolls back
+        // cleanly without stranding removed proxies. Keep any conflicting or
+        // failed stale record in `manifest.files` so backup metadata is never lost.
+        let mut warnings = Vec::new();
+        let mut retained_stale = Vec::new();
         for record in &previous_files {
             let key = record.relative_path.to_ascii_lowercase();
-            if planned_keys.contains(&key) || record.role.eq_ignore_ascii_case("proxy") {
+            if planned_keys.contains(&key) {
                 continue;
             }
+            let is_proxy = record.role.eq_ignore_ascii_case("proxy");
             match remove_stale(&store, &backup_directory, target_directory, record) {
-                Ok(StaleOutcome::Conflict) => warnings.push(format!(
-                    "{}: stale file was modified and was left in place",
-                    record.relative_path
-                )),
+                Ok(StaleOutcome::Conflict) => {
+                    let kind = if is_proxy {
+                        "stale proxy"
+                    } else {
+                        "stale file"
+                    };
+                    warnings.push(format!(
+                        "{}: {kind} was modified and was left in place",
+                        record.relative_path
+                    ));
+                    retained_stale.push(record.clone());
+                }
                 Ok(_) => {}
-                Err(error) => warnings.push(format!(
-                    "{}: stale file cleanup failed ({})",
-                    record.relative_path,
-                    first_reason(&error)
-                )),
+                Err(error) => {
+                    let kind = if is_proxy {
+                        "stale proxy"
+                    } else {
+                        "stale file"
+                    };
+                    warnings.push(format!(
+                        "{}: {kind} cleanup failed ({})",
+                        record.relative_path,
+                        first_reason(&error)
+                    ));
+                    retained_stale.push(record.clone());
+                }
             }
+        }
+        if !retained_stale.is_empty() {
+            manifest.files.extend(retained_stale);
         }
 
         let state = if warnings.is_empty() {
@@ -202,13 +217,10 @@ impl DeploymentEngine {
                 target_directory,
             );
             let _ = std::fs::remove_dir_all(backup_directory.join("previous"));
-            if complete
-                && !stale_proxy_removed
-                && let Some(previous) = previous_snapshot.as_ref()
-            {
+            if complete && let Some(previous) = previous_snapshot.as_ref() {
                 let _ = store.save_manifest(previous);
             } else {
-                manifest.state = if complete && !stale_proxy_removed {
+                manifest.state = if complete {
                     DeploymentManifestState::RolledBack
                 } else {
                     DeploymentManifestState::Partial
@@ -227,229 +239,4 @@ impl DeploymentEngine {
             warnings,
         })
     }
-}
-
-fn plan_files(
-    files: &[DeploymentFile],
-    target_directory: &Path,
-) -> Result<Vec<(DeploymentFile, PathBuf)>, AppError> {
-    let mut planned = Vec::with_capacity(files.len());
-    let mut seen = HashSet::new();
-
-    for file in files {
-        let key = file.relative_path.to_ascii_lowercase();
-        if !seen.insert(key) {
-            return Err(AppError::new(ErrorCode::Conflict)
-                .with("path", file.relative_path.clone())
-                .with("reason", "duplicate deployment target"));
-        }
-
-        let target = crate::paths::TargetPath::combine(target_directory, &file.relative_path)?;
-        planned.push((file.clone(), target));
-    }
-
-    Ok(planned)
-}
-
-fn prepare_record(
-    store: &BackupStore,
-    backup_directory: &Path,
-    previous: &HashMap<String, DeployedFileRecord>,
-    file: &DeploymentFile,
-    target: &Path,
-    files_backed_up: &mut usize,
-) -> Result<DeployedFileRecord, AppError> {
-    if target.exists() && !target.is_file() {
-        return Err(AppError::new(ErrorCode::Conflict)
-            .with("path", target.display().to_string())
-            .with("reason", "deployment target is a directory"));
-    }
-
-    let mut record = DeployedFileRecord {
-        relative_path: file.relative_path.clone(),
-        sha256: file.sha256.clone(),
-        size: file.size,
-        existed_before: false,
-        backup_relative_path: None,
-        role: file.role.clone(),
-        last_write_time_utc_ticks: None,
-    };
-
-    if !target.is_file() {
-        return Ok(record);
-    }
-
-    let current = hash_file(target)?;
-    let previous_record = previous.get(&file.relative_path.to_ascii_lowercase());
-    let reusable = previous_record
-        .and_then(|old| old.backup_relative_path.clone())
-        .filter(|relative| {
-            store
-                .backup_file_path(backup_directory, relative)
-                .is_ok_and(|path| path.is_file())
-        });
-
-    if current.eq_ignore_ascii_case(&file.sha256) {
-        match previous_record {
-            Some(old) if old.existed_before => {
-                if let Some(relative) = reusable {
-                    record.existed_before = true;
-                    record.backup_relative_path = Some(relative);
-                }
-            }
-            Some(_) => {}
-            None => {
-                // The file was already on disk with the exact payload but no
-                // deployment owns it yet. Keep a copy so uninstall restores it
-                // instead of deleting a file the user already had.
-                record.existed_before = true;
-                let relative = backup_relative_path(&file.relative_path);
-                store.store_file(backup_directory, &relative, target)?;
-                *files_backed_up += 1;
-                record.backup_relative_path = Some(relative);
-            }
-        }
-        return Ok(record);
-    }
-
-    // The file on disk is the previous pack version, or an app-created config
-    // (such as ReShade.ini) that the game mutated at runtime. Keep a rollback
-    // copy outside the manifest and inherit any original backup instead of
-    // turning an app-created config into a permanent user backup.
-    let owned_runtime_config = previous_record.is_some_and(|old| {
-        !old.existed_before
-            && old.role.eq_ignore_ascii_case("config")
-            && file.role.eq_ignore_ascii_case("config")
-    });
-    if owned_runtime_config
-        || previous_record.is_some_and(|old| current.eq_ignore_ascii_case(&old.sha256))
-    {
-        if let Some(old) = previous_record
-            && old.existed_before
-            && let Some(relative) = reusable
-        {
-            record.existed_before = true;
-            record.backup_relative_path = Some(relative);
-        }
-        let transient = transient_backup_relative(&file.relative_path);
-        store.store_file(backup_directory, &transient, target)?;
-        return Ok(record);
-    }
-
-    record.existed_before = true;
-    record.backup_relative_path = Some(if let Some(relative) = reusable {
-        relative
-    } else {
-        let relative = backup_relative_path(&file.relative_path);
-        store.store_file(backup_directory, &relative, target)?;
-        *files_backed_up += 1;
-        relative
-    });
-    Ok(record)
-}
-
-fn write_files(
-    planned: &[(DeploymentFile, PathBuf)],
-    cancelled: &AtomicBool,
-    progress: Option<&dyn DeploymentProgress>,
-    family: &str,
-    applied: &mut Vec<usize>,
-) -> Result<(), AppError> {
-    for (index, (file, target)) in planned.iter().enumerate() {
-        if cancelled.load(Ordering::Relaxed) {
-            return Err(cancelled_error(family));
-        }
-
-        if target.is_file()
-            && hash_file(target).is_ok_and(|hash| hash.eq_ignore_ascii_case(&file.sha256))
-        {
-            if let Some(progress) = progress {
-                progress.advance();
-            }
-            continue;
-        }
-
-        if target.is_file() {
-            clear_readonly(target)?;
-        }
-        if let Some(source) = &file.source {
-            AtomicFile::copy(source, target)?;
-        } else if let Some(content) = &file.content {
-            AtomicFile::write(target, content)?;
-        } else {
-            return Err(AppError::new(ErrorCode::InvalidArgument)
-                .with("path", file.relative_path.clone())
-                .with("reason", "deployment file has no source or content"));
-        }
-        applied.push(index);
-        let actual = hash_file(target)?;
-        if !actual.eq_ignore_ascii_case(&file.sha256) {
-            return Err(AppError::new(ErrorCode::PackHashMismatch)
-                .with("path", target.display().to_string())
-                .with("reason", "deployed file hash does not match the plan"));
-        }
-        if let Some(progress) = progress {
-            progress.advance();
-        }
-    }
-    Ok(())
-}
-
-enum StaleOutcome {
-    Removed,
-    Restored,
-    Missing,
-    Conflict,
-}
-
-fn remove_stale(
-    store: &BackupStore,
-    backup_directory: &Path,
-    target_directory: &Path,
-    record: &DeployedFileRecord,
-) -> Result<StaleOutcome, AppError> {
-    let target = crate::paths::TargetPath::combine(target_directory, &record.relative_path)?;
-    if !target.is_file() {
-        return Ok(if target.exists() {
-            StaleOutcome::Conflict
-        } else {
-            StaleOutcome::Missing
-        });
-    }
-
-    let current = hash_file(&target)?;
-    if !current.eq_ignore_ascii_case(&record.sha256) {
-        return Ok(StaleOutcome::Conflict);
-    }
-
-    if record.existed_before {
-        let Some(relative) = record.backup_relative_path.as_deref() else {
-            return Ok(StaleOutcome::Conflict);
-        };
-        if !store
-            .backup_file_path(backup_directory, relative)?
-            .is_file()
-        {
-            return Ok(StaleOutcome::Conflict);
-        }
-        clear_readonly(&target)?;
-        store.restore_file(backup_directory, relative, &target)?;
-        return Ok(StaleOutcome::Restored);
-    }
-
-    clear_readonly(&target)?;
-    std::fs::remove_file(&target).map_err(|error| io_error(&target, error))?;
-    Ok(StaleOutcome::Removed)
-}
-
-fn first_reason(error: &AppError) -> &str {
-    error
-        .context
-        .iter()
-        .find(|(key, _)| key == "reason")
-        .map_or("operation failed", |(_, value)| value.as_str())
-}
-
-fn cancelled_error(family: &str) -> AppError {
-    AppError::new(ErrorCode::OperationCancelled).with("family", family)
 }

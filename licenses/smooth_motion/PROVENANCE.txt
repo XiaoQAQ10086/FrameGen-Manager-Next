@@ -1,27 +1,22 @@
-FrameGen Manager —— Smooth Motion 内置组件说明（FluxMotion，RTX 20 / 30 系实验性）
+FrameGen Manager-Next —— Smooth Motion 内置组件说明（RTX 20 / 30 系）
 
-本软件的 Smooth Motion 功能已切换至作者自研开源 64 位 2x 帧生成引擎 FluxMotion：
+本软件的 Smooth Motion 功能当前统一内置上游原版 3.0.0 Fix 40（RTXMFG）组件，并搭配
+ThirteenAG 的 Ultimate ASI Loader 提供可选代理入口：
 
-项目来源：
-  · GitHub 仓库：https://github.com/XiaoQAQ10086/FluxMotion
-  · 问题反馈：https://github.com/XiaoQAQ10086/FluxMotion/issues
+组件来源与许可：
+  · Smooth Motion（RTXMFG）：MIT License，Copyright (c) 2026 Pipo（全文见 smooth_motion\LICENSE.txt）
+  · Ultimate ASI Loader：MIT License，Copyright (c) 2023 ThirteenAG（全文见 smooth-motion\UAL_LICENSE.txt）
 
-分发文件（资产包 smooth-motion.fluxmotion）：
-  · fluxmotion\fluxmotion_core.dll  核心运行库（全静态 /MT 编译，零外部运行库依赖）
-  · version.dll                     默认入口代理（支持 <代理名>-original.dll 链式转发）
-  · alternatives\winmm.dll          备选入口代理
-  · alternatives\dxgi.dll           备选入口代理
-  · alternatives\dbghelp.dll        备选入口代理
-  · alternatives\dinput8.dll        备选入口代理
-  · alternatives\FluxMotion.asi     备选 ASI 入口（支持游戏根目录或 plugins\）
-  · fluxmotion.ini                  默认配置文件（增量更新时自动保留用户自定义配置）
+分发文件（资产包 smooth-motion.rtx30 / smooth-motion.rtx20）：
+  · version.dll / winmm.dll / dinput8.dll  Ultimate ASI Loader 代理入口（用户可按游戏兼容情况三选一）
+  · RTXMFG\RTXMFG.asi                      Smooth Motion 核心模块
+  · RTXMFG\RTXMFG.ini                      默认配置文件（支持帧率倍增、快捷键与帧率上限等图形化配置）
 
 兼容性与声明：
-  · 本项目为实验性项目，目前仅在 RTX 30 系 + 621.47 驱动上通过验收；
-  · RTX 20 系尚未经过实验测试；
-  · 不受显卡驱动版本硬限制，只需确保驱动支持 Smooth Motion 即可，仅支持 20 / 30 系；
+  · 支持 RTX 20 / 30 系显卡在支持 Smooth Motion 的驱动环境下启用；
   · 仅支持 64 位（x64）单机离线游戏，请勿用于带反作弊的网络游戏。
 
 历史版本兼容说明：
-  · 从旧版（smooth-motion.rtx30 / smooth-motion.rtx20）升级的用户，本程序仍保留完整卸载与
-    清理兼容能力，不会遗留旧版文件或驱动配置。
+  · 旧版曾短暂内置的实验性 FluxMotion 组件（smooth-motion.fluxmotion）已彻底退役；
+  · 从旧版升级的用户，程序在启动资产对账时会自动安全清理历史 FluxMotion 残留文件与驱动配置
+    （严格校验哈希、尊重用户修改冲突），确保平滑切换至当前 Smooth Motion 组件。

@@ -112,7 +112,12 @@ async function submit(panel) {
 }
 
 function historyRow(item) {
-  const status = item.reply && item.statusText === t('feedbackStatusPending') ? t('feedbackReplied') : item.statusText;
+  const isPending = typeof item.statusPending === 'boolean'
+    ? item.statusPending
+    : (item.statusText === t('feedbackStatusPending') || item.statusText === '待处理');
+  const status = isPending
+    ? (item.reply ? t('feedbackReplied') : t('feedbackStatusPending'))
+    : item.statusText;
   return `
     <article class="feedback-history-row">
       <div class="feedback-history-top"><b>${esc(item.id)}</b><span class="badge">${esc(status)}</span></div>
@@ -140,25 +145,35 @@ async function openHistory() {
   const list = overlay.querySelector('[data-role="feedback-history-list"]');
   const load = async (markRead = false) => {
     list.innerHTML = `<div class="feedback-loading"><span class="spinner"></span>${t('feedbackLoading')}</div>`;
-    const reply = await window.fgm.feedbackHistory({ markRead });
-    const items = reply.items || [];
-    const warning = reply.syncFailed
-      ? `<div class="feedback-sync-warning">${t('feedbackSyncFailed')}</div>`
-      : '';
-    list.innerHTML = warning + (items.length
-      ? items.map(historyRow).join('')
-      : `<div class="feedback-history-empty">${t('feedbackNoHistory')}</div>`);
-    if (markRead) {
-      unread = false;
-      applyFeedbackDots();
+    try {
+      const reply = await window.fgm.feedbackHistory({ markRead });
+      const items = reply.items || [];
+      const warning = reply.syncFailed
+        ? `<div class="feedback-sync-warning">${t('feedbackSyncFailed')}</div>`
+        : '';
+      list.innerHTML = warning + (items.length
+        ? items.map(historyRow).join('')
+        : `<div class="feedback-history-empty">${t('feedbackNoHistory')}</div>`);
+      if (markRead) {
+        unread = false;
+        applyFeedbackDots();
+      }
+    } catch (error) {
+      list.innerHTML = `<div class="feedback-sync-warning">${esc(error?.message || t('feedbackSyncFailed'))}</div>`;
     }
   };
   overlay.querySelector('[data-refresh]').onclick = () => load(true);
   list.addEventListener('click', async (event) => {
     const target = event.target.closest('[data-delete-local]');
-    if (!target) return;
-    await window.fgm.feedbackDelete(target.dataset.deleteLocal);
-    await load(false);
+    if (!target || target.disabled) return;
+    target.disabled = true;
+    try {
+      await window.fgm.feedbackDelete(target.dataset.deleteLocal);
+      await load(false);
+    } catch (error) {
+      target.disabled = false;
+      toast(error?.message || t('errUnknown'), 'error');
+    }
   });
   await load(true);
 }

@@ -62,6 +62,10 @@ unsafe extern "system" {
         small: *mut Handle,
         count: u32,
     ) -> u32;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
     fn DestroyIcon(icon: Handle) -> i32;
 }
 

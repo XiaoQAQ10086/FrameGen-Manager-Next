@@ -1,4 +1,3 @@
-use std::ffi::c_char;
 use std::path::PathBuf;
 
 use fgm_domain::error::{AppError, ErrorCode};
@@ -9,7 +8,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::commands::{absolute, parse};
-use super::{error_json, execute, execute_request};
 
 const REPOSITORY: &str = "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next";
 const NETDISK_URL: &str = "https://pan.quark.cn/s/adea7ed4f2b2";
@@ -100,38 +98,4 @@ fn bundled_packs() -> Option<PathBuf> {
         }
     }
     PackLocator::roots().into_iter().find(|root| root.is_dir())
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_paths_json() -> *mut c_char {
-    execute(|| match paths() {
-        Ok(value) => value,
-        Err(error) => error_json(&error),
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_open_folder_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, open_folder)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_open_path_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, open_path)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_open_hags_json() -> *mut c_char {
-    execute(|| match open_hags() {
-        Ok(value) => value,
-        Err(error) => error_json(&error),
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_restart_computer_json() -> *mut c_char {
-    execute(|| match restart_computer() {
-        Ok(value) => value,
-        Err(error) => error_json(&error),
-    })
 }

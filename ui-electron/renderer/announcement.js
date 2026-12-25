@@ -87,7 +87,7 @@ export const ANNOUNCEMENTS = [
     },
     {
       label: { zh: '百度网盘（提取码 1234）', en: 'Baidu Drive (code 1234)' },
-      url: 'https://pan.baidu.com/s/1ieLOM0EkKQeHnh6bHk9aDw?pwd=1234',
+      url: 'https://pan.baidu.com/s/1hL4B4WJEV0ui6hVqxiPvRg?pwd=1234',
     },
   ],
 }];
@@ -147,7 +147,8 @@ function isHiddenForSession() {
 }
 
 function markSeen(id) {
-  if (!id) return;
+  const latest = latestAnnouncement();
+  if (!id || !latest?.id || id !== latest.id) return;
   state.settings = { ...state.settings, announcementSeen: id };
   document.querySelector('.announcement-bar-dot')?.remove();
   call('settings.set', state.settings).catch(() => {});
@@ -192,7 +193,7 @@ function renderImages(announcement) {
 
 function renderLinks(announcement) {
   const links = (announcement.links || []).filter(
-    (link) => typeof link.url === 'string' && /^https?:\/\//i.test(link.url),
+    (link) => typeof link.url === 'string' && /^https:\/\//i.test(link.url),
   );
   if (!links.length) return '';
   return `
@@ -344,6 +345,10 @@ export function initAnnouncementBar() {
 
   const setCollapsed = (value) => {
     bar.classList.toggle('collapsed', value);
+    const iconBtn = $('.announcement-bar-icon', bar);
+    if (iconBtn) {
+      iconBtn.setAttribute('aria-label', value ? t('announcementExpand') : t('announcementTimelineOpen'));
+    }
     try {
       if (value) {
         localStorage.setItem(COLLAPSED_KEY, latest.id);

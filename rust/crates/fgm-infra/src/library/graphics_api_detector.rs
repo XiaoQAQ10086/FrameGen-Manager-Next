@@ -19,12 +19,24 @@ pub struct GraphicsApiDetector;
 
 impl GraphicsApiDetector {
     pub fn detect(executable: &Path, install_directory: &Path) -> GraphicsApi {
-        if let Some(api) = api_from_reshade_log(install_directory) {
-            return api;
+        let mut dirs: Vec<&Path> = Vec::with_capacity(2);
+        if let Some(exe_dir) = executable.parent() {
+            dirs.push(exe_dir);
+        }
+        if !dirs.contains(&install_directory) {
+            dirs.push(install_directory);
         }
 
-        if wrapper_is_vulkan(install_directory) {
-            return GraphicsApi::Vulkan;
+        for dir in &dirs {
+            if let Some(api) = api_from_reshade_log(dir) {
+                return api;
+            }
+        }
+
+        for dir in &dirs {
+            if wrapper_is_vulkan(dir) {
+                return GraphicsApi::Vulkan;
+            }
         }
 
         if let Some(api) = api_from_tokens(executable) {
@@ -35,23 +47,27 @@ impl GraphicsApiDetector {
             return api;
         }
 
-        if let Some(api) = api_from_runtime_dlls(install_directory) {
-            return api;
+        for dir in &dirs {
+            if let Some(api) = api_from_runtime_dlls(dir) {
+                return api;
+            }
         }
 
-        for subdir in ENGINE_SUBDIRS {
-            let base = if subdir.is_empty() {
-                install_directory.to_path_buf()
-            } else {
-                install_directory.join(subdir)
-            };
-            for dll in ENGINE_DLLS {
-                let path = base.join(dll);
-                if !path.is_file() {
-                    continue;
-                }
-                if let Some(api) = api_from_tokens(&path).or_else(|| api_from_imports(&path)) {
-                    return api;
+        for dir in &dirs {
+            for subdir in ENGINE_SUBDIRS {
+                let base = if subdir.is_empty() {
+                    dir.to_path_buf()
+                } else {
+                    dir.join(subdir)
+                };
+                for dll in ENGINE_DLLS {
+                    let path = base.join(dll);
+                    if !path.is_file() {
+                        continue;
+                    }
+                    if let Some(api) = api_from_tokens(&path).or_else(|| api_from_imports(&path)) {
+                        return api;
+                    }
                 }
             }
         }

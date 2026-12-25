@@ -29,6 +29,48 @@ pub(crate) const PROFILE_NAME_OFFSET: usize = 4;
 pub(crate) const APPLICATION_FILE_IN_FOLDER_OFFSET: usize = 12_296;
 pub(crate) const APPLICATION_SLOTS: usize = 32;
 pub(crate) const APPLICATION_VERSION: u32 = 4;
+pub(crate) const NVAPI_SETTING_NOT_FOUND: i32 = -160;
+pub(crate) const NVAPI_END_ENUMERATION: i32 = -162;
+
+/// 4-byte-aligned byte buffer for NVAPI C structs (`NVDRS_*`).
+pub(crate) struct AlignedBuffer {
+    words: Vec<u32>,
+}
+
+impl AlignedBuffer {
+    pub(crate) fn zeroed(byte_len: usize) -> Self {
+        let word_len = byte_len.div_ceil(4);
+        Self {
+            words: vec![0_u32; word_len],
+        }
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        // SAFETY: `words` is a valid initialized `Vec<u32>` whose bytes are
+        // always readable as `&[u8]`.
+        unsafe {
+            std::slice::from_raw_parts(
+                self.words.as_ptr().cast::<u8>(),
+                self.words.len() * std::mem::size_of::<u32>(),
+            )
+        }
+    }
+
+    pub(crate) fn as_bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: exclusive `&mut self` guarantees unique access to the backing
+        // initialized `Vec<u32>` storage.
+        unsafe {
+            std::slice::from_raw_parts_mut(
+                self.words.as_mut_ptr().cast::<u8>(),
+                self.words.len() * std::mem::size_of::<u32>(),
+            )
+        }
+    }
+
+    pub(crate) fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.words.as_mut_ptr().cast::<u8>()
+    }
+}
 
 pub(crate) type QueryInterface = unsafe extern "C" fn(u32) -> *mut c_void;
 pub(crate) type Unload = unsafe extern "C" fn() -> i32;
@@ -110,24 +152,24 @@ pub(crate) unsafe fn query_fn<T: Copy>(query: QueryInterface, id: u32) -> Option
     Some(unsafe { std::mem::transmute_copy(&pointer) })
 }
 
-pub(crate) fn setting_buffer(setting_id: u32) -> Vec<u8> {
-    let mut buffer = vec![0_u8; SETTING_BUFFER_SIZE];
-    write_version(&mut buffer, SETTING_BUFFER_SIZE as u32, 1);
-    write_wide(&mut buffer, 4, 2_048, "PLACEHOLDER");
-    write_u32(&mut buffer, 4_100, setting_id);
+pub(crate) fn setting_buffer(setting_id: u32) -> AlignedBuffer {
+    let mut buffer = AlignedBuffer::zeroed(SETTING_BUFFER_SIZE);
+    write_version(buffer.as_bytes_mut(), SETTING_BUFFER_SIZE as u32, 1);
+    write_wide(buffer.as_bytes_mut(), 4, 2_048, "PLACEHOLDER");
+    write_u32(buffer.as_bytes_mut(), 4_100, setting_id);
     buffer
 }
 
-pub(crate) fn profile_buffer(name: &str) -> Vec<u8> {
-    let mut buffer = vec![0_u8; PROFILE_BUFFER_SIZE];
-    write_version(&mut buffer, PROFILE_BUFFER_SIZE as u32, 1);
-    write_wide(&mut buffer, PROFILE_NAME_OFFSET, 2_048, name);
+pub(crate) fn profile_buffer(name: &str) -> AlignedBuffer {
+    let mut buffer = AlignedBuffer::zeroed(PROFILE_BUFFER_SIZE);
+    write_version(buffer.as_bytes_mut(), PROFILE_BUFFER_SIZE as u32, 1);
+    write_wide(buffer.as_bytes_mut(), PROFILE_NAME_OFFSET, 2_048, name);
     buffer
 }
 
-pub(crate) fn profile_info_buffer() -> Vec<u8> {
-    let mut buffer = vec![0_u8; PROFILE_BUFFER_SIZE];
-    write_version(&mut buffer, PROFILE_BUFFER_SIZE as u32, 1);
+pub(crate) fn profile_info_buffer() -> AlignedBuffer {
+    let mut buffer = AlignedBuffer::zeroed(PROFILE_BUFFER_SIZE);
+    write_version(buffer.as_bytes_mut(), PROFILE_BUFFER_SIZE as u32, 1);
     buffer
 }
 
@@ -139,10 +181,10 @@ pub(crate) fn get_setting_value(buffer: &[u8]) -> u32 {
     read_u32(buffer, SETTING_VALUE_OFFSET)
 }
 
-pub(crate) fn application_buffer(executable: &Path) -> Vec<u8> {
-    let mut buffer = vec![0_u8; APPLICATION_BUFFER_SIZE];
+pub(crate) fn application_buffer(executable: &Path) -> AlignedBuffer {
+    let mut buffer = AlignedBuffer::zeroed(APPLICATION_BUFFER_SIZE);
     write_version(
-        &mut buffer,
+        buffer.as_bytes_mut(),
         APPLICATION_BUFFER_SIZE as u32,
         APPLICATION_VERSION,
     );
@@ -150,11 +192,11 @@ pub(crate) fn application_buffer(executable: &Path) -> Vec<u8> {
     let name = executable
         .file_name()
         .map_or_else(String::new, |value| value.to_string_lossy().into_owned());
-    write_wide(&mut buffer, 8, 2_048, &name);
+    write_wide(buffer.as_bytes_mut(), 8, 2_048, &name);
 
     if let Some(parent) = executable.parent() {
         write_wide(
-            &mut buffer,
+            buffer.as_bytes_mut(),
             APPLICATION_FILE_IN_FOLDER_OFFSET,
             2_048,
             &parent.to_string_lossy(),
@@ -164,6 +206,7 @@ pub(crate) fn application_buffer(executable: &Path) -> Vec<u8> {
 }
 
 pub(crate) fn initialize_application_slots(buffer: &mut [u8]) {
+    buffer.fill(0);
     let version = (APPLICATION_BUFFER_SIZE as u32) | (APPLICATION_VERSION << 16);
     for index in 0..APPLICATION_SLOTS {
         write_u32(buffer, index * APPLICATION_BUFFER_SIZE, version);

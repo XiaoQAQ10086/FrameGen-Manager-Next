@@ -1,19 +1,25 @@
 mod dlss5_inventory;
 pub mod dlss5_release;
+mod dlss5_revert;
 mod dlss5_stage;
+mod dlss5_stage_sources;
 mod dlss5_upstream;
 mod framegen_github;
 pub mod framegen_release;
 #[cfg(test)]
 mod framegen_release_tests;
+mod framegen_stage_helpers;
 mod pack_download;
 pub mod pack_index;
 pub mod pack_inventory;
+mod pack_inventory_files;
 pub mod pack_locator;
 pub mod pack_update_service;
+mod pack_update_stage;
 pub mod pack_version;
 mod reframework_github;
 pub mod reframework_release;
+mod reframework_stable;
 mod reframework_stage;
 
 pub use dlss5_release::{

@@ -16,6 +16,7 @@ pub(super) fn install_vulkan_layer(
     setup_path: &Path,
     game_exe: &Path,
     target_directory: &Path,
+    cancelled: &AtomicBool,
 ) -> Result<(), AppError> {
     if !crate::platform::is_elevated() {
         return Err(AppError::new(ErrorCode::AccessDenied).with(
@@ -34,7 +35,7 @@ pub(super) fn install_vulkan_layer(
         &arguments,
         Some(target_directory),
         Duration::from_secs(240),
-        &AtomicBool::new(false),
+        cancelled,
     )?;
     if result.timed_out {
         return Err(AppError::new(ErrorCode::OperationTimedOut)

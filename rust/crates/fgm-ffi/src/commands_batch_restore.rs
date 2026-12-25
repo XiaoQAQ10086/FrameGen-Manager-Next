@@ -1,5 +1,3 @@
-use std::ffi::c_char;
-
 use fgm_domain::error::AppError;
 use fgm_infra::deployment::{BatchRestoreService, BatchRestoreTarget};
 use serde::Deserialize;
@@ -7,7 +5,6 @@ use serde_json::{Value, json};
 
 use super::commands::{data_paths, log_event, parse};
 use super::commands_operation::{begin, finish_op};
-use super::execute_request;
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,16 +106,4 @@ pub(crate) fn execute(request: &str) -> Result<Value, AppError> {
         "rebootRequired": report.reboot_required,
         "cancelled": report.cancelled,
     }))
-}
-
-/// Lists all restorable game deployments and system-level modifications.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_batch_restore_inspect_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, inspect)
-}
-
-/// Serially restores a user-selected list of deployments and system items.
-#[unsafe(no_mangle)]
-pub extern "C" fn fgm_batch_restore_execute_json(request: *const u8, length: usize) -> *mut c_char {
-    execute_request(request, length, execute)
 }

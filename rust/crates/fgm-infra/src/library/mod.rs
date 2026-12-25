@@ -21,6 +21,7 @@ pub mod uninstall_game_scanner;
 pub mod xbox_game_scanner;
 
 mod cover_local;
+mod library_launch;
 mod steam_launcher;
 mod valve_key_values;
 

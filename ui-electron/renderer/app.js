@@ -102,7 +102,7 @@ function selectSection(section) {
   }
   const renderedAt = Number(host.dataset.renderedAt || 0);
   const currentModesVersion = String(state.modesVersion || 0);
-  const modeSection = section === 'frayxel' || section === 'sm' || section === 'dlss5' || section === 'anr';
+  const modeSection = section === 'frayxel' || section === 'smooth-motion' || section === 'dlss5' || section === 'anr';
   const modeVersionStale = modeSection && host.dataset.modesVersion !== currentModesVersion;
   const modeDirty = section === 'framegen' && state.modesDirty;
   if (modeDirty) {
@@ -133,11 +133,17 @@ function moveIndicator() {
   const active = $('.nav-item.active', nav);
   const indicator = $('.nav-indicator', nav);
   if (!active || !indicator) return;
-  indicator.style.left = `${active.offsetLeft}px`;
+  const firstPlacement = indicator.dataset.placed !== '1';
+  if (firstPlacement) indicator.style.transition = 'none';
+  indicator.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
   indicator.style.width = `${active.offsetWidth}px`;
-  indicator.style.top = `${active.offsetTop}px`;
-  indicator.style.bottom = 'auto';
   indicator.style.height = `${active.offsetHeight}px`;
+  if (firstPlacement) {
+    indicator.dataset.placed = '1';
+    requestAnimationFrame(() => {
+      indicator.style.transition = '';
+    });
+  }
   if (nav.scrollWidth > nav.clientWidth + 2) {
     const centered = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
     nav.scrollTo({ left: Math.max(0, centered), behavior: 'smooth' });
@@ -191,6 +197,7 @@ async function boot() {
       call('library.list'),
       call('settings.get'),
     ]);
+    state.version = version || '';
     if (version) $('#app-version').textContent = `v${version}`;
     state.settings = settingsReply.settings || {};
     document.documentElement.dataset.swRender = state.settings.softwareRendering ? '1' : '0';
@@ -209,7 +216,7 @@ async function boot() {
     perfMark('data-ready', { games: state.games.length });
   } catch (error) {
     console.error('boot failed', error);
-    toast(`加载失败：${error.message}`, 'error');
+    toast(t('refreshFailed', { reason: errorDetail(error) }), 'error');
   }
   applyChrome();
   const languageSelect = $('#lang-select');
@@ -266,7 +273,7 @@ async function boot() {
             if (framegenHost) framegenHost.dataset.renderedAt = '0';
           }
         })
-        .catch((error) => toast(`加载失败：${error.message}`, 'error'));
+        .catch((error) => toast(t('refreshFailed', { reason: errorDetail(error) }), 'error'));
     }, 120);
   });
 
@@ -282,7 +289,7 @@ $$('.nav-item').forEach((item) => item.addEventListener('click', () => selectSec
 $('#theme-toggle')?.addEventListener('click', async () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   state.settings = { ...state.settings, theme: next };
-  applyTheme(next);
+  applyTheme(next, { animate: true });
   try {
     await call('settings.set', state.settings);
   } catch (error) {
@@ -310,8 +317,9 @@ $('#lang-select').addEventListener('change', (event) => {
   document.documentElement.lang = value === 'en' ? 'en' : 'zh-CN';
   state.settings = { ...state.settings, language: value };
   call('settings.set', state.settings).catch(() => {});
-  for (const host of $$('.page-host')) {
+  for (const host of hosts.values()) {
     delete host.dataset.renderedAt;
+    host.dataset.ready = '';
   }
   applyChrome();
   import('./announcement.js').then(({ initAnnouncementBar }) => initAnnouncementBar()).catch(() => {});
@@ -346,7 +354,14 @@ document.addEventListener('visibilitychange', () => {
 });
 setTimeout(async () => {
   const { checkAssetUpdates } = await import('./assets.js');
-  await checkAssetUpdates();
+  if (await checkAssetUpdates()) {
+    if (state.section === 'framegen') {
+      state.modesDirty = false;
+      refresh({ modesOnly: true }).catch(() => {});
+    } else if (['frayxel', 'smooth-motion', 'dlss5', 'anr'].includes(state.section)) {
+      selectSection(state.section);
+    }
+  }
   setTimeout(async () => {
     const [{ autoCheckUpdate }, { autoCheckPackUpdates }] = await Promise.all([
       import('./update.js'),
@@ -381,7 +396,7 @@ boot().then(async () => {
     openDeployDialog(state.games[0], refresh);
   }
   if (params.get('perf') === '1' && params.get('perfnav') === '1') {
-    const pages = ['smooth-motion', 'dlss5', 'anr', 'assets', 'logs', 'about', 'donate', 'framegen'];
+    const pages = ['frayxel', 'smooth-motion', 'dlss5', 'anr', 'assets', 'logs', 'about', 'donate', 'framegen'];
     setTimeout(async () => {
       for (const section of pages) {
         selectSection(section);

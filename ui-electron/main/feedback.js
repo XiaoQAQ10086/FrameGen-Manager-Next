@@ -29,17 +29,29 @@ function registerFeedbackHandlers({ ipcMain, app, rootDir }) {
 
   function saveHistory(items) {
     const trimmed = items.slice(0, 30);
-    fs.mkdirSync(path.dirname(historyPath()), { recursive: true });
-    fs.writeFileSync(historyPath(), JSON.stringify(trimmed, null, 2));
+    const target = historyPath();
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const tmp = `${target}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2), 'utf8');
+    fs.renameSync(tmp, target);
   }
 
-  function sanitizedHistory() {
-    return loadHistory().map(({ id, time, summary, type, statusText, reply, lastReadReply, lastReadStatus }) => {
+  function sanitizedHistory(sourceItems) {
+    const list = Array.isArray(sourceItems) ? sourceItems : loadHistory();
+    return list.map(({ id, time, summary, type, statusText, reply, lastReadReply, lastReadStatus }) => {
+      const statusPending = !statusText || statusText === '待处理';
       const text = statusText || '待处理';
       const unread = (reply && reply !== (lastReadReply || ''))
         || (text === '已完成' && lastReadStatus !== '已完成');
       return {
-        id, time, summary, type, statusText: text, reply: reply || '', unread: Boolean(unread),
+        id,
+        time,
+        summary,
+        type,
+        statusText: text,
+        statusPending,
+        reply: reply || '',
+        unread: Boolean(unread),
       };
     });
   }
@@ -184,24 +196,28 @@ function registerFeedbackHandlers({ ipcMain, app, rootDir }) {
       }
       if (batch) {
         const byId = new Map(batch.filter((item) => item.ok).map((item) => [item.id, item]));
-        for (const item of items) {
+        // Re-read disk right before saving so feedback submitted/deleted while
+        // the remote fetch was in flight is never overwritten.
+        const fresh = loadHistory();
+        for (const item of fresh) {
           const remote = byId.get(item.id);
           if (remote) {
             item.statusText = remote.statusText || item.statusText;
             item.reply = remote.reply || '';
           }
         }
-        saveHistory(items);
+        saveHistory(fresh);
       }
     }
+    let latest = loadHistory();
     if (payload.markRead) {
-      for (const item of items) {
+      for (const item of latest) {
         item.lastReadReply = item.reply || '';
         item.lastReadStatus = item.statusText || '';
       }
-      saveHistory(items);
+      saveHistory(latest);
     }
-    const history = sanitizedHistory();
+    const history = sanitizedHistory(latest);
     return {
       ok: true,
       items: history,

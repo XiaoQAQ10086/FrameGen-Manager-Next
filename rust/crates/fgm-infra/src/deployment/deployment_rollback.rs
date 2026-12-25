@@ -4,7 +4,9 @@ use fgm_domain::deployment::DeployedFileRecord;
 
 use super::backup_store::BackupStore;
 use super::deployment_file::DeploymentFile;
-use super::deployment_support::{prune_empty_directories, transient_backup_relative};
+use super::deployment_support::{
+    clear_readonly, prune_empty_directories, transient_backup_relative,
+};
 
 pub(crate) fn rollback(
     planned: &[(DeploymentFile, PathBuf)],
@@ -22,6 +24,9 @@ pub(crate) fn rollback(
         let (_, target) = &planned[index];
         let record = &records[index];
         let transient = transient_backup_relative(&record.relative_path);
+        if target.exists() {
+            let _ = clear_readonly(target);
+        }
         if store
             .backup_file_path(backup_directory, &transient)
             .is_ok_and(|path| path.is_file())

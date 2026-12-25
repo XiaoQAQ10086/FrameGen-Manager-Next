@@ -111,7 +111,7 @@ pub(crate) fn frayxel_deploy(request: &str) -> Result<Value, AppError> {
         &app_version,
         &paths,
         &operation.cancelled,
-        None,
+        Some(operation.as_ref()),
     );
     finish_op(&operation);
     let report = result?;

@@ -7,46 +7,31 @@ const { pathToFileURL } = require('node:url');
 const errorFormatUrl = pathToFileURL(path.join(__dirname, '..', 'renderer', 'error-format.js')).href;
 const l10nUrl = pathToFileURL(path.join(__dirname, '..', 'renderer', 'l10n.js')).href;
 
-const ALL_RUST_ERROR_CODES = [
-  'Unknown',
-  'InvalidArgument',
-  'InvalidPath',
-  'UnsafePath',
-  'FileNotFound',
-  'FileLocked',
-  'GameRunning',
-  'GpuUnsupported',
-  'NetworkError',
-  'AccessDenied',
-  'Conflict',
-  'ManifestMissing',
-  'PackInvalid',
-  'PackNotFound',
-  'PackHashMismatch',
-  'InvalidPe',
-  'NvApiUnavailable',
-  'NvApiCallFailed',
-  'OperationCancelled',
-  'OperationTimedOut',
-  'UpdateNotFound',
-  'Internal',
-];
+function parseRustErrorCodes() {
+  const rustErrorSrc = fs.readFileSync(
+    path.resolve(__dirname, '..', '..', 'rust', 'crates', 'fgm-domain', 'src', 'error.rs'),
+    'utf8',
+  );
+  const block = rustErrorSrc.match(/pub enum ErrorCode\s*\{([\s\S]*?)\}/);
+  assert.ok(block, 'expected pub enum ErrorCode in fgm-domain/src/error.rs');
+  const codes = [];
+  for (const line of block[1].split(/\r?\n/)) {
+    const trimmed = line.replace(/\/\/.*$/, '').trim();
+    const match = trimmed.match(/^([A-Z][A-Za-z0-9]+)\s*,?$/);
+    if (match) codes.push(match[1]);
+  }
+  assert.ok(codes.length >= 20, `expected >= 20 ErrorCode variants, parsed ${codes.length}`);
+  return codes;
+}
 
 test('every Rust ErrorCode and Electron bridge code formats into non-raw localized text', async () => {
   const { formatErrorMessage } = await import(errorFormatUrl);
   const { setLanguage, t } = await import(l10nUrl);
 
-  const rustErrorSrc = fs.readFileSync(
-    path.resolve(__dirname, '..', '..', 'rust', 'crates', 'fgm-domain', 'src', 'error.rs'),
-    'utf8',
-  );
-  for (const code of ALL_RUST_ERROR_CODES) {
-    assert.match(rustErrorSrc, new RegExp(`\\b${code}\\b`), `expected ${code} in error.rs`);
-  }
-
+  const rustErrorCodes = parseRustErrorCodes();
   for (const locale of ['zh', 'en']) {
     setLanguage(locale);
-    for (const code of [...ALL_RUST_ERROR_CODES, 'BridgeError', 'ElevationCancelled', 'ElevationFailed']) {
+    for (const code of [...rustErrorCodes, 'BridgeError', 'ElevationCancelled', 'ElevationFailed']) {
       const msg = formatErrorMessage({
         command: 'deploy',
         payload: {},
@@ -138,4 +123,17 @@ test('formats FileNotFound, Conflict, AccessDenied and InvalidArgument context d
     t,
   });
   assert.match(minAppReq, /3\.0\.0/);
+
+  for (const [owner, expected] of [
+    ['smoothMotion', /Smooth Motion/],
+    ['reframework', /REFramework/],
+    ['other', /其他程序/],
+  ]) {
+    const msg = formatErrorMessage({
+      command: 'deploy',
+      error: { code: 'Conflict', context: [['owner', owner]] },
+      t,
+    });
+    assert.match(msg, expected, `expected localized owner label for ${owner}, got ${msg}`);
+  }
 });
