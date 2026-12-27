@@ -23,7 +23,10 @@ pub(crate) fn inspect() -> Result<Value, AppError> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApplyRequest {
+    #[serde(default)]
     adapter_index: usize,
+    #[serde(default)]
+    instance_path: Option<String>,
     preset: String,
     #[serde(default)]
     data_dir: Option<String>,
@@ -34,6 +37,7 @@ pub(crate) fn apply(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let index_str = request.adapter_index.to_string();
+    let requested_instance = request.instance_path.as_deref().unwrap_or("");
     let elevated_str = if fgm_infra::platform::is_elevated() {
         "true"
     } else {
@@ -45,11 +49,17 @@ pub(crate) fn apply(request: &str) -> Result<Value, AppError> {
         "gpu spoof apply start",
         &[
             ("adapterIndex", &index_str),
+            ("instance", requested_instance),
             ("preset", &request.preset),
             ("elevated", elevated_str),
         ],
     );
-    match GpuSpoofService::apply_audited(&paths, request.adapter_index, &request.preset) {
+    match GpuSpoofService::apply_audited_for(
+        &paths,
+        request.adapter_index,
+        request.instance_path.as_deref(),
+        &request.preset,
+    ) {
         Ok(outcome) => {
             let acl_used = if outcome.acl_used { "true" } else { "false" };
             let acl_err = outcome
@@ -100,7 +110,10 @@ pub(crate) fn apply(request: &str) -> Result<Value, AppError> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RestoreRequest {
+    #[serde(default)]
     adapter_index: usize,
+    #[serde(default)]
+    instance_path: Option<String>,
     mode: String,
     #[serde(default)]
     data_dir: Option<String>,
@@ -120,6 +133,7 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     paths.ensure_created()?;
     let index_str = request.adapter_index.to_string();
+    let requested_instance = request.instance_path.as_deref().unwrap_or("");
     let elevated_str = if fgm_infra::platform::is_elevated() {
         "true"
     } else {
@@ -131,11 +145,17 @@ pub(crate) fn restore(request: &str) -> Result<Value, AppError> {
         "gpu spoof restore start",
         &[
             ("adapterIndex", &index_str),
+            ("instance", requested_instance),
             ("mode", &request.mode),
             ("elevated", elevated_str),
         ],
     );
-    match GpuSpoofService::restore_audited(&paths, request.adapter_index, mode) {
+    match GpuSpoofService::restore_audited_for(
+        &paths,
+        request.adapter_index,
+        request.instance_path.as_deref(),
+        mode,
+    ) {
         Ok(outcome) => {
             let acl_used = if outcome.acl_used { "true" } else { "false" };
             let acl_err = outcome
@@ -197,6 +217,20 @@ fn error_reason(error: &AppError) -> &str {
 }
 
 fn inspection_reply(inspection: &GpuSpoofInspection) -> Value {
+    let applied = inspection.applied.as_ref().map(|manifest| {
+        let adapter_index = inspection.adapters.iter().position(|adapter| {
+            adapter
+                .instance_path
+                .eq_ignore_ascii_case(&manifest.instance_path)
+        });
+        json!({
+            "appliedName": manifest.applied_name,
+            "originalDeviceDesc": manifest.original_device_desc,
+            "driverName": manifest.driver_name,
+            "instancePath": manifest.instance_path,
+            "adapterIndex": adapter_index,
+        })
+    });
     json!({
         "ok": true,
         "elevated": inspection.elevated,
@@ -205,11 +239,7 @@ fn inspection_reply(inspection: &GpuSpoofInspection) -> Value {
             .collect::<Vec<Value>>(),
         "presets": inspection.presets,
         "liveName": inspection.live_name,
-        "applied": inspection.applied.as_ref().map(|manifest| json!({
-            "appliedName": manifest.applied_name,
-            "originalDeviceDesc": manifest.original_device_desc,
-            "driverName": manifest.driver_name,
-        })),
+        "applied": applied,
     })
 }
 
@@ -218,7 +248,9 @@ fn adapter_json(index: usize, adapter: &DisplayAdapter) -> Value {
         "index": index,
         "displayName": adapter.display_name,
         "driverName": adapter.driver_name,
+        "driverIndex": adapter.driver_index,
         "deviceDesc": adapter.device_desc,
         "instancePath": adapter.instance_path,
+        "dedicatedVramMb": adapter.dedicated_vram / (1024 * 1024),
     })
 }

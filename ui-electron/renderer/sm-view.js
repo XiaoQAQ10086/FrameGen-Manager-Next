@@ -1,5 +1,5 @@
 import { esc, folderIcon, githubIcon, hagsClass, hagsLabel, prettyPath, state, trashIcon } from './core.js';
-import { formatSmFpsCap, formatSmToggleKey } from './sm-modal.js';
+import { formatSmFpsCap } from './sm-modal.js';
 import { t } from './l10n.js';
 
 export const LEGACY_SM_REPO_URL = 'https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version';
@@ -85,7 +85,6 @@ export function renderSmGameCard(game, { status, mode }) {
   const opts = mode.smoothMotionOptions || {};
   const proxySlot = isDeployed ? (opts.proxySlot || 'version.dll') : '';
   const fpsBadge = isDeployed ? formatSmFpsCap(opts.sourceFpsCap || 'auto') : '';
-  const keyBadge = isDeployed ? formatSmToggleKey(opts.toggleKey || 'F11') : '';
   const installedVersion = mode.smoothMotionVersion || '';
   const cover = state.covers[game.id];
   const initial = game.name ? game.name.slice(0, 1) : '?';
@@ -102,7 +101,6 @@ export function renderSmGameCard(game, { status, mode }) {
             ${installedVersion ? `<span class="badge dim">${esc(installedVersion)}</span>` : ''}
             ${proxySlot ? `<span class="badge mode">${esc(proxySlot)}</span>` : ''}
             ${fpsBadge ? `<span class="badge dim">${esc(fpsBadge)}</span>` : ''}
-            ${keyBadge ? `<span class="badge dim">${esc(keyBadge)}</span>` : ''}
             ${showDriverBadge ? (drsEnabled ? `<span class="badge ok">${t('smDriverOn')}</span>` : `<span class="badge dim">${t('smDriverOff')}</span>`) : ''}
             ${framegenOn ? `<span class="badge danger">${t('smFrameGenConflict')}</span>` : ''}
             ${anrOn ? `<span class="badge danger">${t('anrConflict')}</span>` : ''}

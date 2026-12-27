@@ -11,4 +11,6 @@ pub struct DisplayAdapter {
     pub device_desc: String,
     /// Human readable name shown by Windows.
     pub display_name: String,
+    /// Dedicated VRAM in bytes from DXGI when matched, otherwise `0`.
+    pub dedicated_vram: u64,
 }

@@ -744,3 +744,118 @@ fn acl_guard_restore_now_succeeds_and_is_idempotent_on_drop() {
     let after = key.sddl();
     assert_eq!(normalize_sddl(&after), normalize_sddl(&before));
 }
+
+#[test]
+fn sorts_multi_nvidia_adapters_with_primary_high_vram_gpu_first() {
+    use super::display_adapter::DisplayAdapter;
+    use super::gpu_spoof_service::{resolve_adapter, sort_adapters_by_dxgi};
+    use crate::gpu::dxgi_probe::DxgiAdapter;
+
+    let secondary_path =
+        r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_1F08&SUBSYS_11111462&REV_A1\4&1111&0&0008";
+    let primary_path =
+        r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2204&SUBSYS_222210DE&REV_A1\4&2222&0&0009";
+    let mut adapters = vec![
+        DisplayAdapter {
+            instance_path: secondary_path.to_string(),
+            driver_index: "0001".to_string(),
+            driver_name: "NVIDIA GeForce RTX 2060".to_string(),
+            device_desc: "NVIDIA GeForce RTX 2060".to_string(),
+            display_name: "NVIDIA GeForce RTX 2060".to_string(),
+            dedicated_vram: 0,
+        },
+        DisplayAdapter {
+            instance_path: primary_path.to_string(),
+            driver_index: "0002".to_string(),
+            driver_name: "NVIDIA GeForce RTX 3090".to_string(),
+            device_desc: "NVIDIA GeForce RTX 3090".to_string(),
+            display_name: "NVIDIA GeForce RTX 3090".to_string(),
+            dedicated_vram: 0,
+        },
+    ];
+    let dxgi = vec![
+        DxgiAdapter {
+            vendor_id: 0x10DE,
+            device_id: 0x1F08,
+            subsys_id: 0x1111_1462,
+            revision: 0xA1,
+            name: "NVIDIA GeForce RTX 2060".to_string(),
+            dedicated_vram: 6 * 1024 * 1024 * 1024,
+        },
+        DxgiAdapter {
+            vendor_id: 0x10DE,
+            device_id: 0x2204,
+            subsys_id: 0x2222_10DE,
+            revision: 0xA1,
+            name: "NVIDIA GeForce RTX 3090".to_string(),
+            dedicated_vram: 24 * 1024 * 1024 * 1024,
+        },
+    ];
+
+    sort_adapters_by_dxgi(&mut adapters, &dxgi);
+
+    assert_eq!(adapters[0].driver_name, "NVIDIA GeForce RTX 3090");
+    assert_eq!(adapters[0].dedicated_vram, 24 * 1024 * 1024 * 1024);
+    assert_eq!(adapters[1].driver_name, "NVIDIA GeForce RTX 2060");
+    assert_eq!(adapters[1].dedicated_vram, 6 * 1024 * 1024 * 1024);
+
+    let (idx, matched) =
+        resolve_adapter(&adapters, 0, Some(&secondary_path.to_lowercase())).unwrap();
+    assert_eq!(idx, 1);
+    assert_eq!(matched.driver_name, "NVIDIA GeForce RTX 2060");
+}
+
+#[test]
+fn sorts_identical_dual_nvidia_adapters_by_dxgi_order_without_duplicate_claim() {
+    use super::display_adapter::DisplayAdapter;
+    use super::gpu_spoof_service::sort_adapters_by_dxgi;
+    use crate::gpu::dxgi_probe::DxgiAdapter;
+
+    let slot_a =
+        r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2484&SUBSYS_140A7377&REV_A1\4&1111&0&0008";
+    let slot_b =
+        r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_10DE&DEV_2484&SUBSYS_140A7377&REV_A1\4&2222&0&0009";
+    let mut adapters = vec![
+        DisplayAdapter {
+            instance_path: slot_b.to_string(),
+            driver_index: "0002".to_string(),
+            driver_name: "NVIDIA GeForce RTX 3070".to_string(),
+            device_desc: "NVIDIA GeForce RTX 3070".to_string(),
+            display_name: "NVIDIA GeForce RTX 3070".to_string(),
+            dedicated_vram: 0,
+        },
+        DisplayAdapter {
+            instance_path: slot_a.to_string(),
+            driver_index: "0001".to_string(),
+            driver_name: "NVIDIA GeForce RTX 3070".to_string(),
+            device_desc: "NVIDIA GeForce RTX 3070".to_string(),
+            display_name: "NVIDIA GeForce RTX 3070".to_string(),
+            dedicated_vram: 0,
+        },
+    ];
+    let dxgi = vec![
+        DxgiAdapter {
+            vendor_id: 0x10DE,
+            device_id: 0x2484,
+            subsys_id: 0x140A_7377,
+            revision: 0xA1,
+            name: "NVIDIA GeForce RTX 3070".to_string(),
+            dedicated_vram: 8 * 1024 * 1024 * 1024,
+        },
+        DxgiAdapter {
+            vendor_id: 0x10DE,
+            device_id: 0x2484,
+            subsys_id: 0x140A_7377,
+            revision: 0xA1,
+            name: "NVIDIA GeForce RTX 3070".to_string(),
+            dedicated_vram: 8 * 1024 * 1024 * 1024,
+        },
+    ];
+
+    sort_adapters_by_dxgi(&mut adapters, &dxgi);
+
+    assert_eq!(adapters[0].dedicated_vram, 8 * 1024 * 1024 * 1024);
+    assert_eq!(adapters[1].dedicated_vram, 8 * 1024 * 1024 * 1024);
+    assert_eq!(adapters[0].instance_path, slot_a);
+    assert_eq!(adapters[1].instance_path, slot_b);
+}

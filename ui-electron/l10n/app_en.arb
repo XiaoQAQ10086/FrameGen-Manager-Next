@@ -276,6 +276,7 @@
   "gpuSpoofAdminChip": "Admin required",
   "gpuSpoofNoAdapter": "No modifiable NVIDIA display adapter was found.",
   "gpuSpoofAdapter": "Display adapter",
+  "gpuSpoofTargetAdapter": "Target GPU",
   "gpuSpoofTarget": "Target model",
   "gpuSpoofApply": "Apply spoof",
   "gpuSpoofApplied": "Current spoof: {name}",
@@ -286,11 +287,38 @@
       }
     }
   },
+  "gpuSpoofOtherAdapterApplied": "Another GPU ({name}) is currently spoofed. Restore it before spoofing a different adapter.",
+  "@gpuSpoofOtherAdapterApplied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "gpuSpoofRestoreDriver": "Restore driver name",
+  "gpuSpoofRestoreNamed": "Restore spoofed GPU ({name})",
+  "@gpuSpoofRestoreNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "gpuSpoofRestoreBackup": "Restore original value",
   "gpuSpoofConfirm": "Change the adapter DeviceDesc name to {name}? The original value is backed up first, and driver class/video keys are left untouched.",
   "@gpuSpoofConfirm": {
     "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "gpuSpoofConfirmAdapter": "Change the DeviceDesc name of \"{adapter}\" to {name}? The original value is backed up first, and driver class/video keys are left untouched.",
+  "@gpuSpoofConfirmAdapter": {
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
       "name": {
         "type": "String"
       }

@@ -1,16 +1,9 @@
 import { $, call, esc, hideProgress, prettyPath, showProgress, state, toast } from './core.js';
-import { hotkeyLabel, keyToVirtualKey } from './dlss5-hotkey.js';
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 
 const PROXY_SLOTS = ['version.dll', 'winmm.dll', 'dinput8.dll', 'd3d11.dll', 'dsound.dll'];
 const FPS_PRESETS = ['auto', '0', '60', '72', '90', '120'];
-
-const VK_TO_NAMED = {
-  0x70: 'F1', 0x71: 'F2', 0x72: 'F3', 0x73: 'F4', 0x74: 'F5', 0x75: 'F6',
-  0x76: 'F7', 0x77: 'F8', 0x78: 'F9', 0x79: 'F10', 0x7A: 'F11', 0x7B: 'F12',
-  0x2D: 'INSERT', 0x24: 'HOME', 0x23: 'END', 0x21: 'PGUP', 0x22: 'PGDN',
-};
 
 function slotOwnerLabel(owner) {
   return {
@@ -21,17 +14,6 @@ function slotOwnerLabel(owner) {
     reframework: 'REFramework',
     other: t('deploySlotOccupiedOther'),
   }[owner] || owner;
-}
-
-export function formatSmToggleKey(raw) {
-  const str = String(raw ?? 'F11').trim();
-  if (!str) return 'F11';
-  if (str === '0' || str === '-1') return t('frayxelShortcutDisabled');
-  if (str.toLowerCase().startsWith('0x')) {
-    const vk = Number.parseInt(str.slice(2), 16);
-    if (Number.isFinite(vk) && vk > 0) return VK_TO_NAMED[vk] || hotkeyLabel(vk);
-  }
-  return str.toUpperCase();
 }
 
 export function formatSmFpsCap(raw) {
@@ -76,7 +58,7 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
   const isPresetCap = FPS_PRESETS.includes(normalizedCap);
   const initialFpsSelect = isPresetCap ? normalizedCap : 'custom';
   const initialCustomFps = isPresetCap ? '60' : (normalizedCap || '60');
-  let currentToggleKey = String(saved.toggleKey || 'F11').trim() || 'F11';
+  const preservedToggleKey = isEdit && saved.toggleKey ? String(saved.toggleKey).trim() : undefined;
   const initialLogging = saved.logging === '1' || saved.logging === true ? '1' : '0';
 
   const autoPrefix = t('deployAutoTag');
@@ -92,7 +74,6 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
     return `<option value="${esc(slot)}"${selected}${disabled}>${esc(label)}</option>`;
   }).join('');
 
-  let stopRecording = null;
   const cover = state.covers[game.id];
   const { overlay, close } = openModal({
     html: `
@@ -132,12 +113,6 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
               <input class="input${initialFpsSelect === 'custom' ? '' : ' hidden'}" data-field="fps-custom" type="number" min="15" max="1000" step="1" value="${esc(initialCustomFps)}" style="width:92px;" aria-label="${esc(t('smFpsCapCustom'))}">
             </div>
           </label>
-          <label><span>${esc(t('smToggleKeyLabel'))}</span>
-            <div style="display:flex;align-items:center;gap:8px;justify-content:flex-start;">
-              <b class="badge" data-role="hotkey-badge">${esc(formatSmToggleKey(currentToggleKey))}</b>
-              <button class="btn small" data-action="record-key" type="button">${esc(t('frayxelRecordShortcut'))}</button>
-            </div>
-          </label>
           <label><span>${esc(t('smLoggingLabel'))}</span>
             <div class="select-wrap">
               <select data-field="logging">
@@ -155,57 +130,15 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
           </div>
         </footer>
       </section>`,
-    onClose: () => {
-      if (stopRecording) stopRecording();
-    },
   });
 
   const fpsSelect = $('[data-field="fps-preset"]', overlay);
   const fpsCustom = $('[data-field="fps-custom"]', overlay);
-  const badge = $('[data-role="hotkey-badge"]', overlay);
-  const recordBtn = $('[data-action="record-key"]', overlay);
 
   fpsSelect.onchange = () => {
     const custom = fpsSelect.value === 'custom';
     fpsCustom.classList.toggle('hidden', !custom);
     if (custom) fpsCustom.focus();
-  };
-
-  const syncHotkey = () => {
-    badge.textContent = formatSmToggleKey(currentToggleKey);
-  };
-
-  recordBtn.onclick = () => {
-    if (stopRecording) {
-      stopRecording();
-      return;
-    }
-    recordBtn.textContent = t('dlss5Recording');
-    recordBtn.disabled = true;
-    const onKeyDown = (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      if (event.key === 'Escape') {
-        stopRecording?.();
-        return;
-      }
-      const vk = keyToVirtualKey(event);
-      stopRecording?.();
-      if (!vk) {
-        toast(t('smUnknown'), 'warn');
-        return;
-      }
-      currentToggleKey = VK_TO_NAMED[vk] || `0x${vk.toString(16).toUpperCase().padStart(2, '0')}`;
-      syncHotkey();
-    };
-    stopRecording = () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      stopRecording = null;
-      recordBtn.textContent = t('frayxelRecordShortcut');
-      recordBtn.disabled = false;
-    };
-    window.addEventListener('keydown', onKeyDown, true);
   };
 
   overlay.querySelectorAll('[data-close]').forEach((btn) => {
@@ -215,7 +148,6 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
   let submitting = false;
   $('[data-submit]', overlay).onclick = async () => {
     if (submitting) return;
-    stopRecording?.();
     let sourceFpsCap = fpsSelect.value;
     if (sourceFpsCap === 'custom') {
       const parsed = Number.parseInt(String(fpsCustom.value || '').trim(), 10);
@@ -238,7 +170,7 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
           exePath: game.renderExe || undefined,
           targetDir: game.targetDirectory,
           sourceFpsCap,
-          toggleKey: currentToggleKey,
+          toggleKey: preservedToggleKey,
           logging,
         });
         await onChanged?.();
@@ -250,7 +182,6 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
           targetDir: game.targetDirectory,
           proxySlot: chosenProxy,
           sourceFpsCap,
-          toggleKey: currentToggleKey,
           logging,
         });
         await onChanged?.();

@@ -200,6 +200,7 @@ mod tests {
             driver_name: "NVIDIA GeForce RTX 3070".to_string(),
             device_desc: "@oem23.inf,%nvidia_dev.2484%;NVIDIA GeForce RTX 3070".to_string(),
             display_name: "NVIDIA GeForce RTX 3070".to_string(),
+            dedicated_vram: 0,
         }
     }
 

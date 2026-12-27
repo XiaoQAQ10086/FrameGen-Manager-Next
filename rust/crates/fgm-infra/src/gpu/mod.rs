@@ -1,4 +1,4 @@
-mod dxgi_probe;
+pub(crate) mod dxgi_probe;
 pub mod gpu_detector;
 pub mod gpu_info;
 pub mod hags;

@@ -5,7 +5,9 @@ import {
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
-import { framegenPrimaryActionMeta } from './framegen-state.js';
+import {
+  formatSpoofAdapterLabel, framegenPrimaryActionMeta, resolveSpoofPanelState,
+} from './framegen-state.js';
 
 export function renderFramegen({ preserveScroll = false, root = null } = {}) {
   if (state.section !== 'framegen') return;
@@ -126,25 +128,40 @@ function renderSpoofPanel() {
     panel.innerHTML = `<div class="ctitle">${t('gpuSpoofTitle')}</div><div class="hint">${t('libraryStatusLoading')}</div>`;
     return;
   }
-  const adapters = spoof.adapters || [];
-  const adapter = adapters[0] || {};
-  const applied = spoof.applied || null;
-  const current = applied?.appliedName || spoof.liveName || adapter.displayName || '—';
-  // Applying a spoof rewrites the display-class DriverDesc. The manifest keeps
-  // the real driver record, so show that instead of the spoofed registry value.
-  const driver = applied?.driverName || applied?.originalDeviceDesc || adapter.driverName || '—';
+  const viewState = resolveSpoofPanelState(spoof, selectedSpoofInstance);
+  selectedSpoofInstance = viewState.selectedInstancePath;
   const presets = spoof.presets || [];
-  const hasAdapter = adapters.length > 0;
+  const chosenPreset = presets.includes(selectedSpoofPreset) ? selectedSpoofPreset : (presets[0] || '');
+  const adapterPicker = viewState.isMultiGpu
+    ? `<div class="spoof-adapter-picker">
+      <span class="hint">${t('gpuSpoofTargetAdapter')}</span>
+      <select data-role="spoof-adapter">${viewState.adapters.map((item) => {
+        const selected = item.instancePath === viewState.selectedInstancePath ? ' selected' : '';
+        return `<option value="${esc(item.instancePath)}"${selected}>${esc(formatSpoofAdapterLabel(item, viewState.adapters))}</option>`;
+      }).join('')}</select>
+    </div>`
+    : '';
+  const otherWarning = viewState.otherAdapterSpoofed
+    ? `<p class="hint spoof-other-hint">${esc(t('gpuSpoofOtherAdapterApplied', { name: viewState.appliedLabel }))}</p>`
+    : '';
+  const restoreLabel = viewState.otherAdapterSpoofed && viewState.appliedLabel
+    ? t('gpuSpoofRestoreNamed', { name: viewState.appliedLabel })
+    : t('gpuSpoofRestoreDriver');
+  const applyDisabledTitle = !viewState.hasAdapter
+    ? t('gpuSpoofNoAdapter')
+    : (viewState.otherAdapterSpoofed ? t('gpuSpoofOtherAdapterApplied', { name: viewState.appliedLabel }) : '');
   panel.innerHTML = `
     <div class="ctitle">${t('gpuSpoofTitle')}</div>
-    <div class="kv2 spoof-name"><span>${t('gpuSpoofCurrent')}</span><b class="badge" title="${esc(current)}">${esc(current)}</b></div>
-    <div class="kv2 spoof-name"><span>${t('gpuSpoofDriverRecord')}</span><b class="badge" title="${esc(driver)}">${esc(driver)}</b></div>
-    <p class="hint">${hasAdapter ? t('gpuSpoofAdminWarning') : t('gpuSpoofNoAdapter')}</p>
+    ${adapterPicker}
+    <div class="kv2 spoof-name"><span>${t('gpuSpoofCurrent')}</span><b class="badge" title="${esc(viewState.current)}">${esc(viewState.current)}</b></div>
+    <div class="kv2 spoof-name"><span>${t('gpuSpoofDriverRecord')}</span><b class="badge" title="${esc(viewState.driver)}">${esc(viewState.driver)}</b></div>
+    ${otherWarning}
+    <p class="hint">${viewState.hasAdapter ? t('gpuSpoofAdminWarning') : t('gpuSpoofNoAdapter')}</p>
     <div class="spoof-picker">
-      <select data-role="spoof-preset" ${hasAdapter ? '' : 'disabled'}>${presets.map((preset) => `<option value="${esc(preset)}">${esc(preset)}</option>`).join('')}</select>
-      <button class="btn primary wide" data-action="spoof-apply" type="button" ${hasAdapter ? '' : `disabled title="${esc(t('gpuSpoofNoAdapter'))}"`}>${t('gpuSpoofApply')}</button>
+      <select data-role="spoof-preset" ${viewState.canApply ? '' : 'disabled'}>${presets.map((preset) => `<option value="${esc(preset)}"${preset === chosenPreset ? ' selected' : ''}>${esc(preset)}</option>`).join('')}</select>
+      <button class="btn primary wide" data-action="spoof-apply" type="button" ${viewState.canApply ? '' : `disabled title="${esc(applyDisabledTitle)}"`}>${t('gpuSpoofApply')}</button>
     </div>
-    <button class="btn wide" data-action="spoof-restore" type="button" ${applied ? '' : 'disabled'}>${t('gpuSpoofRestoreDriver')}</button>`;
+    <button class="btn wide" data-action="spoof-restore" type="button" ${viewState.applied ? '' : 'disabled'}>${esc(restoreLabel)}</button>`;
 }
 
 function renderAssetsPanel() {
@@ -232,6 +249,16 @@ function gameById(id) {
 }
 
 function bindFramegenActions(view = $('.page-host') || $('#view')) {
+  view.onchange = (event) => {
+    const role = event.target?.dataset?.role;
+    if (role === 'spoof-adapter') {
+      selectedSpoofInstance = event.target.value || '';
+      renderSpoofPanel();
+      requestAnimationFrame(() => fitText(view, '.spoof-name .badge'));
+    } else if (role === 'spoof-preset') {
+      selectedSpoofPreset = event.target.value || '';
+    }
+  };
   view.onclick = async (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;
@@ -275,9 +302,13 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         await applySpoof();
       } else if (action === 'spoof-restore') {
         if (spoofBusy) return;
+        const { restoreTarget } = resolveSpoofPanelState(state.spoof, selectedSpoofInstance);
+        if (!restoreTarget) return;
         spoofBusy = true;
         try {
-          await call('gpuSpoof.restore', { adapterIndex: 0, mode: 'backup' });
+          const payload = { adapterIndex: restoreTarget.index, mode: 'backup' };
+          if (restoreTarget.instancePath) payload.instancePath = restoreTarget.instancePath;
+          await call('gpuSpoof.restore', payload);
           toast(t('spoofRestoredToast'));
           await refresh();
         } finally {
@@ -298,21 +329,32 @@ export async function scan({ silent = false } = {}) {
 }
 
 let spoofBusy = false;
+let selectedSpoofInstance = '';
+let selectedSpoofPreset = '';
 
 async function applySpoof() {
   if (spoofBusy) return;
   const preset = $('[data-role="spoof-preset"]')?.value;
   if (!preset) return;
+  const viewState = resolveSpoofPanelState(state.spoof, selectedSpoofInstance);
+  if (!viewState.canApply || !viewState.selectedAdapter) return;
+  const confirmMessage = viewState.isMultiGpu
+    ? t('gpuSpoofConfirmAdapter', { adapter: viewState.selectedLabel, name: preset })
+    : t('gpuSpoofConfirm', { name: preset });
   if (!(await confirmAction({
     title: t('gpuSpoofApply'),
-    body: `${t('gpuSpoofConfirm', { name: preset })} ${t('gpuSpoofAdminWarning')}`,
+    body: `${confirmMessage} ${t('gpuSpoofAdminWarning')}`,
     confirmLabel: t('gpuSpoofApply'),
     cancelLabel: t('cancel'),
     danger: true,
   }))) return;
   spoofBusy = true;
   try {
-    await call('gpuSpoof.apply', { adapterIndex: 0, preset });
+    await call('gpuSpoof.apply', {
+      adapterIndex: viewState.selectedAdapter.index,
+      instancePath: viewState.selectedAdapter.instancePath,
+      preset,
+    });
     toast(t('spoofAppliedToast'));
     await refresh();
   } finally {

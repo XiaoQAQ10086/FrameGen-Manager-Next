@@ -1,8 +1,11 @@
+use std::cmp::Reverse;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fgm_domain::error::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
+use crate::gpu::dxgi_probe::{DxgiAdapter, enumerate_dxgi_adapters};
+use crate::gpu::live_adapter::{VENDOR_NVIDIA, parse_pci_ids};
 use crate::paths::AppPaths;
 
 use super::display_adapter::DisplayAdapter;
@@ -76,6 +79,15 @@ impl GpuSpoofService {
         adapter_index: usize,
         preset: &str,
     ) -> Result<GpuSpoofOutcome, AppError> {
+        Self::apply_audited_for(paths, adapter_index, None, preset)
+    }
+
+    pub fn apply_audited_for(
+        paths: &AppPaths,
+        adapter_index: usize,
+        instance_path: Option<&str>,
+        preset: &str,
+    ) -> Result<GpuSpoofOutcome, AppError> {
         require_admin()?;
         let preset = PRESETS
             .iter()
@@ -86,9 +98,7 @@ impl GpuSpoofService {
                     .with("reason", "the adapter name is not whitelisted")
             })?;
         let adapters = enumerate()?;
-        let adapter = adapters.get(adapter_index).ok_or_else(|| {
-            AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
-        })?;
+        let (_, adapter) = resolve_adapter(&adapters, adapter_index, instance_path)?;
 
         let (previous_manifest, _) = reconcile_manifest(paths, &adapters)?;
         let from_value = adapter.device_desc.clone();
@@ -165,11 +175,18 @@ impl GpuSpoofService {
         adapter_index: usize,
         mode: GpuRestoreMode,
     ) -> Result<GpuSpoofOutcome, AppError> {
+        Self::restore_audited_for(paths, adapter_index, None, mode)
+    }
+
+    pub fn restore_audited_for(
+        paths: &AppPaths,
+        adapter_index: usize,
+        instance_path: Option<&str>,
+        mode: GpuRestoreMode,
+    ) -> Result<GpuSpoofOutcome, AppError> {
         require_admin()?;
         let adapters = enumerate()?;
-        let adapter = adapters.get(adapter_index).ok_or_else(|| {
-            AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
-        })?;
+        let (_, adapter) = resolve_adapter(&adapters, adapter_index, instance_path)?;
         let (manifest_opt, stale_cleared) = reconcile_manifest(paths, &adapters)?;
         let manifest = match manifest_opt {
             Some(manifest) => manifest,
@@ -300,11 +317,107 @@ pub(crate) fn enumerate() -> Result<Vec<DisplayAdapter>, AppError> {
                 driver_name,
                 device_desc,
                 display_name: display,
+                dedicated_vram: 0,
             });
         }
     }
-    adapters.sort_by(|left, right| left.instance_path.cmp(&right.instance_path));
+    let dxgi = enumerate_dxgi_adapters();
+    sort_adapters_by_dxgi(&mut adapters, &dxgi);
     Ok(adapters)
+}
+
+pub(crate) fn resolve_adapter<'a>(
+    adapters: &'a [DisplayAdapter],
+    adapter_index: usize,
+    instance_path: Option<&str>,
+) -> Result<(usize, &'a DisplayAdapter), AppError> {
+    if let Some(target) = instance_path
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return adapters
+            .iter()
+            .enumerate()
+            .find(|(_, adapter)| adapter.instance_path.eq_ignore_ascii_case(target))
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
+            });
+    }
+    adapters
+        .get(adapter_index)
+        .map(|adapter| (adapter_index, adapter))
+        .ok_or_else(|| {
+            AppError::new(ErrorCode::InvalidArgument).with("reason", "no such display adapter")
+        })
+}
+
+/// Orders NVIDIA adapters so the primary gaming GPU comes first instead of
+/// relying on arbitrary PCI registry key lexicographical order.
+/// Priority: larger dedicated VRAM first, then earlier DXGI output order,
+/// then deterministic PCI instance path order.
+pub(crate) fn sort_adapters_by_dxgi(adapters: &mut [DisplayAdapter], dxgi: &[DxgiAdapter]) {
+    adapters.sort_by(|left, right| left.instance_path.cmp(&right.instance_path));
+    let nvidia_dxgi: Vec<(usize, &DxgiAdapter)> = dxgi
+        .iter()
+        .enumerate()
+        .filter(|(_, card)| card.vendor_id == VENDOR_NVIDIA)
+        .collect();
+    let mut used = vec![false; nvidia_dxgi.len()];
+    let mut ranks = vec![usize::MAX; adapters.len()];
+    let parsed: Vec<Option<(u32, u32, u32, u32)>> = adapters
+        .iter()
+        .map(|adapter| parse_instance_pci_ids(&adapter.instance_path))
+        .collect();
+
+    for pass in 0..3 {
+        for (idx, adapter) in adapters.iter_mut().enumerate() {
+            if ranks[idx] != usize::MAX {
+                continue;
+            }
+            let Some((ven, dev, subsys, rev)) = parsed[idx] else {
+                continue;
+            };
+            let matched = nvidia_dxgi.iter().enumerate().find(|(pos, (_, card))| {
+                !used[*pos]
+                    && card.vendor_id == ven
+                    && card.device_id == dev
+                    && match pass {
+                        0 => card.subsys_id == subsys && card.revision == rev,
+                        1 => card.subsys_id == subsys,
+                        _ => true,
+                    }
+            });
+            if let Some((pos, (dxgi_index, card))) = matched {
+                used[pos] = true;
+                ranks[idx] = *dxgi_index;
+                adapter.dedicated_vram = card.dedicated_vram;
+            }
+        }
+    }
+
+    let mut indexed: Vec<(usize, DisplayAdapter)> = adapters.iter().cloned().enumerate().collect();
+    indexed.sort_by(|(li, left), (ri, right)| {
+        Reverse(left.dedicated_vram)
+            .cmp(&Reverse(right.dedicated_vram))
+            .then_with(|| ranks[*li].cmp(&ranks[*ri]))
+            .then_with(|| left.instance_path.cmp(&right.instance_path))
+    });
+    for (slot, (_, adapter)) in adapters.iter_mut().zip(indexed) {
+        *slot = adapter;
+    }
+}
+
+fn parse_instance_pci_ids(instance_path: &str) -> Option<(u32, u32, u32, u32)> {
+    let prefix = r"SYSTEM\CurrentControlSet\Enum\PCI\";
+    let tail = if instance_path.len() >= prefix.len()
+        && instance_path[..prefix.len()].eq_ignore_ascii_case(prefix)
+    {
+        &instance_path[prefix.len()..]
+    } else {
+        instance_path
+    };
+    let hardware_segment = tail.split_once('\\').map_or(tail, |(segment, _)| segment);
+    parse_pci_ids(hardware_segment)
 }
 
 fn require_admin() -> Result<(), AppError> {

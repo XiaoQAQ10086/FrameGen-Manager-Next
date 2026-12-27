@@ -103,6 +103,11 @@ fn inspect_manifest(
 
         match hash_file(&target) {
             Ok(hash) if hash.eq_ignore_ascii_case(&record.sha256) => {}
+            Ok(_) if is_runtime_config(record) => {
+                // Plugins such as ReShade (`ReShade.ini`) and OptiScaler
+                // (`OptiScaler.ini`) legitimately rewrite their INI files at
+                // runtime; treat them as healthy while still checking binaries.
+            }
             Ok(_) => {
                 conflicts += 1;
                 details.push(format!("{}: modified", record.relative_path));
@@ -182,6 +187,11 @@ fn inspect_without_manifest(
         details,
         options: None,
     })
+}
+
+fn is_runtime_config(record: &fgm_domain::deployment::DeployedFileRecord) -> bool {
+    record.role.eq_ignore_ascii_case("config")
+        || record.relative_path.to_ascii_lowercase().ends_with(".ini")
 }
 
 fn first_reason(error: &AppError) -> &str {

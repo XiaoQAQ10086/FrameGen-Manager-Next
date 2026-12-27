@@ -87,3 +87,8 @@
   - **死锁根因**：当用户应用过显卡名称伪装后，因驱动更新或 PCI 重新枚举导致显卡注册表实例路径变更（旧 `Enum\PCI\...\<instance>` 不再存在或变为幽灵设备），旧的 `state/gpu-name/manifest.json` 仍指向失效实例，使应用伪装报 `Conflict`、恢复显卡名报 `InvalidArgument`。
   - **自动对账与归档自愈**：`gpu_spoof_manifest::reconcile_manifest` 在 `inspect`、`apply_audited` 与 `restore_audited` 入口统一校对活跃 NVIDIA 适配器（路径大小写不敏感匹配）。若记录实例既不在活跃适配器中，且（注册表键已不存在 **或** 当前已枚举到其他活跃 NVIDIA 适配器），则将旧备份原子归档为 `state/gpu-name/manifest.stale.json`、移除 `manifest.json`、刷新 GPU 缓存并写入英文结构化日志 `gpu spoof stale manifest cleared`；多卡同时活跃时仍严格保留跨卡冲突保护，无活跃适配器且注册表键仍在时（如安全模式/临时禁用）亦保留备份不误删。
   - **回归测试**：`gpu_spoof_manifest::tests` 覆盖实例路径变更自愈、C# 2.x 旧备份升级后失效实例自愈、大小写不敏感匹配、多卡冲突保护、以及安全模式无活跃适配器但键仍存在时的备份保留。
+- 2026-12-27 多显卡（双 N 卡）主卡优先排序、选卡界面与 `instancePath` 精准定位：
+  - **问题根因**：旧版 `enumerate()` 仅按 `Enum\PCI` 实例路径字母序排序，且前端硬编码 `adapterIndex: 0`，双 N 卡系统中副卡（如较小设备 ID 或靠前槽位）可能排在下标 `0` 导致误伪装副卡。
+  - **后端排序与精确寻址**：`gpu_spoof_service::sort_adapters_by_dxgi` 结合 `dxgi_probe::enumerate_dxgi_adapters()` 按 `dedicated_vram` 降序、DXGI 输出顺位升序、`instance_path` 字典序排序，确保高性能游戏主卡默认位于下标 `0`；`apply_audited_for` / `restore_audited_for` 与 `gpuSpoof.apply` / `gpuSpoof.restore` 支持可选 `instancePath` 大小写不敏感精确匹配（向下兼容仅传 `adapterIndex` 的旧调用）；`gpuSpoof.inspect` 透出每张卡的 `driverIndex` / `dedicatedVramMb` 以及 `applied.instancePath` / `applied.adapterIndex`。
+  - **前端多卡选择器与升级兼容**：单卡用户界面不变；检测到 ≥ 2 张 NVIDIA 适配器时在「显卡型号伪装」卡片展示「目标显卡」下拉框（附带显存大小，同名双卡附 `#driverIndex` 区分），应用前确认弹窗明确写出目标显卡名称。若旧版本升级前已误伪装副卡，打开面板时自动聚焦该已伪装适配器，切到另一张卡时禁用应用并提示先还原，还原按钮始终按 `applied.instancePath` 精准还原对应显卡。
+  - **回归测试**：Rust `gpu_spoof_tests` 覆盖异构双 N 卡主卡优先排序、同型号双卡无重复认领排序与 `instancePath` 解析；Electron `framegen-spoof-state.test.js` 覆盖多卡默认选主卡、同名卡区分、旧版已伪装副卡自动聚焦与精准还原、跨卡切换冲突提示。

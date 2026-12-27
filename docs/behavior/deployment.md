@@ -61,7 +61,7 @@ manifest 状态：`Installing → Installed / RolledBack / Partial`，还原后 
   - 冲突为空时按 manifest 删除 `ownedDirectories`（递归），失败写入 warnings
   - 冲突为空时删除 manifest；否则标记 `partial`
 - `fgm-infra/src/deployment/deployment_inspector.rs`：`DeploymentInspector::inspect`
-  - 有 manifest：逐文件比对哈希；修改 → `Conflict`，缺失 → `Partial`，pack 版本不同 → `Outdated`，否则 `Installed`
+  - 有 manifest：逐文件比对哈希；二进制/静态文件修改 → `Conflict`，缺失 → `Partial`，pack 版本不同 → `Outdated`，否则 `Installed`；`role=config` / `*.ini` 配置文件（如 `ReShade.ini`、`OptiScaler.ini`）允许游戏/插件运行期回写内容而不误报 `Conflict`（文件缺失仍报 `Partial`，卸载仍按 `DeploymentEngine::restore_with_options` 策略保护）
   - 无 manifest：提供 pack 时按 pack 文件表匹配，命中 → `InstalledWithoutManifest`
   - 只读，不修改目标或备份
 - `fgm-infra/src/fs/`：`AtomicFile`、`DeploymentKey`、`TargetLock`（见 [filesystem-primitives.md](filesystem-primitives.md)）

@@ -28,6 +28,50 @@ fn inspect_reports_installed_then_conflict_and_partial() {
 }
 
 #[test]
+fn inspect_tolerates_runtime_modified_ini_configs_but_flags_missing_or_binary_changes() {
+    let fixture = Fixture::new("inspect-runtime-ini");
+    let mut files = fixture.files();
+    let ini = b"[GENERAL]\r\nPerformanceMode=0\r\n".to_vec();
+    files.push(DeploymentFile {
+        relative_path: "ReShade.ini".to_string(),
+        source: None,
+        content: Some(ini.clone()),
+        sha256: fgm_infra::hashing::sha256_hex(&ini),
+        size: ini.len() as i64,
+        role: "config".to_string(),
+    });
+    DeploymentEngine::apply(
+        &files,
+        &fixture.target,
+        "test.family",
+        "test.pack",
+        "1.0.0",
+        &BTreeMap::new(),
+        &[],
+        None,
+        &fixture.backups,
+        &fixture.locks,
+        &AtomicBool::new(false),
+        None,
+    )
+    .unwrap();
+
+    // Runtime rewrite by ReShade / OptiScaler must not falsely report Conflict.
+    fs::write(
+        fixture.target.join("ReShade.ini"),
+        b"[GENERAL]\r\nPerformanceMode=1\r\nCurrentPresetPath=ReShadePreset.ini\r\n",
+    )
+    .unwrap();
+    let after_runtime_edit = fixture.inspect(None).unwrap();
+    assert_eq!(after_runtime_edit.state, DeploymentState::Installed);
+
+    // Deleting the config still reports Partial.
+    fs::remove_file(fixture.target.join("ReShade.ini")).unwrap();
+    let after_delete = fixture.inspect(None).unwrap();
+    assert_eq!(after_delete.state, DeploymentState::Partial);
+}
+
+#[test]
 fn inspect_reports_outdated_when_the_pack_version_changes() {
     let fixture = Fixture::new("inspect-outdated");
     fixture.deploy();
