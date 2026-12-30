@@ -811,5 +811,18 @@
   "smLoggingOn": "开启（生成 nvsmooth30.log）",
   "smSavingConfig": "正在保存 Smooth Motion 配置…",
   "smConfigSaved": "Smooth Motion 配置已保存。",
-  "smRestoreConfirm": "确定还原并彻底清理「{game}」的 Smooth Motion 组件、配置与日志吗？部署前原有同名文件将自动恢复。"
+  "smRestoreConfirm": "确定还原并彻底清理「{game}」的 Smooth Motion 组件、配置与日志吗？部署前原有同名文件将自动恢复。",
+  "newYear2027BadgeTooltip": "查看 2027 跨年贺卡",
+  "newYear2027Kicker": "HELLO 2027 · 元旦限定",
+  "newYear2027Subtitle": "帧率拉满，快乐翻倍",
+  "newYear2027StatGpu": "主力显卡",
+  "newYear2027StatGames": "游戏库",
+  "newYear2027StatBoost": "高帧护航",
+  "newYear2027GpuFallback": "随时就绪",
+  "newYear2027GamesCount": "{count} 款游戏",
+  "newYear2027ActiveCount": "已加速 {count} 款",
+  "newYear2027ActiveReady": "随时满帧启程",
+  "newYear2027BodyWithGpu": "陪你的 **{gpu}** 一起跨入 **2027**。感谢这一年的陪伴与反馈，愿新的一年里每一款游戏都帧帧丝滑、1% Low 稳如泰山、零闪退零鬼影，玩得尽兴！",
+  "newYear2027BodyGeneric": "欢迎来到 **2027**！感谢这一年的陪伴与反馈，愿新的一年里每一款游戏都帧帧丝滑、1% Low 稳如泰山、零闪退零鬼影，玩得尽兴！",
+  "newYear2027Confirm": "开启 2027"
 }

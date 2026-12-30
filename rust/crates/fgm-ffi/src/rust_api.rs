@@ -184,6 +184,7 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "gpuSpoof.apply" => envelope(crate::commands_gpu_spoof::apply(raw)),
         "gpuSpoof.restore" => envelope(crate::commands_gpu_spoof::restore(raw)),
         "feedback.bundle" => envelope(crate::commands_feedback::bundle()),
+        "announcements.fetch" => envelope(crate::commands_update::announcements_fetch(raw)),
         "update.check" => envelope(crate::commands_update::update_check(raw)),
         "update.download" => envelope(crate::commands_update::update_download()),
         "update.install" => envelope(crate::commands_update::update_install(raw)),

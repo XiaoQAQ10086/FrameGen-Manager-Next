@@ -1,104 +1,24 @@
 import { $, call, esc, state } from './core.js';
 import { language, t } from './l10n.js';
 import { openModal } from './modal.js';
+import {
+  BUILTIN_ANNOUNCEMENTS,
+  getAnnouncementById,
+  getAnnouncements,
+  getLatestAnnouncement,
+  syncRemoteAnnouncements,
+} from './announcement-store.js';
 
-/**
- * Announcement content. Bump `id` whenever a new notice should be shown once.
- * Text fields may be a string or `{ zh, en }`; the current UI language wins.
- */
-export const ANNOUNCEMENTS = [
-  {
-  id: '2026-11-29-credits',
-  version: '2.4.11',
-  publishedAt: '2026-11-29',
-  title: {
-    zh: '感谢某位“刺客”帮忙搬运，但麻烦别删我名字和软件名好吗(ﾉ´∀｀*)ﾉ︵┻━┻',
-    en: 'Thanks to a certain “Assassin” for reposting — but please keep my name and the app name, okay? (ﾉ´∀｀*)ﾉ︵┻━┻',
-  },
-  summary: {
-    zh: '近期发现有人**未注明原作者及软件名称**，将本软件转存至网盘进行**二次传播**。请通过正规渠道下载。',
-    en: 'Someone recently reposted this app to a cloud drive **without crediting the author or app name**. Please download only through official channels.',
-  },
-  sections: [
-    {
-      body: {
-        zh: '近期有用户反映（抖音ID：刺客边风（主页） B站ID：刺客边风）在未注明原作者及软件名称的情况下，对本软件转存至网盘进行**二次传播**。这位刺客朋友不仅很热心的在视频中**抹除了软件名称**，还把我毕业了。我并没有对你进行人身攻击和辱骂吧，你咋把我毕业了？不不不我无疑是愤怒的。还有你的视频介绍给我介绍对了喂，别乱误导。',
-        en: 'Users recently reported that the Douyin account “刺客边风（主页）” and the Bilibili account “刺客边风” reposted this app to a cloud drive for **secondary distribution** without crediting the original author or app name. This “Assassin” friend not only **removed the app name** from the video, but also kicked me out. I never attacked or insulted you — why did you do that? No, no, I am definitely angry. And please describe the app correctly in your video instead of misleading viewers.',
-      },
-    },
-    {
-      heading: { zh: '这里强调一下', en: 'To be clear' },
-      bullets: {
-        zh: [
-          '软件是**完全开源免费（MIT 协议）**的，但 MIT 协议规定**不能去名**。任何二次分发**必须保留原作者的版权声明与许可证**。',
-          '本人**坚决抵制**这种**抹除原作者信息、试图将开源成果据为己有或用于引流的“倒卖/搬运”行为**。',
-        ],
-        en: [
-          'This app is **completely open source and free (MIT license)**, but the MIT license **does not allow removing the author attribution**. Any redistribution **must retain the original copyright notice and license**.',
-          'I **firmly oppose** behavior that **removes the original author, claims open-source work as one’s own, or uses it for traffic farming (“reselling/reposting”)**.',
-        ],
-      },
-    },
-    {
-      body: {
-        zh: '最后感谢大家的支持，请通过**正规渠道下载**，**谨防安全风险**(=^‥^=)',
-        en: 'Finally, thank you all for your support. Please use **official download channels** and **avoid security risks** (=^‥^=)',
-      },
-    },
-  ],
-  images: [
-    {
-      src: 'announcement/accuser-bilibili.png',
-      layout: 'wide',
-      width: 756,
-      height: 319,
-      alt: {
-        zh: 'B站账号“刺客边风”的主页与视频列表截图',
-        en: 'Screenshot of the Bilibili account “刺客边风” profile and videos',
-      },
-      caption: {
-        zh: 'B站账号「刺客边风」页面截图',
-        en: 'Bilibili account “刺客边风” page screenshot',
-      },
-    },
-    {
-      src: 'announcement/accuser-douyin.jpg',
-      layout: 'portrait',
-      width: 1080,
-      height: 1106,
-      alt: {
-        zh: '抖音账号“刺客边风（主页）”的主页截图',
-        en: 'Screenshot of the Douyin account “刺客边风（主页）” profile',
-      },
-      caption: {
-        zh: '抖音账号「刺客边风（主页）」页面截图',
-        en: 'Douyin account “刺客边风（主页）” page screenshot',
-      },
-    },
-  ],
-  links: [
-    {
-      label: { zh: 'GitHub 仓库', en: 'GitHub repository' },
-      url: 'https://github.com/XiaoQAQ10086/FrameGen-Manager-Next',
-    },
-    {
-      label: { zh: '夸克网盘', en: 'Quark Drive' },
-      url: 'https://pan.quark.cn/s/adea7ed4f2b2',
-    },
-    {
-      label: { zh: '百度网盘（提取码 1234）', en: 'Baidu Drive (code 1234)' },
-      url: 'https://pan.baidu.com/s/1hL4B4WJEV0ui6hVqxiPvRg?pwd=1234',
-    },
-  ],
-}];
+export const ANNOUNCEMENTS = BUILTIN_ANNOUNCEMENTS;
 
 export function latestAnnouncement() {
-  return [...ANNOUNCEMENTS].sort(byDateDesc)[0] || null;
+  return getLatestAnnouncement();
 }
 
 const HIDDEN_KEY = 'fgm-announcement-hidden';
 const COLLAPSED_KEY = 'fgm-announcement-collapsed';
 let dialogOpen = false;
+let timelineOpen = false;
 
 function text(value) {
   if (value == null) return '';
@@ -115,17 +35,11 @@ function list(value) {
 function inline(value) {
   return esc(String(value ?? '')).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 }
-function byDateDesc(a, b) {
-  return String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
-}
-
-function announcementById(id) {
-  return ANNOUNCEMENTS.find((item) => item.id === id) || null;
-}
 
 function formatDate(value) {
   if (!value) return '';
-  const [year, month, day] = String(value).split('-').map(Number);
+  const [datePart] = String(value).split('T');
+  const [year, month, day] = datePart.split('-').map(Number);
   if (!year || !month || !day) return String(value);
   const date = new Date(year, month - 1, day);
   if (Number.isNaN(date.getTime())) return String(value);
@@ -219,7 +133,7 @@ export function openAnnouncement(target = latestAnnouncement()) {
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 10v4a2 2 0 0 0 2 2h2l5 4V4L8 8H6a2 2 0 0 0-2 2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M17 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </div>
         <div class="announcement-heading">
-          <span class="announcement-kicker">${esc(announcement.version || '')}${announcement.publishedAt ? ` · ${esc(formatDate(announcement.publishedAt))}` : ''}</span>
+          <span class="announcement-kicker">${esc(announcement.version || '')}${announcement.publishedAt ? `${announcement.version ? ' · ' : ''}${esc(formatDate(announcement.publishedAt))}` : ''}</span>
           <h2 id="announcement-title">${inline(text(announcement.title))}</h2>
         </div>
         <button class="icon-btn" data-announcement-close type="button" aria-label="${esc(t('announcementClose'))}">✕</button>
@@ -249,12 +163,10 @@ export function openAnnouncement(target = latestAnnouncement()) {
   return true;
 }
 
-let timelineOpen = false;
-
 export function openAnnouncementTimeline() {
-  if (!ANNOUNCEMENTS.length || timelineOpen) return false;
+  const announcements = getAnnouncements();
+  if (!announcements.length || timelineOpen) return false;
   timelineOpen = true;
-  const announcements = [...ANNOUNCEMENTS].sort(byDateDesc);
   const { overlay, close } = openModal({
     html: `
     <section class="modal announcement-timeline-modal" role="dialog" aria-modal="true" aria-labelledby="announcement-timeline-title">
@@ -303,18 +215,20 @@ export function openAnnouncementTimeline() {
   });
   overlay.querySelectorAll('[data-announcement-id]').forEach((button) => {
     button.onclick = () => {
-      const item = announcementById(button.dataset.announcementId);
+      const item = getAnnouncementById(button.dataset.announcementId);
       if (item) openAnnouncement(item);
     };
   });
+  // Refresh remote feed quietly in the background when the user opens the timeline.
+  syncAnnouncements().catch(() => {});
   return true;
 }
 
 export function initAnnouncementBar() {
   const bar = $('#announcement-bar');
   const latest = latestAnnouncement();
-  if (!bar || !latest?.id) return;
-  if (isHiddenForSession()) {
+  if (!bar) return;
+  if (!latest?.id || isHiddenForSession()) {
     bar.classList.add('hidden');
     return;
   }
@@ -372,6 +286,17 @@ export function initAnnouncementBar() {
     } catch {}
     bar.classList.add('hidden');
   };
+}
+
+export async function syncAnnouncements({ force = false } = {}) {
+  const result = await syncRemoteAnnouncements(
+    ({ force: forceFetch }) => call('announcements.fetch', { force: forceFetch }),
+    { force },
+  );
+  if (result.updated || result.latestChanged) {
+    initAnnouncementBar();
+  }
+  return result;
 }
 
 export function showAnnouncementOnce() {

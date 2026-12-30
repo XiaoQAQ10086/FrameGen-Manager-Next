@@ -115,13 +115,11 @@ fn manifest_path() -> PathBuf {
 }
 
 pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
-    let Some(candidate) = parse_version(candidate) else {
-        return false;
-    };
-    let Some(current) = parse_version(current) else {
-        return false;
-    };
-    candidate > current
+    compare_versions(candidate, current).is_some_and(|ord| ord.is_gt())
+}
+
+pub(crate) fn compare_versions(left: &str, right: &str) -> Option<std::cmp::Ordering> {
+    Some(parse_version(left)?.cmp(&parse_version(right)?))
 }
 
 fn parse_version(value: &str) -> Option<(u64, u64, u64)> {

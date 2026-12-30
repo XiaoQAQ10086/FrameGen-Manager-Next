@@ -1,16 +1,16 @@
 {
-  "version": "2.7.6",
-  "notes": "#  修复\n- **开启DLSS5后再部署其他帧生成误报有冲突的问题**\n- **修复多显卡场景下「显卡型号伪装」误伪装副卡的BUG**\n\n\n**更新总结：修复了2.7.5及多显卡用户的BUG**",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.7.6",
+  "version": "2.8.0",
+  "notes": "#  更新\n\n- **Frayxel 帧生成（FXFG）升级至上游 `0.9.0` 与新版 OptiScaler**：三后端（D3D11 / D3D12 / Vulkan）引入光流缓存与按需合成并增强 SDR 固定 HUD 轮廓保护；宿主 OptiScaler 改善多倍帧生成波动、RTSS（微星小飞机）兼容性与部分输入延迟；旧版 `0.7.5 / 0.8.1 / 0.8.3` 用户升级启动后自动安全清理旧部署并引导重新部署新版\n\n- **新增 2027 元旦限定「Hello 2027」跨年贺卡彩蛋**：将于 **2027 年 1 月 1 日 00:00 ～ 1 月 7 日 23:59** 自动解锁\n- 更新2027元旦祝福公告\n\n**更新总结：元旦快乐！！！**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.8.0",
   "installer": {
-    "name": "FrameGenManagerNext-2.7.6-win-Setup.exe",
-    "size": 237782862,
-    "sha256": "4D7328569798DA967CAD4E066B472A4469733C0AA7F72D532DD5CADB201A8032",
+    "name": "FrameGenManagerNext-2.8.0-win-Setup.exe",
+    "size": 237866927,
+    "sha256": "E3301C6EF53C26EEBC0736DE4E4E68DF4DB7B2B3C78901FA5106C868DDE210D6",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.6/FrameGenManagerNext-2.7.6-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.6/FrameGenManagerNext-2.7.6-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.6/FrameGenManagerNext-2.7.6-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.7.6/FrameGenManagerNext-2.7.6-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe"
     ]
   }
 }

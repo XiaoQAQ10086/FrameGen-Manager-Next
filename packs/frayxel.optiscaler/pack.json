@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "frayxel.optiscaler",
-  "version": "0.8.3",
-  "displayName": "Frayxel 0.8.3 (OptiScaler FXFG)",
+  "version": "0.9.0",
+  "displayName": "Frayxel 0.9.0 (OptiScaler FXFG)",
   "minAppVersion": "2.0.0",
   "gpuRoutes": [
     "Sm86",
@@ -21,8 +21,8 @@
       "role": "proxy",
       "required": true,
       "proxySlot": true,
-      "sha256": "a1510ee82717709dc91882eacc7a07f9add9df99ebd4bc98ac05fc7a073460e1",
-      "size": 28587520
+      "sha256": "ce01535af32bf300da752d2ef1f0ab30dffc9b8c952a7cc987b60d1648b1076f",
+      "size": 28620288
     },
     {
       "source": "OptiScaler.dll",
@@ -30,8 +30,8 @@
       "role": "proxy",
       "required": true,
       "proxySlot": true,
-      "sha256": "a1510ee82717709dc91882eacc7a07f9add9df99ebd4bc98ac05fc7a073460e1",
-      "size": 28587520
+      "sha256": "ce01535af32bf300da752d2ef1f0ab30dffc9b8c952a7cc987b60d1648b1076f",
+      "size": 28620288
     },
     {
       "source": "OptiScaler.dll",
@@ -39,8 +39,8 @@
       "role": "proxy",
       "required": true,
       "proxySlot": true,
-      "sha256": "a1510ee82717709dc91882eacc7a07f9add9df99ebd4bc98ac05fc7a073460e1",
-      "size": 28587520
+      "sha256": "ce01535af32bf300da752d2ef1f0ab30dffc9b8c952a7cc987b60d1648b1076f",
+      "size": 28620288
     },
     {
       "source": "OptiScaler.dll",
@@ -48,8 +48,8 @@
       "role": "proxy",
       "required": true,
       "proxySlot": true,
-      "sha256": "a1510ee82717709dc91882eacc7a07f9add9df99ebd4bc98ac05fc7a073460e1",
-      "size": 28587520
+      "sha256": "ce01535af32bf300da752d2ef1f0ab30dffc9b8c952a7cc987b60d1648b1076f",
+      "size": 28620288
     },
     {
       "source": "OptiScaler.dll",
@@ -57,8 +57,8 @@
       "role": "proxy",
       "required": true,
       "proxySlot": true,
-      "sha256": "a1510ee82717709dc91882eacc7a07f9add9df99ebd4bc98ac05fc7a073460e1",
-      "size": 28587520
+      "sha256": "ce01535af32bf300da752d2ef1f0ab30dffc9b8c952a7cc987b60d1648b1076f",
+      "size": 28620288
     },
     {
       "source": "OptiScaler/frayxel_d3d12.dll",
@@ -66,8 +66,8 @@
       "role": "runtime",
       "required": true,
       "proxySlot": false,
-      "sha256": "0f3a0e57cf308bf5b2b13bfdb25eaf199630d04032e4f07a8a29229bcfdd1e7c",
-      "size": 700416
+      "sha256": "3be86778200d26a927ce4b321583ca366b8b8a9b38b04e5f6f4afca3110f44fd",
+      "size": 802816
     },
     {
       "source": "OptiScaler/frayxel_gpu.dll",
@@ -75,8 +75,8 @@
       "role": "runtime",
       "required": true,
       "proxySlot": false,
-      "sha256": "e611293a1bec2d8e3d18cdcacc54bd22beb072c8f75f038f089b41b7433e7656",
-      "size": 1778176
+      "sha256": "ad41e86cc87ffbd4c8a36b66b4ce105dd82b0955dccc71853741781a31b73be4",
+      "size": 1824768
     },
     {
       "source": "OptiScaler/frayxel_vk.dll",
@@ -84,8 +84,8 @@
       "role": "runtime",
       "required": true,
       "proxySlot": false,
-      "sha256": "8138dd8a408f2dbef2c4081bb1803dbca1e140dd2f960d2ac7ec0e29bbc6e603",
-      "size": 845824
+      "sha256": "620436ea37e183cc0c4d19b20d7b95fc075255d046fafbf869cbdd7554baf27b",
+      "size": 1015808
     },
     {
       "source": "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",

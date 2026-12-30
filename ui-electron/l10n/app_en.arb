@@ -1080,5 +1080,33 @@
   "smLoggingOn": "On (writes nvsmooth30.log)",
   "smSavingConfig": "Saving Smooth Motion configuration…",
   "smConfigSaved": "Smooth Motion configuration saved.",
-  "smRestoreConfirm": "Restore and cleanly remove Smooth Motion files, config, and logs from \"{game}\"? Any pre-existing files will be restored from backup."
+  "smRestoreConfirm": "Restore and cleanly remove Smooth Motion files, config, and logs from \"{game}\"? Any pre-existing files will be restored from backup.",
+  "newYear2027BadgeTooltip": "Open Hello 2027 New Year card",
+  "newYear2027Kicker": "HELLO 2027 · NEW YEAR EDITION",
+  "newYear2027Subtitle": "Max Frames, Endless Joy",
+  "newYear2027StatGpu": "Primary GPU",
+  "newYear2027StatGames": "Library",
+  "newYear2027StatBoost": "Active Boost",
+  "newYear2027GpuFallback": "Ready to play",
+  "newYear2027GamesCount": "{count} games",
+  "@newYear2027GamesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "newYear2027ActiveCount": "{count} boosted",
+  "@newYear2027ActiveCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "newYear2027ActiveReady": "Ready for 2027",
+  "newYear2027BodyWithGpu": "Stepping into **2027** with your **{gpu}**. Thank you for being part of the journey — wishing you silky-smooth frames, rock-solid 1% lows, zero crashes, and endless fun all year long!",
+  "@newYear2027BodyWithGpu": {
+    "placeholders": {
+      "gpu": { "type": "String" }
+    }
+  },
+  "newYear2027BodyGeneric": "Welcome to **2027**! Thank you for being part of the journey — wishing you silky-smooth frames, rock-solid 1% lows, zero crashes, and endless fun all year long!",
+  "newYear2027Confirm": "Welcome 2027"
 }

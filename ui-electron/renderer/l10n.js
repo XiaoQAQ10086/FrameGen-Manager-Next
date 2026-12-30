@@ -807,7 +807,20 @@ const ZH = {
   "smLoggingOff": "关闭（默认）",
   "smLoggingOn": "开启（生成 nvsmooth30.log）",
   "smSavingConfig": "正在保存 Smooth Motion 配置…",
-  "smRestoreConfirm": "确定还原并彻底清理「{game}」的 Smooth Motion 组件、配置与日志吗？部署前原有同名文件将自动恢复。"
+  "smRestoreConfirm": "确定还原并彻底清理「{game}」的 Smooth Motion 组件、配置与日志吗？部署前原有同名文件将自动恢复。",
+  "newYear2027BadgeTooltip": "查看 2027 跨年贺卡",
+  "newYear2027Kicker": "HELLO 2027 · 元旦限定",
+  "newYear2027Subtitle": "帧率拉满，快乐翻倍",
+  "newYear2027StatGpu": "主力显卡",
+  "newYear2027StatGames": "游戏库",
+  "newYear2027StatBoost": "高帧护航",
+  "newYear2027GpuFallback": "随时就绪",
+  "newYear2027GamesCount": "{count} 款游戏",
+  "newYear2027ActiveCount": "已加速 {count} 款",
+  "newYear2027ActiveReady": "随时满帧启程",
+  "newYear2027BodyWithGpu": "陪你的 **{gpu}** 一起跨入 **2027**。感谢这一年的陪伴与反馈，愿新的一年里每一款游戏都帧帧丝滑、1% Low 稳如泰山、零闪退零鬼影，玩得尽兴！",
+  "newYear2027BodyGeneric": "欢迎来到 **2027**！感谢这一年的陪伴与反馈，愿新的一年里每一款游戏都帧帧丝滑、1% Low 稳如泰山、零闪退零鬼影，玩得尽兴！",
+  "newYear2027Confirm": "开启 2027"
 };
 const EN = {
   "appTitle": "FrameGen Manager-Next",
@@ -1617,7 +1630,20 @@ const EN = {
   "smLoggingOff": "Off (Default)",
   "smLoggingOn": "On (writes nvsmooth30.log)",
   "smSavingConfig": "Saving Smooth Motion configuration…",
-  "smRestoreConfirm": "Restore and cleanly remove Smooth Motion files, config, and logs from \"{game}\"? Any pre-existing files will be restored from backup."
+  "smRestoreConfirm": "Restore and cleanly remove Smooth Motion files, config, and logs from \"{game}\"? Any pre-existing files will be restored from backup.",
+  "newYear2027BadgeTooltip": "Open Hello 2027 New Year card",
+  "newYear2027Kicker": "HELLO 2027 · NEW YEAR EDITION",
+  "newYear2027Subtitle": "Max Frames, Endless Joy",
+  "newYear2027StatGpu": "Primary GPU",
+  "newYear2027StatGames": "Library",
+  "newYear2027StatBoost": "Active Boost",
+  "newYear2027GpuFallback": "Ready to play",
+  "newYear2027GamesCount": "{count} games",
+  "newYear2027ActiveCount": "{count} boosted",
+  "newYear2027ActiveReady": "Ready for 2027",
+  "newYear2027BodyWithGpu": "Stepping into **2027** with your **{gpu}**. Thank you for being part of the journey — wishing you silky-smooth frames, rock-solid 1% lows, zero crashes, and endless fun all year long!",
+  "newYear2027BodyGeneric": "Welcome to **2027**! Thank you for being part of the journey — wishing you silky-smooth frames, rock-solid 1% lows, zero crashes, and endless fun all year long!",
+  "newYear2027Confirm": "Welcome 2027"
 };
 
 let current = 'zh';

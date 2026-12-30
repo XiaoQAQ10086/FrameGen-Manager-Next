@@ -1,0 +1,262 @@
+/* Hello 2027 New Year greeting card & topbar pill (lazy-loaded only during Jan 1-7, 2027 or preview). */
+
+.ny-topbar-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 155, 56, .34);
+  background: linear-gradient(180deg, rgba(246, 204, 120, .20), rgba(217, 132, 62, .11));
+  color: #B4690E;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: .02em;
+  cursor: pointer;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  transition: transform .15s var(--ease-out), border-color .18s var(--ease-out), background-color .18s var(--ease-out);
+}
+[data-theme="dark"] .ny-topbar-pill {
+  border-color: rgba(246, 204, 120, .34);
+  background: linear-gradient(180deg, rgba(246, 204, 120, .18), rgba(224, 114, 72, .12));
+  color: #F6D28B;
+}
+.ny-topbar-pill:hover {
+  border-color: rgba(217, 155, 56, .62);
+  transform: translateY(-1px);
+}
+.ny-topbar-pill:active {
+  transform: scale(.96);
+}
+.ny-topbar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #FF3B30;
+  box-shadow: 0 0 0 2px rgba(255, 59, 48, .22);
+}
+
+.newyear-modal {
+  width: min(560px, 92vw);
+  padding: 0;
+  overflow: hidden;
+  border-color: rgba(217, 155, 56, .28);
+}
+[data-theme="dark"] .newyear-modal {
+  border-color: rgba(246, 204, 120, .22);
+}
+
+.ny-hero {
+  position: relative;
+  padding: 28px 28px 24px;
+  text-align: center;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(247, 198, 108, .28) 0%, rgba(255, 92, 108, .09) 48%, transparent 78%),
+    linear-gradient(180deg, #FFFDF8 0%, #FAF5EC 100%);
+  border-bottom: 1px solid rgba(217, 155, 56, .16);
+}
+[data-theme="dark"] .ny-hero {
+  background:
+    radial-gradient(120% 95% at 50% 0%, rgba(246, 196, 104, .22) 0%, rgba(255, 86, 102, .12) 48%, transparent 80%),
+    linear-gradient(180deg, #1E1A16 0%, #171618 100%);
+  border-bottom-color: rgba(246, 204, 120, .14);
+}
+
+.ny-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ny-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+}
+
+.ny-hero-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.ny-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #A45D0A;
+  background: rgba(246, 204, 120, .24);
+  border: 1px solid rgba(217, 155, 56, .28);
+}
+[data-theme="dark"] .ny-kicker {
+  color: #F8D68D;
+  background: rgba(246, 204, 120, .14);
+  border-color: rgba(246, 204, 120, .28);
+}
+
+.ny-year {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 68px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  margin: 2px 0 0;
+}
+
+.ny-year-static,
+.ny-digit-item {
+  background: linear-gradient(180deg, #D88A1E 0%, #B85A18 55%, #8E3714 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+[data-theme="dark"] .ny-year-static,
+[data-theme="dark"] .ny-digit-item {
+  background: linear-gradient(180deg, #FFF3D4 0%, #F5C974 52%, #DF8D4A 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ny-digit-slot {
+  display: inline-block;
+  height: 1.08em;
+  line-height: 1.08;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.ny-digit-track {
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(0, 0, 0);
+  transition: transform .88s cubic-bezier(.22, 1.12, .36, 1);
+}
+.ny-digit-track.rolled {
+  transform: translate3d(0, -1.08em, 0);
+}
+.ny-digit-item {
+  display: block;
+  height: 1.08em;
+  line-height: 1.08;
+  flex: 0 0 1.08em;
+}
+
+.ny-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -.01em;
+}
+
+.ny-body {
+  padding: 20px 26px 18px;
+  display: grid;
+  gap: 16px;
+}
+
+.ny-bento {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ny-stat {
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ny-stat-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.ny-stat-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.ny-message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.72;
+  color: var(--ink-soft, var(--muted));
+}
+.ny-message strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ny-signoff {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-align: right;
+  font-weight: 600;
+}
+
+.ny-foot {
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.ny-btn-gold {
+  border-color: rgba(196, 126, 28, .48);
+  background: linear-gradient(180deg, #E8A638 0%, #CC7A18 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 1px 2px rgba(0, 0, 0, .14);
+}
+.ny-btn-gold:hover {
+  background: linear-gradient(180deg, #F0B145 0%, #D48420 100%);
+  border-color: rgba(196, 126, 28, .66);
+}
+[data-theme="dark"] .ny-btn-gold {
+  border-color: rgba(246, 204, 120, .42);
+  background: linear-gradient(180deg, #E6A63E 0%, #BF7218 100%);
+  color: #FFFFFF;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-digit-track {
+    transition: none;
+    transform: translate3d(0, -1.08em, 0);
+  }
+}
+html[data-sw-render="1"] .ny-digit-track {
+  transition: none;
+  transform: translate3d(0, -1.08em, 0);
+}

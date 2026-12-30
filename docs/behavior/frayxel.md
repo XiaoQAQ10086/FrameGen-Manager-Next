@@ -24,3 +24,4 @@
   - 无冲突时自动清理 `OptiScaler.log` 及空的 `OptiScaler/` 目录。
 - **全局集成**：已接入「一键还原」（`batchRestore`）与启动资产对账（`assets.reconcile`）。
 - **核心版本跟进（2026-12-25，`0.8.1 → 0.8.3` + 新版 OptiScaler）**：更新内置 `OptiScaler.dll`、`OptiScaler.ini` 与三后端 Frayxel 运行时至上游 `v2026.12.25`（Frayxel `v0.8.3`），正式新增 `balanced`（平衡版）合成档位并优化整体性能。旧版 `0.7.5` / `0.8.1` 用户升级启动后由 `assets.reconcile` 自动执行无冲突安全清理并引导重新部署新版 `0.8.3`（即使游戏内按 `Insert` 改过新建的 `OptiScaler.ini` 也不会阻塞清理）。
+- **核心版本跟进（2026-12-30，`0.8.3 → 0.9.0` + 12 月 28 日版 OptiScaler）**：更新内置 `OptiScaler.dll`（`20261228` 编译版）与三后端 Frayxel 运行时至上游 `v2026.12.26`（12 月 28 日重传版，Frayxel `v0.9.0`），带来三后端光流缓存与按需合成、SDR 固定 HUD 轮廓保护增强、多倍帧生成波动改善、RTSS 兼容性改善与部分输入延迟优化。旧版 `0.7.5` / `0.8.1` / `0.8.3` 用户升级启动后由 `assets.reconcile` 自动执行无冲突安全清理（含 `OptiScaler.log` 与 `OptiScaler/` 运行目录，容忍游戏内改写过的自建 `OptiScaler.ini`）并引导重新部署新版 `0.9.0`。

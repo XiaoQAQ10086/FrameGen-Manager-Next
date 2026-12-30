@@ -14,6 +14,7 @@ const CONDITIONAL_MODE_MUTATIONS = new Set([
 // Any new mutating command MUST be added to `MODE_MUTATIONS` in renderer/core.js
 // instead of being blindly placed here.
 const READ_ONLY_OR_NON_MODE_COMMANDS = new Set([
+  'announcements.fetch',
   'anr.checkOnline',
   'anr.current',
   'assets.inventory',

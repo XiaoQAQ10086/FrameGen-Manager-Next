@@ -248,6 +248,11 @@ async function boot() {
     });
     setTimeout(() => {
       import('./announcement.js').then(({ initAnnouncementBar }) => initAnnouncementBar()).catch(() => {});
+      if (isNewYear2027Active()) {
+        import('./newyear-2027.js')
+          .then(({ initNewYear2027Badge }) => initNewYear2027Badge({ preview: isNewYearPreview() }))
+          .catch(() => {});
+      }
     }, 400);
     setTimeout(() => {
       call('gameModes', {})
@@ -323,6 +328,11 @@ $('#lang-select').addEventListener('change', (event) => {
   }
   applyChrome();
   import('./announcement.js').then(({ initAnnouncementBar }) => initAnnouncementBar()).catch(() => {});
+  if (isNewYear2027Active()) {
+    import('./newyear-2027.js')
+      .then(({ initNewYear2027Badge }) => initNewYear2027Badge({ preview: isNewYearPreview() }))
+      .catch(() => {});
+  }
   selectSection(state.section);
 });
 document.addEventListener('click', async (event) => {
@@ -363,25 +373,46 @@ setTimeout(async () => {
     }
   }
   setTimeout(async () => {
-    const [{ autoCheckUpdate }, { autoCheckPackUpdates }] = await Promise.all([
+    const [{ autoCheckUpdate }, { autoCheckPackUpdates }, { syncAnnouncements, showAnnouncementOnce }] = await Promise.all([
       import('./update.js'),
       import('./pack-updates.js'),
+      import('./announcement.js'),
     ]);
-    const update = await autoCheckUpdate();
+    const [update] = await Promise.all([
+      autoCheckUpdate(),
+      syncAnnouncements().catch(() => null),
+    ]);
     await autoCheckPackUpdates({ onApplied: () => refresh() });
-    if (update && !update.available) {
-      const { showAnnouncementOnce } = await import('./announcement.js');
+    if (!update?.available) {
       const showWhenClear = (attempt = 0) => {
         if (document.querySelector('.overlay')) {
           if (attempt < 120) setTimeout(() => showWhenClear(attempt + 1), 1000);
           return;
         }
-        showAnnouncementOnce();
+        const openedAnnouncement = showAnnouncementOnce();
+        if (!openedAnnouncement && isNewYear2027Active()) {
+          import('./newyear-2027.js')
+            .then(({ showNewYear2027Once }) => showNewYear2027Once({ preview: isNewYearPreview() }))
+            .catch(() => {});
+        } else if (openedAnnouncement && isNewYear2027Active()) {
+          setTimeout(() => showWhenClear(attempt + 1), 1000);
+        }
       };
       showWhenClear();
     }
   }, 3000);
 }, 2500);
+
+function isNewYearPreview() {
+  return new URLSearchParams(location.search).get('newyear') === '2027';
+}
+
+function isNewYear2027Active() {
+  if (isNewYearPreview()) return true;
+  const now = new Date();
+  return now.getFullYear() === 2027 && now.getMonth() === 0 && now.getDate() >= 1 && now.getDate() <= 7;
+}
+
 boot().then(async () => {
   const params = new URLSearchParams(location.search);
   const page = params.get('page');
@@ -391,6 +422,16 @@ boot().then(async () => {
     applyChrome();
   }
   if (page) selectSection(page);
+  if (params.get('newyear') === '2027') {
+    setTimeout(() => {
+      import('./newyear-2027.js')
+        .then(async ({ initNewYear2027Badge, openNewYear2027Modal }) => {
+          await initNewYear2027Badge({ preview: true });
+          await openNewYear2027Modal({ preview: true });
+        })
+        .catch(() => {});
+    }, 650);
+  }
   if (params.get('demo') === 'deploy' && state.games.length) {
     const { openDeployDialog } = await import('./deploy.js');
     openDeployDialog(state.games[0], refresh);

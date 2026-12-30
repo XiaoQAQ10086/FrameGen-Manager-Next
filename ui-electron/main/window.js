@@ -120,6 +120,9 @@ function createWindowController({
     if (process.env.FGM_PROTO_LANG) query.lang = process.env.FGM_PROTO_LANG;
     if (perfEnabled) query.perf = '1';
     if (process.env.FGM_PERF_NAV === '1') query.perfnav = '1';
+    if (process.env.FGM_NEWYEAR_PREVIEW === '1' || process.argv.includes('--newyear-preview')) {
+      query.newyear = '2027';
+    }
     writePerf('main', 'window-created', performance.now());
     window.loadFile(path.join(rootDir, 'renderer', 'index.html'), { query });
     window.webContents.on('dom-ready', () => writePerf('main', 'dom-ready', performance.now()));

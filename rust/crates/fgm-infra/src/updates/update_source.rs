@@ -6,9 +6,19 @@ impl UpdateSource {
 
     /// Manifest URLs, tried in order: raw GitHub then mirrors.
     pub fn manifest_urls() -> Vec<String> {
+        Self::raw_repo_urls("update.json")
+    }
+
+    /// Remote announcement feed URLs, tried in order: raw GitHub then mirrors.
+    pub fn announcement_urls() -> Vec<String> {
+        Self::raw_repo_urls("announcements.json")
+    }
+
+    fn raw_repo_urls(relative_path: &str) -> Vec<String> {
         let direct = format!(
-            "https://raw.githubusercontent.com/{}/main/update.json",
-            Self::REPOSITORY
+            "https://raw.githubusercontent.com/{}/main/{}",
+            Self::REPOSITORY,
+            relative_path.trim_start_matches('/')
         );
         let mut urls = vec![direct.clone()];
         urls.extend(
@@ -57,6 +67,13 @@ mod tests {
     fn manifest_urls_start_with_raw_github() {
         let urls = UpdateSource::manifest_urls();
         assert!(urls[0].starts_with("https://raw.githubusercontent.com/"));
+        assert!(urls.len() > 1);
+    }
+
+    #[test]
+    fn announcement_urls_target_announcements_json_with_mirrors() {
+        let urls = UpdateSource::announcement_urls();
+        assert!(urls[0].ends_with("/main/announcements.json"));
         assert!(urls.len() > 1);
     }
 }

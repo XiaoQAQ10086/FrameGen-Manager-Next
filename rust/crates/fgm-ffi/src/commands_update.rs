@@ -7,7 +7,8 @@ use fgm_domain::version::VERSION;
 use fgm_infra::fs::AtomicFile;
 use fgm_infra::paths::AppPaths;
 use fgm_infra::updates::{
-    UpdateChecker, UpdateDownloader, UpdateInfo, UpdateLauncher, UpdateManifest, UpdateSource,
+    AnnouncementFetcher, UpdateChecker, UpdateDownloader, UpdateInfo, UpdateLauncher,
+    UpdateManifest, UpdateSource,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -96,6 +97,25 @@ pub(crate) fn update_check(request: &str) -> Result<Value, AppError> {
     let paths = data_paths(request.data_dir.as_deref())?;
     let info = checked_info(&paths, request.force)?;
     Ok(check_reply(&info))
+}
+
+pub(crate) fn announcements_fetch(request: &str) -> Result<Value, AppError> {
+    let request: UpdateCheckRequest = parse(request)?;
+    let paths = data_paths(request.data_dir.as_deref())?;
+    paths.ensure_created()?;
+    let result = AnnouncementFetcher::fetch(
+        &paths,
+        &UpdateSource::announcement_urls(),
+        VERSION,
+        request.force,
+        &AtomicBool::new(false),
+    )?;
+    Ok(json!({
+        "ok": true,
+        "source": result.source,
+        "fetchedAt": result.fetched_at,
+        "announcements": result.announcements,
+    }))
 }
 
 pub(crate) fn update_download() -> Result<Value, AppError> {

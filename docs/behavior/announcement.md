@@ -1,19 +1,28 @@
 # 公告与作者媒体入口
 
-## 公告数据
+## 公告数据（本地兜底 + 远程在线同步）
 
-公告正文集中在 `ui-electron/renderer/announcement.js` 的 `ANNOUNCEMENTS` 数组；渲染代码与文案分离，新增公告只需在数组里追加对象。`latestAnnouncement()` 按 `publishedAt` 取最新一条，不依赖数组顺序。
+公告支持**远程在线下发（无需发新安装包）**，并与本地内置兜底数据无缝合并：
+
+- **远端数据源**：仓库根目录 `announcements.json`（`schemaVersion: 1`），由 Rust 侧 `fgm-infra::updates::AnnouncementFetcher` 通过 `UpdateSource::announcement_urls()` 并发竞速拉取（GitHub Raw + 3 条国内镜像），FFI 暴露为只读命令 `announcements.fetch`。
+- **缓存与零冷启动阻塞**：
+  - Rust 侧磁盘缓存位于 `state/announcements-cache.json`，新鲜缓存 TTL 为 **15 分钟**；离线或拉取失败时自动回退到过期缓存（`stale-cache`）或空列表（`offline`），绝不阻塞启动或弹出错误提示。
+  - 前端 `ui-electron/renderer/announcement-store.js` 同时在 `localStorage` 保留上次远程同步结果，启动 `400ms` 时先零耗时渲染顶栏，随后与 `update.check` 并行异步同步远程公告；若有新公告或内容变化，自动原地刷新顶栏并在确认无新安装包更新且无其他弹窗时自动弹出一次。
+  - 合并规则：按 `id` 合并（同 `id` 远程覆盖内置；远程条目带 `"hidden": true` 可下线隐藏对应旧公告），按 `publishedAt` 倒序排列（同日保留远程优先顺序）。
+- **本地兜底**：`ui-electron/renderer/announcement-store.js` 的 `BUILTIN_ANNOUNCEMENTS` 数组；渲染与弹窗逻辑位于 `ui-electron/renderer/announcement.js`。
 
 字段：
 
 | 字段 | 说明 |
 |---|---|
-| `id` | 公告唯一 ID。修改 ID 视为新公告，会重新弹一次 |
-| `version` / `publishedAt` | 弹窗徽标显示的版本与日期 |
-| `title` / `summary` | 标题与摘要；字符串或 `{ zh, en }` |
-| `sections` | 正文段落，支持 `heading`、`body`、`bullets`，均支持中英文字段 |
-| `images` | 公告配图，`src` 只能指向 `announcement/` 下的文件名；`layout` 为 `wide` 或 `portrait`；支持 `alt`、`caption` |
-| `links` | 可选外链按钮，只接受 `http/https`，点击交给系统浏览器 |
+| `id` | 公告唯一 ID（必填，`<= 128` 字符）。修改 ID 视为新公告，会重新弹一次 |
+| `version` / `publishedAt` | 弹窗徽标显示的版本（可选）与日期（`YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM`） |
+| `minVersion` / `maxVersion` | 可选版本范围定向过滤（闭区间），例如只向 `<= 2.7.7` 的旧版用户下发提醒 |
+| `hidden` | 可选布尔值；设为 `true` 时在客户端隐藏同 `id` 的历史内置公告 |
+| `title` / `summary` | 标题（必填）与摘要；字符串或 `{ zh, en }`（单语言可直接写中文字符串） |
+| `sections` | 正文段落，支持 `heading`、`body`、`bullets`，均支持字符串或 `{ zh, en }` |
+| `images` | 可选配图，`src` 仅允许 `announcement/` 下的安全文件名；`layout` 为 `wide` 或 `portrait`；支持 `alt`、`caption` |
+| `links` | 可选外链按钮，严格只接受 `https://`，点击交给系统浏览器 |
 
 正文和摘要支持 `**重点内容**` 简单加粗标记；渲染时先转义 HTML，再只替换成 `<strong>`。
 
