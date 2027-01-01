@@ -72,6 +72,102 @@ fn rejects_unrelated_archives() {
     assert_eq!(error.code, ErrorCode::PackInvalid);
 }
 
+#[test]
+fn imports_v0_2_optiscaler_full_package_and_cleans_stale_unknown_cache() {
+    let dir = TestDir::new("anr-v02-full");
+    let data = dir.path().join("data");
+    let stale_unknown = data.join("packs/anr-fg/unknown/payload");
+    fs::create_dir_all(&stale_unknown).unwrap();
+    fs::write(stale_unknown.join("dxgi.dll"), b"stale").unwrap();
+
+    let zip = dir.path().join("anr-0.2.1-optiscaler-full.zip");
+    fs::write(
+        &zip,
+        build_zip(&[
+            ("game/dxgi.dll", b"proxy", false),
+            (
+                "game/OptiScaler.ini",
+                b"[Upscalers]\nDx12Upscaler=Apex Neural Rendering\n",
+                false,
+            ),
+            (
+                "game/OptiScaler/custom/Apex Neural Rendering/dlss/anr_sr.ini",
+                b"[SR]\n",
+                false,
+            ),
+            (
+                "anr_package.json",
+                br#"{"version":"0.2.1","kind":"optiscaler-full"}"#,
+                true,
+            ),
+        ]),
+    )
+    .unwrap();
+
+    let info = AnrPackageService::import(&zip, &data).unwrap();
+
+    assert_eq!(info.kind, AnrPackageKind::Full);
+    assert_eq!(info.version, "0.2.1");
+    assert!(info.payload_directory.join("dxgi.dll").is_file());
+    assert!(!data.join("packs/anr-fg/unknown").exists());
+    assert_eq!(AnrPackageService::load_current(&data).unwrap(), info);
+}
+
+#[test]
+fn imports_v0_2_unified_addon_package() {
+    let dir = TestDir::new("anr-v02-addon");
+    let zip = dir.path().join("anr-0.2.1-optiscaler-addon.zip");
+    fs::write(
+        &zip,
+        build_zip(&[
+            ("Apex Neural Rendering/dlss/nvngx.dll", b"sr", false),
+            ("Apex Neural Rendering/dlssg/nvngx_dlssg.dll", b"fg", false),
+            (
+                "anr_package.json",
+                br#"{"version":"0.2.1","kind":"optiscaler-addon"}"#,
+                false,
+            ),
+        ]),
+    )
+    .unwrap();
+    let data = dir.path().join("data");
+
+    let info = AnrPackageService::import(&zip, &data).unwrap();
+
+    assert_eq!(info.kind, AnrPackageKind::Addon);
+    assert_eq!(info.version, "0.2.1");
+    assert!(
+        info.payload_directory
+            .join("Apex Neural Rendering/dlssg/nvngx_dlssg.dll")
+            .is_file()
+    );
+}
+
+#[test]
+fn falls_back_to_release_tag_or_zip_name_when_manifest_missing() {
+    let dir = TestDir::new("anr-fallback-ver");
+    let data = dir.path().join("data");
+    let zip = dir.path().join("anr-0.2.1-optiscaler-full.zip");
+    fs::write(
+        &zip,
+        build_zip(&[
+            ("game/dxgi.dll", b"proxy", false),
+            ("game/OptiScaler.ini", b"ini", false),
+        ]),
+    )
+    .unwrap();
+
+    let from_name = AnrPackageService::import(&zip, &data).unwrap();
+    assert_eq!(from_name.version, "0.2.1");
+
+    let generic_zip = dir.path().join("package.zip");
+    fs::copy(&zip, &generic_zip).unwrap();
+    let from_tag =
+        AnrPackageService::import_with_fallback_version(&generic_zip, &data, Some("v0.2.2"))
+            .unwrap();
+    assert_eq!(from_tag.version, "0.2.2");
+}
+
 fn build_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
     const LOCAL: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
     const CENTRAL: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];

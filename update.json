@@ -1,16 +1,16 @@
 {
-  "version": "2.8.0",
-  "notes": "#  更新\n\n- **Frayxel 帧生成（FXFG）升级至上游 `0.9.0` 与新版 OptiScaler**：三后端（D3D11 / D3D12 / Vulkan）引入光流缓存与按需合成并增强 SDR 固定 HUD 轮廓保护；宿主 OptiScaler 改善多倍帧生成波动、RTSS（微星小飞机）兼容性与部分输入延迟；旧版 `0.7.5 / 0.8.1 / 0.8.3` 用户升级启动后自动安全清理旧部署并引导重新部署新版\n\n- **新增 2027 元旦限定「Hello 2027」跨年贺卡彩蛋**：将于 **2027 年 1 月 1 日 00:00 ～ 1 月 7 日 23:59** 自动解锁\n- 更新2027元旦祝福公告\n\n**更新总结：元旦快乐！！！**",
-  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.8.0",
+  "version": "2.8.1",
+  "notes": "#  更新\n\n- ****全面适配 ANR `0.2.x`（SR 超分 + RR 光线重建 + FG 帧生成三合一）**：修复在线下载新版 ANR 后版本显示 `unknown` 的问题（兼容读取 `anr_package.json`、旧版 `nr_fg_package.json` 以及 tag/文件名回退）**\n\n- **新增 ANR 部署配置弹窗**：部署 ANR（完整包与 Addon）时可直接配置 **DX12 超分方案**（ANR 超分 + 光线重建 / 仅帧生成保留原生 DLSS）、**最高帧生成倍数**（`2× / 3× / 4× / 6×`）与 **HUD 采样模式**（自动 / `backbuffer` 兼容模式），并在卡片徽章直观展示已选配置\n\n\n**本次更新前请对已部署ANR帧生成的游戏进行还原**",
+  "pageUrl": "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/tag/v2.8.1",
   "installer": {
-    "name": "FrameGenManagerNext-2.8.0-win-Setup.exe",
-    "size": 237866927,
-    "sha256": "E3301C6EF53C26EEBC0736DE4E4E68DF4DB7B2B3C78901FA5106C868DDE210D6",
+    "name": "FrameGenManagerNext-2.8.1-win-Setup.exe",
+    "size": 237893519,
+    "sha256": "354CCBA33AE3A0FB87AB13914CDE2D1973EC3DFBCE8376C9F7C84A0765B5DC44",
     "urls": [
-      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
-      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
-      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe",
-      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.0/FrameGenManagerNext-2.8.0-win-Setup.exe"
+      "https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.1/FrameGenManagerNext-2.8.1-win-Setup.exe",
+      "https://ghfast.top/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.1/FrameGenManagerNext-2.8.1-win-Setup.exe",
+      "https://gh-proxy.com/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.1/FrameGenManagerNext-2.8.1-win-Setup.exe",
+      "https://ghproxy.net/https://github.com/XiaoQAQ10086/FrameGen-Manager-Next/releases/download/v2.8.1/FrameGenManagerNext-2.8.1-win-Setup.exe"
     ]
   }
 }

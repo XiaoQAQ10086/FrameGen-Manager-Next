@@ -2,7 +2,7 @@ use std::path::Path;
 
 use fgm_domain::deployment::DeploymentFamily;
 use fgm_domain::error::{AppError, ErrorCode};
-use fgm_infra::anr::{AnrDeploymentService, AnrPackageService};
+use fgm_infra::anr::{AnrDeployOptions, AnrDeploymentService, AnrPackageService};
 use fgm_infra::deployment::DeploymentInspector;
 use fgm_infra::paths::AppPaths;
 use fgm_infra::platform::FilePicker;
@@ -28,6 +28,12 @@ struct AnrDeployRequest {
     exe_path: Option<String>,
     #[serde(default)]
     proxy: Option<String>,
+    #[serde(default)]
+    upscaler_mode: Option<String>,
+    #[serde(default)]
+    max_generated: Option<u8>,
+    #[serde(default)]
+    hud_input: Option<String>,
     #[serde(default)]
     data_dir: Option<String>,
 }
@@ -84,8 +90,13 @@ pub(crate) fn anr_deploy(request: &str) -> Result<Value, AppError> {
     let package = AnrPackageService::load_current(paths.root()).ok_or_else(|| {
         AppError::new(ErrorCode::PackNotFound).with("reason", "no ANR package imported")
     })?;
+    let deploy_options = AnrDeployOptions::from_wire(
+        request.upscaler_mode.as_deref(),
+        request.max_generated,
+        request.hud_input.as_deref(),
+    )?;
     let operation = super::commands_operation::begin("anrDeploy");
-    let result = AnrDeploymentService::deploy(
+    let result = AnrDeploymentService::deploy_with_options(
         &package,
         &target,
         executable.as_deref(),
@@ -93,6 +104,7 @@ pub(crate) fn anr_deploy(request: &str) -> Result<Value, AppError> {
         &operation.cancelled,
         Some(operation.as_ref()),
         request.proxy.as_deref(),
+        &deploy_options,
     );
     super::commands_operation::finish_op(&operation);
     let report = result?;

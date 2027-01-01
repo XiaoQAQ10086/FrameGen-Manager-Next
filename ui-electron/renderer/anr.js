@@ -4,7 +4,6 @@ import {
   syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
-import { openModal } from './modal.js';
 import { loadCovers } from './covers.js';
 import { showRestoreIssues } from './deploy.js';
 import { handleSharedGameAction } from './game-actions.js';
@@ -99,12 +98,18 @@ async function load() {
 function renderPackage(root) {
   if (state.section !== 'anr') return;
   const gpu = state.gpu;
+  const isUnknown = Boolean(packageInfo && String(packageInfo.version || '').toLowerCase() === 'unknown');
+  const chipClass = !packageInfo ? 'dim' : (isUnknown ? 'warn' : 'ok');
+  const chipLabel = !packageInfo
+    ? t('anrNotDownloaded')
+    : (isUnknown ? t('anrPackageNeedsRedownload') : t('anrPackageReady'));
   $('[data-role="package"]', root).innerHTML = `
     <div class="ctitle">${t('anrPackageTitle')}</div>
-    <div class="chips"><span class="chip ${packageInfo ? 'ok' : 'dim'}">${packageInfo ? t('anrPackageReady') : t('anrNotDownloaded')}</span></div>
+    <div class="chips"><span class="chip ${chipClass}">${chipLabel}</span></div>
     <p class="hint">${packageInfo
       ? `${esc(t('anrPackageVersion', { version: packageInfo.version }))}${packageInfo.kind === 'addon' ? t('anrPackageAddon') : t('anrPackageFull')}`
       : t('anrPackageMissing')}</p>
+    ${isUnknown ? `<p class="hint">${esc(t('anrPackageUnknownHint'))}</p>` : ''}
     <p class="hint">${gpu ? esc(t('anrCurrentGpu', { name: gpu.name, driver: gpu.driverVersion })) : t('gpuMissing')}</p>
     <button class="btn primary wide" data-action="download" type="button">${t('anrDownloadOnline')}</button>
     <button class="btn wide" data-action="import" type="button">${t('anrImportZip')}</button>
@@ -146,6 +151,11 @@ function cardMarkup(game, index) {
     : (framegenOn ? t('framegenConflict') : (smOn ? t('smConflict') : t('frayxelConflict')));
   const anrVersion = mode.anrVersion || mode.anrPackVersion;
   const anrProxy = deployed ? ((mode.proxies || []).find((entry) => entry.owner === 'anr')?.module || '') : '';
+  const anrOpts = deployed ? (mode.anrOptions || {}) : {};
+  const anrUpscalerTag = anrOpts.upscalerMode === 'auto' ? t('anrTagFgOnly') : '';
+  const anrMaxTag = anrOpts.maxGenerated && Number(anrOpts.maxGenerated) < 5
+    ? `${Number(anrOpts.maxGenerated) + 1}×`
+    : '';
   const occupied = (mode.proxies || []).filter((entry) => entry.owner !== 'anr');
   const cover = state.covers[game.id];
   return `
@@ -161,6 +171,8 @@ function cardMarkup(game, index) {
             <span class="badge">${esc(apiLabel(game.graphicsApi))}</span>
             ${deployed ? `<span class="badge ${anr === 'installed' ? 'ok' : (anr === 'conflict' ? 'danger' : 'warn')}">${esc(`${anrLabel(anr)}${anrVersion ? ` ${t('assetVersionLabel')}：${anrVersion}` : ''}`)}</span>` : ''}
             ${anrProxy ? `<span class="badge dim">${esc(anrProxy)}</span>` : ''}
+            ${anrUpscalerTag ? `<span class="badge dim">${esc(anrUpscalerTag)}</span>` : ''}
+            ${anrMaxTag ? `<span class="badge dim">${esc(anrMaxTag)}</span>` : ''}
             ${framegenOn ? `<span class="badge danger">${esc(t('framegenConflict'))}</span>` : ''}
             ${smOn ? `<span class="badge danger">${esc(t('smConflict'))}</span>` : ''}
             ${frayxelOn ? `<span class="badge danger">${esc(t('frayxelConflict'))}</span>` : ''}
@@ -190,52 +202,6 @@ function anrLabel(anr) {
     installedWithoutManifest: t('frameGenStateNoManifest'),
     needsRepair: t('anrStateNeedsRepair'),
   }[anr] || t('anrStateNotDeployed');
-}
-
-async function chooseProxy(game) {
-  let entries = [];
-  try {
-    entries = (await call('proxyStatus', { targetDir: game.targetDirectory })).proxies || [];
-  } catch {}
-  const owners = new Map(entries.map((entry) => [String(entry.module).toLowerCase(), entry.owner]));
-  const choices = ['dxgi.dll', 'winmm.dll', 'version.dll'].map((name) => {
-    const owner = owners.get(name);
-    return { name, owner, disabled: Boolean(owner), label: owner ? `${name} · ${proxyOwnerLabel(owner)}` : name };
-  });
-  const free = choices.find((choice) => !choice.disabled);
-  if (!free) {
-    toast(t('anrProxyHint'), 'error');
-    return null;
-  }
-  free.label = t('deployAutoPrefix', { value: free.name });
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    const { overlay, close } = openModal({
-      html: `
-      <section class="modal deploy-modal" role="dialog" aria-modal="true">
-        <header class="modal-head"><div><h2>${esc(game.name)}</h2><p class="muted">${t('optionProxySlot')}</p></div></header>
-        <p class="hint">${t('anrProxyHint')}</p>
-        <div class="options"><label><span>${t('optionProxySlot')}</span><select data-anr-proxy>
-          ${choices.map((choice) => `<option value="${choice.name}" ${choice.disabled ? 'disabled' : ''} ${choice.name === free.name ? 'selected' : ''}>${esc(choice.label)}</option>`).join('')}
-        </select></label></div>
-        <footer class="modal-foot"><span></span><div class="foot-actions">
-          <button class="btn" data-anr-cancel type="button">${t('cancel')}</button>
-          <button class="btn success" data-anr-go type="button">${t('deploy')}</button>
-        </div></footer>
-      </section>`,
-      onClose: () => finish(null),
-    });
-    overlay.querySelector('[data-anr-cancel]').onclick = () => { finish(null); close(); };
-    overlay.querySelector('[data-anr-go]').onclick = () => {
-      finish(overlay.querySelector('[data-anr-proxy]').value);
-      close();
-    };
-  });
 }
 
 function bind(root) {
@@ -295,15 +261,23 @@ function bind(root) {
         }
       } else if (action === 'deploy' && game) {
         if (actionBusy) return;
-        const proxy = packageInfo?.kind === 'addon' ? null : await chooseProxy(game);
-        if (packageInfo?.kind !== 'addon' && !proxy) return;
+        const { openAnrDeployModal } = await import('./anr-modal.js');
+        const choice = await openAnrDeployModal({
+          game,
+          packageInfo,
+          mode: modes[game.id] || {},
+        });
+        if (!choice) return;
         actionBusy = true;
         showProgress(t('deploy'));
         try {
           const reply = await call('anr.deploy', {
             targetDir: game.targetDirectory,
             exePath: game.renderExe,
-            proxy,
+            proxy: choice.proxy,
+            upscalerMode: choice.upscalerMode,
+            maxGenerated: choice.maxGenerated,
+            hudInput: choice.hudInput,
           });
           markModesDirty();
           cachedKey = '';

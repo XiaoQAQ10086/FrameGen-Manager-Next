@@ -152,7 +152,9 @@ impl AnrOnlineService {
         // manifest already carries the package size.
         on_total(installer.size);
         let zip = UpdateDownloader::download(&installer, &tag, cancelled, progress)?;
-        let info = AnrPackageService::import(&zip, data_root)?;
+        let fallback =
+            (!tag.is_empty() && !tag.eq_ignore_ascii_case("unknown")).then_some(tag.as_str());
+        let info = AnrPackageService::import_with_fallback_version(&zip, data_root, fallback)?;
         let _ = std::fs::remove_file(zip);
         Ok(info)
     }
@@ -188,7 +190,9 @@ impl AnrOnlineService {
         })?;
         let zip = directory.join(&safe_name);
         Downloader::download_with_progress(&url, &zip, cancelled, progress)?;
-        let info = AnrPackageService::import(&zip, data_root)?;
+        let fallback_tag = tag.trim_start_matches(['v', 'V']);
+        let fallback = (!fallback_tag.is_empty()).then_some(fallback_tag);
+        let info = AnrPackageService::import_with_fallback_version(&zip, data_root, fallback)?;
         let _ = std::fs::remove_file(&zip);
         Ok(info)
     }
@@ -234,10 +238,39 @@ fn package_from_assets(html: &str, tag: &str) -> Result<String, AppError> {
     }
     let name = names
         .iter()
-        .find(|name| name.contains("-full") && !name.contains("source"))
-        .or_else(|| names.iter().find(|name| name.contains("-addon")))
+        .find(|name| is_full_package_asset(name))
+        .or_else(|| {
+            names.iter().find(|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.contains("-full")
+                    && !lower.contains("source")
+                    && !lower.contains("kit")
+                    && !lower.contains("sdk")
+            })
+        })
+        .or_else(|| {
+            names
+                .iter()
+                .find(|name| name.to_ascii_lowercase().contains("-addon"))
+        })
         .ok_or_else(|| no_package("release has no package asset"))?;
     Ok(format!("{RELEASES_BASE}/download/{tag}/{name}"))
+}
+
+fn is_full_package_asset(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if !lower.starts_with("anr-") || !lower.ends_with("-full.zip") {
+        return false;
+    }
+    if lower.contains("addon")
+        || lower.contains("source")
+        || lower.contains("kit")
+        || lower.contains("sdk")
+    {
+        return false;
+    }
+    // Supports both ANR 0.2+ (`anr-<ver>-optiscaler-full.zip`) and legacy (`anr-fg-<ver>-full.zip`).
+    lower.contains("-optiscaler-full.zip") || lower.starts_with("anr-fg-")
 }
 
 fn no_package(reason: &str) -> AppError {
@@ -265,13 +298,7 @@ fn select_installer(release: &Value) -> Result<UpdateInstaller, AppError> {
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let lower = name.to_lowercase();
-        if !lower.starts_with("anr-fg-")
-            || !lower.ends_with("-full.zip")
-            || lower.contains("addon")
-            || lower.contains("optiscaler")
-            || lower.contains("kit")
-        {
+        if !is_full_package_asset(name) {
             continue;
         }
 
@@ -306,7 +333,7 @@ fn select_installer(release: &Value) -> Result<UpdateInstaller, AppError> {
         });
     }
 
-    Err(AppError::new(ErrorCode::PackNotFound).with("reason", "no anr-fg-*-full.zip asset found"))
+    Err(AppError::new(ErrorCode::PackNotFound).with("reason", "no ANR full package asset found"))
 }
 
 fn release_json_path(data_root: &Path) -> PathBuf {
@@ -352,5 +379,56 @@ mod tests {
     #[test]
     fn reports_a_release_without_a_package() {
         assert!(package_from_assets("<div/>", "FG-V.B20").is_err());
+    }
+
+    #[test]
+    fn selects_v0_2_optiscaler_full_package_over_addon_standalone_and_sdk() {
+        let release = serde_json::json!({
+            "tag_name": "v0.2.1",
+            "assets": [
+                {
+                    "name": "anr-0.2.1-optiscaler-addon.zip",
+                    "size": 75255241,
+                    "digest": "sha256:8d9d6e56d27bfa79dd74ebd11b536b543c933857a685e1082d47db74f21c6dd4",
+                    "browser_download_url": "https://example.invalid/addon.zip"
+                },
+                {
+                    "name": "anr-0.2.1-standalone.zip",
+                    "size": 71012276,
+                    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "browser_download_url": "https://example.invalid/standalone.zip"
+                },
+                {
+                    "name": "anr-0.2.1-optiscaler-full.zip",
+                    "size": 83297898,
+                    "digest": "sha256:75313f139f91cd06cdc0d9f5d7594c494977f07a8cceb76da227246c165206a5",
+                    "browser_download_url": "https://example.invalid/full.zip"
+                },
+                {
+                    "name": "anr-sdk-windows-x64-0.2.1.zip",
+                    "size": 70477670,
+                    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "browser_download_url": "https://example.invalid/sdk.zip"
+                }
+            ]
+        });
+
+        let installer = select_installer(&release).unwrap();
+        assert_eq!(installer.name, "anr-0.2.1-optiscaler-full.zip");
+        assert_eq!(installer.size, 83297898);
+        assert_eq!(installer.urls.len(), 4);
+    }
+
+    #[test]
+    fn page_fallback_selects_v0_2_optiscaler_full_package() {
+        let html = r#"<div>
+            <a href="/apex-compute/ANR/releases/download/v0.2.1/anr-0.2.1-optiscaler-addon.zip">addon</a>
+            <a href="/apex-compute/ANR/releases/download/v0.2.1/anr-0.2.1-standalone.zip">standalone</a>
+            <a href="/apex-compute/ANR/releases/download/v0.2.1/anr-0.2.1-optiscaler-full.zip">full</a>
+        </div>"#;
+        assert_eq!(
+            package_from_assets(html, "v0.2.1").unwrap(),
+            "https://github.com/apex-compute/ANR/releases/download/v0.2.1/anr-0.2.1-optiscaler-full.zip"
+        );
     }
 }

@@ -95,6 +95,7 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
             let dlss5 = Some(snapshot.state(dlss5_id, dlss5_version.as_deref()));
             let anr = Some(snapshot.state(anr_id, anr_pack_version.as_deref()));
             let anr_version = snapshot.version(anr_id);
+            let anr_options = snapshot.options(anr_id).unwrap_or_default();
             let frayxel = Some(snapshot.state(frayxel_id, frayxel_pack_version.as_deref()));
             let frayxel_version = snapshot.version(frayxel_id);
             let frayxel_options = snapshot.options(frayxel_id).unwrap_or_default();
@@ -141,6 +142,7 @@ pub(crate) fn game_modes(request: &str) -> Result<Value, AppError> {
                 "anr": anr,
                 "anrVersion": anr_version,
                 "anrPackVersion": anr_pack_version,
+                "anrOptions": anr_options,
                 "frayxel": frayxel,
                 "frayxelVersion": frayxel_version,
                 "frayxelPackVersion": frayxel_pack_version,

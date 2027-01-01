@@ -6,13 +6,18 @@
 
 - `fgm-infra/src/archive/zip_archive.rs`：通用非 ZIP64 解压，SafePath 防路径穿越，stored/deflate。
 - `fgm-infra/src/anr/anr_package_service.rs`：
-  - 导入 zip，识别 full（`game/dxgi.dll` + `game/OptiScaler.ini`）或 addon（`Apex Neural Rendering FG/dlssg/nvngx_dlssg.dll`）。
-  - 读取 `nr_fg_package.json` 的 `version`；缓存到 `packs/anr-fg/<version>/payload/`，写 `current.json`。
+  - 导入 zip，识别 full（`game/dxgi.dll` + `game/OptiScaler.ini`）或 addon（新版 `Apex Neural Rendering/dlssg/nvngx_dlssg.dll` / `dlss/nvngx.dll`，以及旧版 `Apex Neural Rendering FG/dlssg/nvngx_dlssg.dll`）。
+  - 版本按优先级读取 `anr_package.json`（`v0.2+`）→ `nr_fg_package.json`（旧版）→ 在线下载 release tag / 压缩包文件名回退，避免显示 `unknown`；缓存到 `packs/anr-fg/<version>/payload/`，写 `current.json`；成功导入已知版本时自动清理遗留的 `packs/anr-fg/unknown/` 目录。
 - `fgm-infra/src/anr/anr_deployment_service.rs`：
-  - full：按 `dxgi.dll` → `winmm.dll` → `version.dll` 选空闲代理（忽略带微软公司签名/版本信息的系统模块，与 `ProxyStatus` 保持一致），`dxgi.dll` 改名为代理槽，其余文件保持布局（`OptiScaler.ini` 标记为 `config`）。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
-  - addon：要求已有 `OptiScaler.ini`；写入 `OptiScaler/custom/Apex Neural Rendering FG/`（或 `custom/Apex Neural Rendering FG/`）并设置 `FGInput=nvngxfg`、`FGNvngxReplacement=Apex Neural Rendering FG`。
-  - 在线下载：先走 GitHub API（带大小与 SHA-256）；API 失败（典型是未认证请求 60 次/小时 的 403 限流）时退回 `releases.atom` 取最新 tag，再从 `releases/expanded_assets/<tag>` 页面挑 `-full.zip`（其次 `-addon.zip`）直接下载。页面路径拿不到大小，进度条退化为不确定态。
-  - 游戏运行中返回 `GameRunning`（部署与还原均检查渲染 EXE）；还原使用 `DeploymentEngine::restore_forced`（避免因 OptiScaler 运行期改写 `OptiScaler.ini` 导致卡死在 `Partial`），返回 `RestoreReport`（并在界面复用冲突弹窗），仅在无冲突时清理 `custom/Apex Neural Rendering FG`、`OptiScaler.log`、`nr_fg-*.log`、`anr-vkloader.dll` 及已空的自有父目录。
+  - full：按 `dxgi.dll` → `winmm.dll` → `version.dll` 选空闲代理（忽略带微软公司签名/版本信息的系统模块，与 `ProxyStatus` 保持一致），`dxgi.dll` 改名为代理槽，其余文件保持布局（所有 `*.ini` 标记为 `config`）。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
+  - 部署可选配置（`anr_deploy_options.rs` / `anr-modal.js`，full 与 addon 均生效且兼容旧版 `FG-V.B20`）：
+    - `upscalerMode`（`anr` 默认 / `auto` 仅帧生成）：选 `auto` 时改写 `OptiScaler.ini` 的 `[Upscalers] Dx12Upscaler=auto` 并将 `anr_sr.ini` 的 `sr=0`、`rr=0`。
+    - `maxGenerated`（`1..=5`，默认 `5` 即最高 `6×`）：写入 `nr_fg.ini` 的 `max_generated`。
+    - `hudInput`（`auto` 默认 / `backbuffer` 兼容模式）：写入 `nr_fg.ini` 的 `hud_input`。
+    - 所选配置会记录到部署清单 `options` 中并通过 `gameModes` 的 `anrOptions` 回传界面。
+  - addon：要求已有 `OptiScaler.ini`；按包内目录名写入 `OptiScaler/custom/<provider>/`（或 `custom/<provider>/`），其中 `<provider>` 为新版 `Apex Neural Rendering` 或旧版 `Apex Neural Rendering FG`；写入 `FGInput=nvngxfg`、`FGNvngxReplacement=<provider>`（新版同时写入官方推荐的 `Dx12Upscaler=Apex Neural Rendering`、`DisableHudless=false`、`FsrAgilitySDKUpgrade=false`、`DRS` 默认项）。
+  - 在线下载：先走 GitHub API（匹配新版 `anr-*-optiscaler-full.zip` 与旧版 `anr-fg-*-full.zip`，排除 addon / standalone / source / kit / sdk，带大小、国内镜像与 SHA-256 校验）；API 失败（典型是未认证请求 60 次/小时 的 403 限流）时退回 `releases.atom` 取最新 tag，再从 `releases/expanded_assets/<tag>` 页面挑完整包直接下载，并把 release tag 传作版本回退。
+  - 游戏运行中返回 `GameRunning`（部署与还原均检查渲染 EXE）；还原容忍运行期 `*.ini` 改写，仅在无冲突时清理 `custom/Apex Neural Rendering`、`custom/Apex Neural Rendering FG`、`OptiScaler.log`、`nr_fg-*.log`、`anr-*.log`、`anr_*.log`、`anr-vkloader.dll` 及已空的自有父目录。
 - 尚未迁移：版本检查、addon 已有自定义 provider 冲突的完整判定、OptiScaler 运行时日志清理。
 - 测试：`tests/anr_package.rs`、`tests/anr_deployment.rs`、`tests/zip_archive.rs`。
 
