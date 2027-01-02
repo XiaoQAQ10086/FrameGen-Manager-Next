@@ -73,8 +73,8 @@ struct SetTargetRequest {
 }
 
 /// Remembers the executable the user picked as the deployment target. Games
-/// inside a Steam library also gain their Steam AppID so the launch button can
-/// start them online through Steam.
+/// inside a Steam library also gain their Steam AppID for source badges and
+/// cover lookup.
 pub(crate) fn set_target(request: &str) -> Result<Value, AppError> {
     let request: SetTargetRequest = parse(request)?;
     let executable = absolute(Path::new(&request.executable))?;
@@ -124,24 +124,6 @@ pub(crate) fn set_graphics_api(request: &str) -> Result<Value, AppError> {
         &[("game", &request.game_id), ("api", &request.api)],
     );
     Ok(json!({ "ok": true, "game": game }))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LaunchRequest {
-    game_id: String,
-    #[serde(default)]
-    data_dir: Option<String>,
-}
-
-pub(crate) fn launch(request: &str) -> Result<Value, AppError> {
-    let request: LaunchRequest = parse(request)?;
-    if request.game_id.trim().is_empty() {
-        return Err(AppError::new(ErrorCode::InvalidArgument).with("gameId", request.game_id));
-    }
-    let paths = data_paths(request.data_dir.as_deref())?;
-    LibraryService::launch(&paths, &request.game_id)?;
-    Ok(json!({ "ok": true }))
 }
 
 #[derive(Deserialize)]

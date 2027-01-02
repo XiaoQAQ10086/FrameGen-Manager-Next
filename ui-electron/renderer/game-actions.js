@@ -8,7 +8,6 @@ export const SHARED_GAME_ACTIONS = new Set([
   'batch-restore',
   'scan',
   'add',
-  'launch',
   'folder',
   'remove',
 ]);
@@ -55,19 +54,6 @@ export async function handleSharedGameAction({
       markModesDirty();
       await onRefresh();
       toast(t('gameAddedToast'));
-    }
-    return true;
-  }
-  if (action === 'launch' && game) {
-    try {
-      await call('launch', { gameId: game.id });
-      toast(t('gameLaunched', { game: game.name }));
-    } catch (error) {
-      if (error.code === 'AccessDenied') {
-        toast(t('launchNeedsAdmin'), 'error');
-      } else {
-        throw error;
-      }
     }
     return true;
   }

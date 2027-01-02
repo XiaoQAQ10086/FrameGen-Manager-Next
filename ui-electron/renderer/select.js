@@ -1,14 +1,46 @@
 let openWrap = null;
 let openMenu = null;
+let closingMenu = null;
+let closingTimer = null;
 
-function closeOpen({ restoreFocus = false } = {}) {
+function flushClosingMenu() {
+  if (closingTimer) {
+    clearTimeout(closingTimer);
+    closingTimer = null;
+  }
+  if (closingMenu) {
+    closingMenu.classList.remove('closing', 'open');
+    closingMenu.remove();
+    closingMenu = null;
+  }
+}
+
+function closeOpen({ restoreFocus = false, instant = false } = {}) {
   const trigger = openWrap?.querySelector('.select-trigger');
+  const menu = openMenu;
   openWrap?.classList.remove('open');
   trigger?.setAttribute('aria-expanded', 'false');
-  openMenu?.classList.remove('open');
-  openMenu?.remove();
   openWrap = null;
   openMenu = null;
+  if (menu) {
+    flushClosingMenu();
+    const reduced = instant
+      || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    if (reduced) {
+      menu.classList.remove('open', 'closing');
+      menu.remove();
+    } else {
+      menu.classList.remove('open');
+      menu.classList.add('closing');
+      closingMenu = menu;
+      closingTimer = setTimeout(() => {
+        menu.classList.remove('closing');
+        menu.remove();
+        if (closingMenu === menu) closingMenu = null;
+        closingTimer = null;
+      }, 140);
+    }
+  }
   if (restoreFocus && trigger?.isConnected) trigger.focus();
 }
 
@@ -93,8 +125,10 @@ export function enhanceSelect(select) {
   wrap.appendChild(trigger);
 
   const openAndFocus = (focusMenu = false) => {
-    closeOpen();
+    flushClosingMenu();
+    closeOpen({ instant: true });
     buildMenu(select, trigger, menu);
+    menu.classList.remove('closing', 'open');
     document.body.appendChild(menu);
     positionMenu(trigger, menu);
     openWrap = wrap;

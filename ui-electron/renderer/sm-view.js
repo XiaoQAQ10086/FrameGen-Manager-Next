@@ -19,7 +19,7 @@ export function renderSmCompatPanel(panel) {
   panel.innerHTML = `
     <div class="ctitle">${t('smCompatibilityTitle')}</div>
     <div class="chips"><span class="chip ${chipClass}">${chipText}</span></div>
-    <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge">${esc(gpu?.name || '—')}</b></div>
+    <div class="kv2"><span>${t('smGpuLabel')}</span><b class="badge" title="${esc(gpu?.name || '')}">${esc(gpu?.name || '—')}</b></div>
     <div class="kv2"><span>${t('gpuDriverVersionLabel')}</span><b class="badge">${esc(gpu?.driverVersion || '—')}</b></div>
     <div class="kv2"><span>${t('smRecommendedDriver')}</span><b class="badge">616.xx / 617.42 / 621.xx+</b></div>
     ${gpu ? `<div class="kv2"><span>${t('gpuHagsLabel')}</span><b class="badge ${hagsClass(gpu.hags)}">${esc(hagsLabel(gpu.hags))}</b></div>` : ''}
@@ -40,7 +40,7 @@ export function renderSmEnginePanel(panel, { packInfo }) {
     <div class="ctitle">${t('smEngineVersionLabel')}</div>
     <div class="kv2"><span>${t('smEngineVersionLabel')}</span><b class="badge">${esc(legacyVer)}</b></div>
     <div class="kv2"><span>${t('smEngineUpdatePolicyLabel')}</span><b class="badge dim">${esc(t('assetsBadgeBundledOnly'))}</b></div>
-    <p class="hint" style="margin-top:6px;">${esc(t('smEngineLegacyHint'))}</p>`;
+    <p class="hint">${esc(t('smEngineLegacyHint'))}</p>`;
 }
 
 export function renderSmSourcePanel(panel) {
@@ -114,7 +114,6 @@ export function renderSmGameCard(game, { status, mode }) {
       <div class="gactions">
         <button class="btn small ${missing ? 'danger' : (enabled ? 'danger' : 'success')}" data-action="${missing ? 'cleanup' : (enabled ? 'disable' : 'enable')}" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${missing || enabled ? t('restore') : t('deploy')}</button>
         ${isDeployed && !missing ? `<button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${t('frayxelConfigButton')}</button>` : ''}
-        <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}">${folderIcon}</button>
         <button class="btn small danger icon-only" data-action="remove" data-id="${esc(game.id)}" type="button" title="${esc(t('removeGame'))}">${trashIcon}</button>

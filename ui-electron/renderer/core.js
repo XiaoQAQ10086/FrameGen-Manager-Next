@@ -5,7 +5,8 @@ import { $, $$, esc, prettyPath } from './dom-utils.js';
 
 export {
   $, $$, apiLabel, esc, fitText, folderIcon, githubIcon, hagsClass, hagsLabel,
-  prettyPath, proxyOwnerLabel, sourceLabel, stateLabel, trashIcon,
+  moveSpringIndicator, prettyPath, proxyOwnerLabel, sourceLabel, stateLabel,
+  syncSegmentedIndicator, trashIcon,
 } from './dom-utils.js';
 
 export const state = {
@@ -186,18 +187,32 @@ export function toast(message, kind = '') {
   const node = $('#toast');
   clearTimeout(toastTimer);
   clearTimeout(toastHideTimer);
+  const alreadyOpen = node.classList.contains('open')
+    && !node.classList.contains('closing')
+    && !node.classList.contains('hidden');
   node.textContent = message;
-  node.className = `toast ${kind}`.trim();
-  requestAnimationFrame(() => {
-    node.classList.add('open');
-  });
+  if (alreadyOpen) {
+    node.className = `toast open ${kind}`.trim();
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (!reduced) {
+      node.animate?.(
+        [{ transform: 'translateY(0) scale(0.972)' }, { transform: 'translateY(0) scale(1)' }],
+        { duration: 240, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      );
+    }
+  } else {
+    node.className = `toast ${kind}`.trim();
+    requestAnimationFrame(() => {
+      node.classList.add('open');
+    });
+  }
   toastTimer = setTimeout(() => {
     node.classList.remove('open');
     node.classList.add('closing');
     toastHideTimer = setTimeout(() => {
       node.classList.remove('closing');
       node.classList.add('hidden');
-    }, 150);
+    }, 160);
   }, 2600);
 }
 
@@ -245,11 +260,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 let progressDepth = 0;
+let progressHideTimer = null;
 
 export function showProgress(title, cancellable = true) {
   progressDepth += 1;
+  clearTimeout(progressHideTimer);
+  progressHideTimer = null;
   const node = $('#global-progress');
-  node.classList.remove('hidden');
+  node.classList.remove('hidden', 'closing');
   node.classList.add('indeterminate');
   $('.gp-phase', node).textContent = title;
   $('.gp-subject', node).textContent = '';
@@ -261,6 +279,9 @@ export function showProgress(title, cancellable = true) {
     cancelBtn.disabled = false;
     cancelBtn.classList.toggle('hidden', !cancellable);
   }
+  requestAnimationFrame(() => {
+    if (progressDepth > 0) node.classList.add('open');
+  });
   if (!progressTimer) {
     progressTimer = setInterval(progressTick, 500);
   }
@@ -272,8 +293,21 @@ export function hideProgress() {
   clearInterval(progressTimer);
   progressTimer = null;
   const node = $('#global-progress');
-  node.classList.remove('indeterminate');
-  node.classList.add('hidden');
+  node.classList.remove('open');
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reduced) {
+    node.classList.remove('closing', 'indeterminate');
+    node.classList.add('hidden');
+    return;
+  }
+  node.classList.add('closing');
+  clearTimeout(progressHideTimer);
+  progressHideTimer = setTimeout(() => {
+    progressHideTimer = null;
+    if (progressDepth > 0) return;
+    node.classList.remove('closing', 'indeterminate');
+    node.classList.add('hidden');
+  }, 160);
 }
 
 let libraryScanBusy = false;
@@ -282,9 +316,19 @@ export function isLibraryScanning() {
   return libraryScanBusy;
 }
 
+export function scanButtonContent(scanning = libraryScanBusy) {
+  return scanning
+    ? `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(t('scanningGames'))}</span>`
+    : esc(t('scanGames'));
+}
+
 function setScanButtonsLoading(loading) {
   for (const button of $$('[data-action="scan"]')) {
     button.classList.toggle('loading', loading);
+    button.classList.toggle('btn-loading', loading);
+    button.disabled = loading;
+    button.setAttribute('aria-busy', String(loading));
+    button.innerHTML = scanButtonContent(loading);
   }
 }
 

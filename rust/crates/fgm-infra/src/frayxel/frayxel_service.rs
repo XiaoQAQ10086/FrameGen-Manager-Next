@@ -147,16 +147,17 @@ impl FrayxelService {
     pub const PACK_ID: &'static str = FRAYXEL_PACK_ID;
 
     pub fn recommend_proxy(target_directory: &Path, backups_root: &Path) -> String {
+        Self::recommend_proxy_for(target_directory, None, backups_root)
+            .unwrap_or_else(|| FRAYXEL_PROXY_SLOTS[0].to_string())
+    }
+
+    pub fn recommend_proxy_for(
+        target_directory: &Path,
+        game_exe: Option<&Path>,
+        backups_root: &Path,
+    ) -> Option<String> {
         let entries = ProxyStatus::inspect(target_directory, backups_root).unwrap_or_default();
-        for slot in FRAYXEL_PROXY_SLOTS {
-            let occupied = entries.iter().any(|entry| {
-                entry.module.eq_ignore_ascii_case(slot) && entry.owner != ProxyOwner::Frayxel
-            });
-            if !occupied {
-                return slot.to_string();
-            }
-        }
-        FRAYXEL_PROXY_SLOTS[0].to_string()
+        crate::deployment::recommend_frayxel_proxy(target_directory, game_exe, &entries)
     }
 
     pub fn deploy(
@@ -210,19 +211,16 @@ impl FrayxelService {
         ensure_no_conflicting_family(target_directory, paths)?;
 
         let entries = ProxyStatus::inspect(target_directory, &paths.backups())?;
-        let proxy_slot = normalized.proxy_slot.clone().unwrap_or_else(|| {
-            FRAYXEL_PROXY_SLOTS
-                .iter()
-                .find(|&&slot| {
-                    !entries.iter().any(|entry| {
-                        entry.module.eq_ignore_ascii_case(slot)
-                            && entry.owner != ProxyOwner::Frayxel
-                    })
-                })
-                .copied()
-                .unwrap_or(FRAYXEL_PROXY_SLOTS[0])
-                .to_string()
-        });
+        let proxy_slot = match normalized.proxy_slot.clone() {
+            Some(slot) => slot,
+            None => {
+                crate::deployment::recommend_frayxel_proxy(target_directory, game_exe, &entries)
+                    .ok_or_else(|| {
+                        AppError::new(ErrorCode::Conflict)
+                            .with("reason", "all Frayxel proxy slots are occupied")
+                    })?
+            }
+        };
 
         if let Some(existing) = entries.iter().find(|entry| {
             entry.module.eq_ignore_ascii_case(&proxy_slot) && entry.owner != ProxyOwner::Frayxel

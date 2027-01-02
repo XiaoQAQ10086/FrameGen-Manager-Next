@@ -12,11 +12,11 @@
     },
     {
       "id": "reframework",
-      "version": "1.4.1481",
-      "displayName": "REFramework nightly-01481 (RE Engine)",
+      "version": "1.4.1482",
+      "displayName": "REFramework nightly-01482 (RE Engine)",
       "minAppVersion": "2.0.0",
       "schemaVersion": 1,
-      "notes": "REFramework nightly-01481 (186a3435b7ce4ff4ac270aa9f9605436c7836786)",
+      "notes": "REFramework nightly-01482 (f9bd6498fe44658329ed1486b26f7941a872520a)",
       "files": []
     }
   ]

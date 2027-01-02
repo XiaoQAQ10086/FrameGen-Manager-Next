@@ -1,4 +1,4 @@
-import { $, call, esc, hideProgress, showProgress, state, toast } from './core.js';
+import { $, call, esc, hideProgress, showProgress, state, syncSegmentedIndicator, toast } from './core.js';
 import { t } from './l10n.js';
 import { applyTheme } from './theme.js';
 import { showUpdateDialog } from './update.js';
@@ -55,6 +55,7 @@ export async function renderAbout(root) {
         <section class="panel">
           <div class="ctitle">${t('appearanceTitle')}</div>
           <div class="appearance-choices" role="group" aria-label="${esc(t('appearanceTitle'))}">
+            <span class="seg-indicator" aria-hidden="true"></span>
             ${themeChoice('system', t('themeSystem'))}
             ${themeChoice('light', t('themeLight'))}
             ${themeChoice('dark', t('themeDark'))}
@@ -98,6 +99,7 @@ export async function renderAbout(root) {
       </div>
     </section>`;
   bind(root);
+  requestAnimationFrame(() => syncSegmentedIndicator($('.appearance-choices', root), { instant: true }));
   root.dataset.ready = '1';
 }
 
@@ -155,6 +157,7 @@ function bind(root) {
         root.querySelectorAll('[data-theme-choice]').forEach((node) => {
           node.classList.toggle('active', node.dataset.themeChoice === preference);
         });
+        syncSegmentedIndicator($('.appearance-choices', root));
         await call('settings.set', next);
         toast(t('settingsSaved'));
         return;

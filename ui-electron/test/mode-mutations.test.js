@@ -34,7 +34,6 @@ const READ_ONLY_OR_NON_MODE_COMMANDS = new Set([
   'gameModes',
   'gpu',
   'gpuSpoof.inspect',
-  'launch',
   'library.list',
   'library.removed',
   'logs.clear',

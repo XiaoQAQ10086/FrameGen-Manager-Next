@@ -195,18 +195,31 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
         .map(Path::new)
         .and_then(|path| absolute(path).ok())
         .or_else(|| fgm_infra::library::render_exe_for_target(&paths, &target));
-    let rec = fgm_infra::deployment::recommend_framegen_proxy(
+    let profile = fgm_infra::deployment::GameImportProfile::inspect(&target, exe.as_deref());
+    let rec = fgm_infra::deployment::recommend_framegen_proxy_with_profile(
+        &profile,
         &target,
         exe.as_deref(),
         &entries,
         request.avoid_dinput8,
     );
-    let recommended_frayxel =
-        fgm_infra::frayxel::FrayxelService::recommend_proxy(&target, &paths.backups());
-    let recommended_sm = fgm_infra::smooth_motion::recommend_sm_proxy(
-        &target,
-        &paths.backups(),
+    let recommended_frayxel = profile.recommend_slot(
+        &fgm_infra::deployment::FRAYXEL_PROXY_SLOTS_ORDER,
+        &entries,
+        fgm_infra::deployment::ProxyOwner::Frayxel,
+        false,
+    );
+    let recommended_sm = profile.recommend_slot(
+        &fgm_infra::deployment::SM_PROXY_SLOTS_ORDER,
+        &entries,
+        fgm_infra::deployment::ProxyOwner::SmoothMotion,
         request.avoid_dinput8,
+    );
+    let recommended_anr = profile.recommend_slot(
+        &fgm_infra::deployment::ANR_PROXY_SLOTS,
+        &entries,
+        fgm_infra::deployment::ProxyOwner::Anr,
+        false,
     );
     Ok(json!({
         "ok": true,
@@ -219,6 +232,7 @@ pub(crate) fn proxy_status(request: &str) -> Result<Value, AppError> {
         "recommendedProxy": rec.recommended_proxy,
         "recommendedFrayxelProxy": recommended_frayxel,
         "recommendedSmProxy": recommended_sm,
+        "recommendedAnrProxy": recommended_anr,
         "importedProxies": rec.imported_proxies,
         "detectedApi": rec.detected_api,
     }))

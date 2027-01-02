@@ -16,9 +16,12 @@ fn reads_import_table_names() {
 fn reads_delay_import_table_names() {
     let bytes = build_pe("d3d12.dll", Table::Delay);
 
-    let imports = PeImports::read(&mut Cursor::new(bytes)).unwrap();
+    let imports = PeImports::read(&mut Cursor::new(bytes.clone())).unwrap();
+    let grouped = PeImports::read_grouped(&mut Cursor::new(bytes)).unwrap();
 
     assert_eq!(imports, vec!["d3d12.dll"]);
+    assert!(grouped.eager.is_empty());
+    assert_eq!(grouped.delayed, vec!["d3d12.dll"]);
 }
 
 #[test]

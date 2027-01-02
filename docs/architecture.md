@@ -111,10 +111,12 @@ planned → backingUp → writing → verifying → installed
 
 ## 8. UI
 
-- `renderer/app.js`：应用壳、导航、页面调度。
-- `renderer/core.js`：公共状态、命令调用、Toast/弹层辅助。
-- `renderer/<page>.js`：帧生成、Smooth Motion、DLSS5、ANR、日志、关于、打赏页面模块。
-- `styles.css` / `theme.css` / `motion.css`：浅色、暗色与动效；`boot-theme.js` 在首屏前应用主题。
+- `renderer/app.js`：应用壳、导航、页面调度与顶栏弹簧胶囊联动。
+- `renderer/core.js` / `renderer/dom-utils.js`：公共状态、命令调用、可打断 Toast/浮动进度胶囊，以及双子步阻尼谐振子分段弹簧引擎（`moveSpringIndicator` / `syncSegmentedIndicator`）。
+- `renderer/modal.js` / `renderer/select.js`：统一弹窗挂载（焦点捕获与 `body.modal-open`）及懒渲染可打断下拉菜单。
+- `renderer/<page>.js`：帧生成、FXFG、Smooth Motion、DLSS5、ANR、资产管理、日志与反馈、关于、打赏页面模块。
+- `styles.css` / `styles-modals.css` / `styles-views.css` / `theme.css` / `motion.css`：视觉层级、对齐网格、浅/暗主题与解析弹簧动效；`boot-theme.js` 在首屏前应用主题。
+- 所有 UI 变更须遵守 `AGENTS.md` 第 4 节与 `docs/behavior/ui-design.md`，并受 `perf-contract.test.js`、`spring-motion.test.js` 与 `build/check-perf-budget.ps1` 约束。
 - 渲染进程只依赖 `preload.js` 暴露的窄 API，不直接接触 Node、文件系统或平台实现。
 
 ## 9. 更新与分发

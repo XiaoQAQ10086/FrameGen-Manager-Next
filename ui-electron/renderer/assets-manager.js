@@ -1,4 +1,4 @@
-import { call, confirmAction, hideProgress, showProgress, state, toast } from './core.js';
+import { call, confirmAction, hideProgress, showProgress, state, syncSegmentedIndicator, toast } from './core.js';
 import { t } from './l10n.js';
 import { checkAssetUpdates } from './assets.js';
 import { getLastPackCheckReport, setLastPackCheckReport } from './pack-updates.js';
@@ -33,6 +33,7 @@ function paint(root) {
   const scrollBox = root.querySelector('.assets-scroll');
   if (scrollBox && scrollTop > 0) scrollBox.scrollTop = scrollTop;
   bind(root);
+  requestAnimationFrame(() => syncSegmentedIndicator(root.querySelector('.asset-channel-switch'), { instant: true }));
 }
 
 function toggleFilesInPlace(root, button, cardKey) {
@@ -218,7 +219,14 @@ async function setReframeworkChannel(root, channel) {
   const next = channel === 'stable' ? 'stable' : 'nightly';
   if ((inventory?.reframeworkChannel || 'nightly') === next) return;
   busy = true;
-  paint(root);
+  const switchEl = root.querySelector('.asset-channel-switch');
+  if (switchEl) {
+    switchEl.querySelectorAll('.asset-channel-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.channel === next);
+      btn.disabled = true;
+    });
+    syncSegmentedIndicator(switchEl);
+  }
   try {
     const current = (await call('settings.get'))?.settings || state.settings || {};
     const updated = { ...current, reframeworkChannel: next };

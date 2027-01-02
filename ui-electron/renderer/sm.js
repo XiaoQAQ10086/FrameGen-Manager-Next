@@ -1,6 +1,6 @@
 import {
   $, call, confirmAction, hideProgress, isLibraryScanning, markModesDirty,
-  showProgress, state, syncRemovedCount, toast,
+  scanButtonContent, showProgress, state, syncRemovedCount, toast,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
@@ -38,7 +38,7 @@ export async function renderSm(root) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading btn-loading' : ''}" data-action="scan" type="button"${isLibraryScanning() ? ' disabled aria-busy="true"' : ''}>${scanButtonContent()}</button>
         </div>
       </header>
       <main class="layout">

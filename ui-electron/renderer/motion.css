@@ -1,32 +1,55 @@
-/* Apple Fluid + Subtle Spring motion layer (compositor-only transform/opacity). */
+/* Apple Fluid + Analytical Spring motion layer (compositor-only transform/opacity). */
 
 :root {
-  --motion-press: 110ms;
+  --motion-press: 80ms;
   --motion-quick: 140ms;
   --motion-standard: 190ms;
   --motion-enter: 220ms;
-  --motion-nav: 280ms;
-  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-spring: cubic-bezier(0.32, 1.24, 0.58, 1);
-  --motion-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-exit-fast: 150ms;
+  --motion-spring-snappy-dur: 380ms;
+  --motion-spring-fluid-dur: 440ms;
+  --motion-spring-smooth-dur: 420ms;
+  --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: var(--motion-ease);
+  --motion-exit: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Exact damped harmonic oscillator curves (Chromium linear() GPU compositor). */
+  --motion-spring-snappy: linear(0, 0.0509, 0.1676, 0.3104, 0.4547, 0.5862, 0.6985, 0.7896, 0.8602, 0.9128, 0.9505, 0.9762, 0.9929, 1.0029, 1.0082, 1.0105, 1.0107, 1.0099, 1.0085, 1.0069, 1.0054, 1.0041, 1.0029, 1.002, 1);
+  --motion-spring-fluid: linear(0, 0.0481, 0.1605, 0.3009, 0.4452, 0.5791, 0.6951, 0.7902, 0.8647, 0.9205, 0.9603, 0.9873, 1.0042, 1.0138, 1.0183, 1.0192, 1.0181, 1.0159, 1.0131, 1.0104, 1.0078, 1.0056, 1.0038, 1.0025, 1);
+  --motion-spring-smooth: linear(0, 0.0536, 0.1695, 0.3042, 0.4349, 0.5512, 0.6497, 0.7301, 0.7943, 0.8445, 0.8834, 0.9131, 0.9356, 0.9524, 0.965, 0.9744, 0.9813, 0.9864, 0.9901, 0.9928, 0.9948, 0.9963, 0.9973, 0.9981, 1);
+  --motion-spring: var(--motion-spring-snappy);
 }
 
+/* Driven by interruptible JS spring solver (moveSpringIndicator) — no competing CSS transition. */
 .nav-indicator {
-  transition:
-    transform var(--motion-nav) var(--motion-spring),
-    width var(--motion-nav) var(--motion-spring);
+  contain: layout style;
 }
 
+.seg-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: 7.5px;
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  pointer-events: none;
+  contain: layout style;
+  will-change: transform;
+  opacity: 0;
+}
+
+/* Instant pointer-down press (80ms ease-out) + tactile spring rebound on release. */
 .nav-item {
   transition:
     color var(--motion-standard) var(--motion-ease),
     background var(--motion-quick) var(--motion-ease),
-    transform var(--motion-press) var(--motion-ease);
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy);
 }
 
 .btn {
   transition:
-    transform var(--motion-press) var(--motion-ease),
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
     background var(--motion-standard) var(--motion-ease),
     border-color var(--motion-standard) var(--motion-ease),
     box-shadow var(--motion-standard) var(--motion-ease),
@@ -35,6 +58,137 @@
 
 .btn:active:not(:disabled) {
   transform: scale(0.965);
+  transition:
+    transform var(--motion-press) var(--motion-ease),
+    background var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease),
+    box-shadow var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.icon-btn,
+.window-btn,
+.theme-toggle,
+.announcement-bar-icon,
+.announcement-bar-close,
+.announcement-bar-collapse,
+.asset-banner-close,
+.anr-update-close {
+  transition:
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
+    background var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
+}
+
+.icon-btn:active,
+.window-btn:active,
+.theme-toggle:active,
+.announcement-bar-icon:active,
+.announcement-bar-close:active,
+.announcement-bar-collapse:active,
+.asset-banner-close:active,
+.anr-update-close:active {
+  transform: scale(0.92);
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.theme-icon {
+  transition: transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy);
+}
+
+.theme-toggle:active .theme-icon {
+  transform: rotate(-14deg) scale(0.92);
+  transition: transform var(--motion-press) var(--motion-ease);
+}
+
+.nav-item:active {
+  transform: scale(0.965);
+  transition:
+    color var(--motion-quick) var(--motion-ease),
+    background var(--motion-quick) var(--motion-ease),
+    transform var(--motion-press) var(--motion-ease);
+}
+
+.select-trigger,
+.select-option,
+.theme-choice,
+.log-filter-btn,
+.asset-channel-btn,
+.feedback-type,
+.br-cat-pill,
+.br-item-chip,
+.gp-cancel {
+  transition:
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
+    background var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease),
+    box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+.select-trigger:active:not(:disabled) {
+  transform: scale(0.985);
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.select-option:active:not(:disabled) {
+  transform: scale(0.982);
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.theme-choice:active:not(:disabled),
+.log-filter-btn:active:not(:disabled),
+.asset-channel-btn:active:not(:disabled),
+.feedback-type:active:not(:disabled),
+.br-cat-pill:active:not(.disabled),
+.br-item-chip:active:not(.disabled),
+.gp-cancel:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.media-link,
+.announcement-timeline-card,
+.br-sys-card {
+  transition:
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
+    border-color var(--motion-quick) var(--motion-ease),
+    background var(--motion-quick) var(--motion-ease);
+}
+
+.media-link:active,
+.announcement-timeline-card:active,
+.br-sys-card:active {
+  transform: scale(0.988);
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.source-link,
+.mode-source {
+  transition:
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
+    opacity var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.source-link:active,
+.mode-source:active {
+  transform: scale(0.975);
+  opacity: 0.78;
+  transition-duration: var(--motion-press), var(--motion-quick), var(--motion-quick);
+  transition-timing-function: var(--motion-ease);
+}
+
+.switch span::after {
+  transition:
+    transform 320ms var(--motion-spring-snappy),
+    width 120ms var(--motion-ease);
 }
 
 .gcard {
@@ -42,6 +196,25 @@
     background var(--motion-quick) var(--motion-ease),
     border-color var(--motion-quick) var(--motion-ease),
     box-shadow var(--motion-standard) var(--motion-ease);
+}
+
+.tile {
+  transition:
+    transform var(--motion-spring-snappy-dur) var(--motion-spring-snappy),
+    box-shadow var(--motion-standard) var(--motion-ease);
+}
+
+.tile:active {
+  transform: scale(0.982);
+  transition:
+    transform var(--motion-press) var(--motion-ease),
+    box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    transform: translateY(-4px) scale(1.014);
+  }
 }
 
 .page-host > .page {
@@ -53,22 +226,22 @@
   to { opacity: 1; }
 }
 
-/* Modal enter & smooth exit choreography (all modal animations live exclusively here) */
+/* Modal enter & symmetric ease-out exit (all modal animations live exclusively here) */
 #modal-root .overlay {
-  animation: overlayIn 150ms var(--motion-ease) both;
+  animation: overlayIn 170ms var(--motion-ease) both;
 }
 
 #modal-root .modal {
-  animation: modalIn 210ms var(--motion-spring) both;
+  animation: modalIn var(--motion-spring-fluid-dur) var(--motion-spring-fluid) both;
 }
 
 #modal-root .overlay.closing {
   pointer-events: none;
-  animation: overlayOut 140ms var(--motion-exit) both;
+  animation: overlayOut var(--motion-exit-fast) var(--motion-exit) both;
 }
 
 #modal-root .overlay.closing .modal {
-  animation: modalOut 135ms var(--motion-exit) both;
+  animation: modalOut var(--motion-exit-fast) var(--motion-exit) both;
 }
 
 @keyframes overlayIn {
@@ -82,51 +255,76 @@
 }
 
 @keyframes modalIn {
-  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  from { opacity: 0; transform: translateY(8px) scale(0.955); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes modalOut {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(5px) scale(0.975); }
+  to { opacity: 0; transform: translateY(5px) scale(0.972); }
 }
 
+/* Symmetric spring floating progress pill */
 .global-progress {
-  animation: progressIn var(--motion-enter) var(--motion-spring) both;
+  opacity: 0;
+  transform: translateY(10px) scale(0.955);
+  transition:
+    opacity 180ms var(--motion-ease),
+    transform var(--motion-spring-fluid-dur) var(--motion-spring-fluid);
 }
 
-@keyframes progressIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+.global-progress.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.global-progress.closing {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition:
+    opacity var(--motion-exit-fast) var(--motion-exit),
+    transform var(--motion-exit-fast) var(--motion-exit);
 }
 
 /* Interruptible Apple toast pill */
 .toast {
   opacity: 0;
-  transform: translateY(10px) scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px) scale(0.955);
   transition:
     opacity 180ms var(--motion-ease),
-    transform 230ms var(--motion-spring);
+    transform var(--motion-spring-fluid-dur) var(--motion-spring-fluid),
+    visibility 0s linear 180ms;
 }
 
 .toast.open {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
   transform: translateY(0) scale(1);
+  transition:
+    opacity 180ms var(--motion-ease),
+    transform var(--motion-spring-fluid-dur) var(--motion-spring-fluid),
+    visibility 0s;
 }
 
 .toast.closing {
   opacity: 0;
-  transform: translateY(6px) scale(0.975);
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px) scale(0.97);
   transition:
-    opacity 140ms var(--motion-exit),
-    transform 140ms var(--motion-exit);
+    opacity var(--motion-exit-fast) var(--motion-exit),
+    transform var(--motion-exit-fast) var(--motion-exit),
+    visibility 0s linear var(--motion-exit-fast);
 }
 
 /* Silky Apple light <-> dark theme crossfade (GPU View Transition + fallback) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 280ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
   mix-blend-mode: normal;
 }
 
@@ -155,6 +353,7 @@ html.theme-switching .panel,
 html.theme-switching .gcard,
 html.theme-switching .nav,
 html.theme-switching .nav-indicator,
+html.theme-switching .seg-indicator,
 html.theme-switching .btn,
 html.theme-switching .modal,
 html.theme-switching .select-trigger {

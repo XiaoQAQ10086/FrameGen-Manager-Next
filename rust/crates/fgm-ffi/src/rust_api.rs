@@ -137,7 +137,6 @@ fn dispatch(name: &str, body: Option<&str>) -> Result<String, String> {
         "cover" => envelope(crate::commands_library::cover(raw)),
         "covers" => envelope(crate::commands_library::covers(raw)),
         "gameModes" => envelope(crate::commands_modes::game_modes(raw)),
-        "launch" => envelope(crate::commands_library::launch(raw)),
         "proxyStatus" => envelope(crate::commands_modes::proxy_status(raw)),
         "gpu" => envelope(crate::commands::gpu()),
         "paths" => envelope(crate::commands_system::paths()),

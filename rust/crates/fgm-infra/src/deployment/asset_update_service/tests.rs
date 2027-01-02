@@ -801,6 +801,118 @@ fn frayxel_0_8_3_full_layout_clears_cleanly_on_upgrade_to_0_9_0_with_ingame_ini_
 }
 
 #[test]
+fn frayxel_0_9_0_clears_cleanly_and_preserves_user_modified_dll_on_upgrade_to_0_9_2() {
+    let _lock = PACK_ENV_LOCK.lock().unwrap();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("fgm-assets-frayxel-092-{stamp}"));
+    let clean_game = root.join("clean-game");
+    let modified_game = root.join("modified-game");
+    let paths = AppPaths::new(root.join("data"), false).unwrap();
+    paths.ensure_created().unwrap();
+    std::fs::create_dir_all(&clean_game).unwrap();
+    std::fs::create_dir_all(&modified_game).unwrap();
+
+    // Game A: standard 0.9.0 deployment with in-game INI tweak + OptiScaler.log.
+    deploy_files(
+        &clean_game,
+        &paths,
+        "frayxel",
+        "frayxel.optiscaler",
+        "0.9.0",
+        &[
+            ("dxgi.dll", b"optiscaler-20261228", "proxy"),
+            ("OptiScaler/frayxel_d3d12.dll", b"fx-090-d3d12", "runtime"),
+            ("OptiScaler/frayxel_gpu.dll", b"fx-090-gpu", "runtime"),
+            ("OptiScaler/frayxel_vk.dll", b"fx-090-vk", "runtime"),
+            (
+                "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+                b"d3d12core",
+                "runtime",
+            ),
+            (
+                "OptiScaler.ini",
+                b"[FXFG]\r\nMode=standard\r\nMultiplier=2\r\n",
+                "config",
+            ),
+        ],
+    );
+    std::fs::write(
+        clean_game.join("OptiScaler.ini"),
+        b"[FXFG]\r\nMode=balanced\r\nMultiplier=4\r\n",
+    )
+    .unwrap();
+    std::fs::write(clean_game.join("OptiScaler.log"), b"log").unwrap();
+
+    // Game B: 0.9.0 deployment where the user manually swapped frayxel_gpu.dll.
+    deploy_files(
+        &modified_game,
+        &paths,
+        "frayxel",
+        "frayxel.optiscaler",
+        "0.9.0",
+        &[
+            ("dxgi.dll", b"optiscaler-20261228", "proxy"),
+            ("OptiScaler/frayxel_gpu.dll", b"fx-090-gpu", "runtime"),
+            ("OptiScaler.ini", b"[FXFG]\r\nMode=standard\r\n", "config"),
+        ],
+    );
+    std::fs::write(
+        modified_game.join("OptiScaler/frayxel_gpu.dll"),
+        b"user-custom-dll",
+    )
+    .unwrap();
+
+    // Prepare bundled frayxel.optiscaler@0.9.2.
+    let packs = root.join("packs");
+    let pack_dir = packs.join("frayxel.optiscaler");
+    std::fs::create_dir_all(&pack_dir).unwrap();
+    std::fs::write(pack_dir.join("OptiScaler.dll"), b"optiscaler-20261228").unwrap();
+    let hash = crate::hashing::FileHasher::sha256_file(&pack_dir.join("OptiScaler.dll")).unwrap();
+    std::fs::write(
+        pack_dir.join("pack.json"),
+        format!(
+            r#"{{
+  "schemaVersion": 1,
+  "id": "frayxel.optiscaler",
+  "version": "0.9.2",
+  "displayName": "Frayxel 0.9.2 (OptiScaler FXFG)",
+  "minAppVersion": "2.0.0",
+  "gpuRoutes": ["Sm86"],
+  "ownedDirectories": ["OptiScaler"],
+  "files": [{{"source":"OptiScaler.dll","target":"dxgi.dll","role":"proxy","required":true,"proxySlot":true,"sha256":"{hash}","size":19}}],
+  "trust": "bundled"
+}}"#
+        ),
+    )
+    .unwrap();
+
+    let report = {
+        let _env = PackRootEnv::set(&packs);
+        AssetUpdateService::reconcile(&paths, "2.8.2")
+    };
+
+    assert_eq!(report.cleared.len(), 1);
+    assert_eq!(report.cleared[0].family, "frayxel");
+    assert_eq!(report.cleared[0].old_version, "0.9.0");
+    assert_eq!(report.cleared[0].new_version, "0.9.2");
+    assert!(!clean_game.join("dxgi.dll").exists());
+    assert!(!clean_game.join("OptiScaler.ini").exists());
+    assert!(!clean_game.join("OptiScaler.log").exists());
+    assert!(!clean_game.join("OptiScaler").exists());
+
+    // Modified game must NOT silently delete the user-swapped DLL.
+    assert_eq!(report.failed.len(), 1);
+    assert_eq!(
+        std::fs::read(modified_game.join("OptiScaler/frayxel_gpu.dll")).unwrap(),
+        b"user-custom-dll"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn reframework_stable_channel_is_not_overwritten_by_bundled_nightly() {
     let _lock = PACK_ENV_LOCK.lock().unwrap();
     let stamp = SystemTime::now()
@@ -829,7 +941,7 @@ fn reframework_stable_channel_is_not_overwritten_by_bundled_nightly() {
         &[("dinput8.dll", b"stable-dinput8", "runtime")],
     );
 
-    // Bundled Nightly REFramework pack at newer version 1.4.1481.
+    // Bundled Nightly REFramework pack at newer version 1.4.1482.
     let packs = root.join("packs");
     let pack_dir = packs.join("reframework");
     std::fs::create_dir_all(&pack_dir).unwrap();
@@ -841,7 +953,7 @@ fn reframework_stable_channel_is_not_overwritten_by_bundled_nightly() {
             r#"{{
   "schemaVersion": 1,
   "id": "reframework",
-  "version": "1.4.1481",
+  "version": "1.4.1482",
   "displayName": "REFramework Nightly",
   "minAppVersion": "2.0.0",
   "gpuRoutes": ["Sm86"],

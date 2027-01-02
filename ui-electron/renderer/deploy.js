@@ -4,34 +4,8 @@ import {
 import { t } from './l10n.js';
 import { openModal } from './modal.js';
 
-const API_BASE_LABELS = {
-  dx12: 'DX12',
-  dx11: 'DX11',
-  dx10: 'DX10',
-  dx9: 'DX9',
-  vulkan: 'Vulkan',
-  opengl: 'OpenGL',
-};
-
 function autoLabel(value) {
   return t('deployAutoPrefix', { value });
-}
-
-function applyApiLabels(modal, detectedApi, allowAutoSelect) {
-  const select = $('[data-option="graphicsApi"]', modal);
-  if (!select) return;
-  const detected = String(detectedApi || '').toLowerCase();
-  const hasDetected = Boolean(detected && detected !== 'unknown' && API_BASE_LABELS[detected]);
-  for (const option of select.options) {
-    const key = option.value.toLowerCase();
-    const base = API_BASE_LABELS[key] || t('smUnknown');
-    option.textContent = hasDetected && key === detected ? autoLabel(base) : base;
-  }
-  if (hasDetected && allowAutoSelect) {
-    select.value = detected;
-  } else {
-    select.value = select.value;
-  }
 }
 
 export async function restoreGame(game, refresh) {
@@ -99,11 +73,6 @@ export function openDeployDialog(game, refresh) {
       </header>
       <p class="hint">${t('deployConfirmBody', { game: esc(game.name) })}</p>
       <div class="options">
-        <label><span>${t('deployGraphicsApi')}</span><div class="select-wrap"><select data-option="graphicsApi">
-          <option value="unknown">${esc(t('smUnknown'))}</option>
-          <option value="dx12">DX12</option><option value="dx11">DX11</option><option value="dx10">DX10</option>
-          <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
-        </select></div></label>
         <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-option="proxy">
           <option value="version.dll">version.dll</option><option value="winmm.dll">winmm.dll</option><option value="dbghelp.dll">dbghelp.dll</option>
           <option value="dinput8.dll">dinput8.dll</option><option value="dxgi.dll">dxgi.dll</option><option value="d3d12.dll">d3d12.dll</option>
@@ -172,11 +141,6 @@ export function openDeployDialog(game, refresh) {
     const match = select ? [...select.options].find((option) => option.value === String(value)) : null;
     if (match) select.value = match.value;
   };
-  const initialApi = String(game.graphicsApi || 'unknown').toLowerCase();
-  restoreOption('graphicsApi', initialApi);
-  if (initialApi && initialApi !== 'unknown') {
-    applyApiLabels(modal, initialApi, false);
-  }
   restoreOption('proxy', saved.proxySlot);
   restoreOption('engine', saved['ini.FrameGeneration.Engine']);
   restoreOption('frames', saved['ini.FrameGeneration.MaxGeneratedFrames']);
@@ -190,21 +154,6 @@ export function openDeployDialog(game, refresh) {
   restoreOption('xessHudless', saved['ini.XeSSFG.UseHudless']);
   const engineSelect = $('[data-option="engine"]', modal);
   if (engineSelect) engineSelect.onchange = syncXess;
-  let userChangedApi = false;
-  const apiSelect = $('[data-option="graphicsApi"]', modal);
-  if (apiSelect) {
-    apiSelect.onchange = async () => {
-      userChangedApi = true;
-      try {
-        await call('library.setGraphicsApi', { gameId: game.id, api: apiSelect.value });
-        game.graphicsApi = apiSelect.value;
-        toast(t('deployApiUpdated'));
-        await refresh({ modesOnly: true });
-      } catch (error) {
-        toast(error.message, 'error');
-      }
-    };
-  }
   syncXess();
   const reframeworkAuto = Boolean(state.settings?.autoInstallReframework)
     && mode.engine === 'reEngine';
@@ -215,10 +164,6 @@ export function openDeployDialog(game, refresh) {
   })
     .then((reply) => {
       if (!modal.isConnected) return;
-      const detectedApi = String(reply.detectedApi || '').toLowerCase();
-      if (detectedApi && detectedApi !== 'unknown') {
-        applyApiLabels(modal, detectedApi, !userChangedApi && initialApi === 'unknown');
-      }
       const occupiedOwners = new Map();
       for (const entry of reply.proxies || []) {
         if (!entry.ownedByFramegen) {
@@ -251,6 +196,9 @@ export function openDeployDialog(game, refresh) {
           option.textContent = option.value;
         }
       }
+      const hasFree = [...select.options].some((option) => !option.disabled);
+      const deployBtn = $('[data-deploy]', modal);
+      if (deployBtn && !hasFree) deployBtn.disabled = true;
       if (!deployed && !saved.proxySlot && autoSlot) {
         const autoOpt = [...select.options].find((opt) => opt.value.toLowerCase() === autoSlot && !opt.disabled);
         if (autoOpt) select.value = autoOpt.value;

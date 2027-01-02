@@ -1,7 +1,7 @@
 import {
   $, $$, apiLabel, applyChrome, call, confirmAction, esc, fitText, folderIcon, githubIcon,
   hagsClass, hagsLabel, hideProgress, isLibraryScanning, prettyPath, proxyOwnerLabel,
-  runLibraryScan, showProgress, sourceLabel, state, stateLabel, syncRemovedCount, toast, trashIcon,
+  runLibraryScan, scanButtonContent, showProgress, sourceLabel, state, stateLabel, syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
 import { loadCovers } from './covers.js';
@@ -23,7 +23,7 @@ export function renderFramegen({ preserveScroll = false, root = null } = {}) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading btn-loading' : ''}" data-action="scan" type="button"${isLibraryScanning() ? ' disabled aria-busy="true"' : ''}>${scanButtonContent()}</button>
         </div>
       </header>
 
@@ -225,7 +225,6 @@ function cardMarkup(game, index) {
       <div class="gactions">
         <button class="btn small ${meta.deployed ? 'danger' : 'success'}" data-action="${meta.action}" data-id="${esc(game.id)}" type="button" ${meta.blocked ? 'disabled' : ''} ${meta.blocked ? `title="${esc(meta.blockedTitle)}"` : ''}>${esc(meta.label)}</button>
         ${meta.deployed && meta.framegen !== 'outdated' ? `<button class="btn small" data-action="config" data-id="${esc(game.id)}" type="button">${esc(t('framegenConfigButton'))}</button>` : ''}
-        <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}" aria-label="${esc(t('openFolder'))}">${folderIcon}</button>
         <button class="btn small danger icon-only" data-action="remove" data-id="${esc(game.id)}" type="button" title="${esc(t('removeGame'))}" aria-label="${esc(t('removeGame'))}">${trashIcon}</button>
@@ -270,7 +269,6 @@ function bindFramegenActions(view = $('.page-host') || $('#view')) {
         || action === 'batch-restore'
         || action === 'scan'
         || action === 'add'
-        || action === 'launch'
         || action === 'folder'
         || action === 'remove'
       ) {

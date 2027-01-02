@@ -1,4 +1,4 @@
-import { $, call, esc, state, toast } from './core.js';
+import { $, call, esc, state, syncSegmentedIndicator, toast } from './core.js';
 import { t } from './l10n.js';
 import { renderFeedback } from './feedback.js';
 
@@ -27,6 +27,7 @@ export async function renderLogs(root) {
       <section class="panel feedback-panel" data-role="feedback"></section>
       <div class="log-toolbar">
         <div class="log-filters" role="group" aria-label="Log level filter">
+          <span class="seg-indicator" aria-hidden="true"></span>
           <button class="log-filter-btn active" data-filter="all" type="button">${t('logsFilterAll')}</button>
           <button class="log-filter-btn" data-filter="warn" type="button">${t('logsFilterWarn')}</button>
           <button class="log-filter-btn" data-filter="error" type="button">${t('logsFilterError')}</button>
@@ -39,6 +40,7 @@ export async function renderLogs(root) {
     </section>`;
   renderFeedback(root);
   bind(root);
+  requestAnimationFrame(() => syncSegmentedIndicator($('.log-filters', root), { instant: true }));
   await load(root, current);
   if (current === serial && state.section === 'logs') root.dataset.ready = '1';
 }
@@ -119,6 +121,7 @@ function bind(root) {
       for (const btn of root.querySelectorAll('[data-filter]')) {
         btn.classList.toggle('active', btn === filterBtn);
       }
+      syncSegmentedIndicator(filterBtn.closest('.log-filters'));
       renderBox(root);
       return;
     }

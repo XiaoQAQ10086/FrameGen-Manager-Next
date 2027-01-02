@@ -7,9 +7,7 @@ use fgm_domain::gpu::GpuRoute;
 use fgm_domain::ini::IniDocument;
 use fgm_domain::pack::{AssetPack, IniSetting};
 
-use crate::deployment::{
-    BackupStore, DeploymentFile, PackPlan, ProxyOwner, ProxyStatus, acquire_target_lock,
-};
+use crate::deployment::{BackupStore, DeploymentFile, PackPlan, ProxyStatus, acquire_target_lock};
 use crate::fs::AtomicFile;
 use crate::hashing::sha256_hex;
 use crate::packs::PackLocator;
@@ -143,27 +141,31 @@ pub fn normalize_toggle_key(raw: &str) -> Result<String, AppError> {
         .with("reason", "unsupported Smooth Motion toggleKey"))
 }
 
-/// Picks the first unoccupied Smooth Motion proxy slot. Prefers direct
-/// `version.dll` (zero loader overhead), falling back to UAL slots when
-/// `version.dll` is occupied by DLSS5 / ReShade / another mod.
+/// Picks the highest-priority unoccupied Smooth Motion proxy slot using grouped
+/// PE import analysis. Prefers direct `version.dll` when eagerly imported or
+/// when imports are unavailable, falling back cleanly to UAL slots.
 pub fn recommend_sm_proxy(
     target_directory: &Path,
     backups_root: &Path,
     avoid_dinput8: bool,
 ) -> String {
+    recommend_sm_proxy_for(target_directory, None, backups_root, avoid_dinput8)
+        .unwrap_or_else(|| "version.dll".to_string())
+}
+
+pub fn recommend_sm_proxy_for(
+    target_directory: &Path,
+    game_exe: Option<&Path>,
+    backups_root: &Path,
+    avoid_dinput8: bool,
+) -> Option<String> {
     let entries = ProxyStatus::inspect(target_directory, backups_root).unwrap_or_default();
-    for slot in SM_PROXY_SLOTS {
-        if avoid_dinput8 && slot.eq_ignore_ascii_case("dinput8.dll") {
-            continue;
-        }
-        let occupied = entries.iter().any(|entry| {
-            entry.module.eq_ignore_ascii_case(slot) && entry.owner != ProxyOwner::SmoothMotion
-        });
-        if !occupied {
-            return slot.to_string();
-        }
-    }
-    "version.dll".to_string()
+    crate::deployment::recommend_sm_proxy_for_entries(
+        target_directory,
+        game_exe,
+        &entries,
+        avoid_dinput8,
+    )
 }
 
 /// Adjusts a planned Smooth Motion deployment for direct `version.dll` vs UAL

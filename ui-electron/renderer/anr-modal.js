@@ -17,11 +17,19 @@ export async function openAnrDeployModal({ game, packageInfo, mode }) {
   let free = null;
 
   if (!isAddon) {
-    let entries = [];
+    let proxyInfo = { proxies: [], recommendedAnrProxy: null };
     try {
-      entries = (await call('proxyStatus', { targetDir: game.targetDirectory })).proxies || [];
+      proxyInfo = await call('proxyStatus', {
+        targetDir: game.targetDirectory,
+        gameExe: game.renderExe || undefined,
+      });
     } catch {}
-    const owners = new Map(entries.map((entry) => [String(entry.module).toLowerCase(), entry.owner]));
+    const owners = new Map();
+    for (const entry of proxyInfo.proxies || []) {
+      if (entry.owner && entry.owner !== 'anr') {
+        owners.set(String(entry.module || '').toLowerCase(), entry.owner);
+      }
+    }
     choices = PROXY_SLOTS.map((name) => {
       const owner = owners.get(name);
       return {
@@ -31,7 +39,10 @@ export async function openAnrDeployModal({ game, packageInfo, mode }) {
         label: owner ? `${name} · ${proxyOwnerLabel(owner)}` : name,
       };
     });
-    free = choices.find((choice) => !choice.disabled) || null;
+    const rec = String(proxyInfo.recommendedAnrProxy || '').toLowerCase();
+    free = choices.find((choice) => !choice.disabled && choice.name.toLowerCase() === rec)
+      || choices.find((choice) => !choice.disabled)
+      || null;
     if (!free) {
       toast(t('anrProxyHint'), 'error');
       return null;

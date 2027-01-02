@@ -1,4 +1,4 @@
-import { $, $$, applyChrome, call, errorDetail, state, toast } from './core.js';
+import { $, $$, applyChrome, call, errorDetail, moveSpringIndicator, state, syncSegmentedIndicator, toast } from './core.js';
 import { setLanguage, t } from './l10n.js';
 import { renderFramegen, refresh, refreshFramegenModes, refreshGpuPanels, scan as scanLibrary } from './framegen.js';
 import { loadCovers } from './covers.js';
@@ -128,25 +128,15 @@ function selectSection(section) {
   });
 }
 
-function moveIndicator() {
+function moveIndicator({ instant = false } = {}) {
   const nav = $('#nav');
   const active = $('.nav-item.active', nav);
   const indicator = $('.nav-indicator', nav);
   if (!active || !indicator) return;
-  const firstPlacement = indicator.dataset.placed !== '1';
-  if (firstPlacement) indicator.style.transition = 'none';
-  indicator.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
-  indicator.style.width = `${active.offsetWidth}px`;
-  indicator.style.height = `${active.offsetHeight}px`;
-  if (firstPlacement) {
-    indicator.dataset.placed = '1';
-    requestAnimationFrame(() => {
-      indicator.style.transition = '';
-    });
-  }
+  moveSpringIndicator(nav, active, indicator, { instant });
   if (nav.scrollWidth > nav.clientWidth + 2) {
     const centered = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
-    nav.scrollTo({ left: Math.max(0, centered), behavior: 'smooth' });
+    nav.scrollTo({ left: Math.max(0, centered), behavior: instant ? 'auto' : 'smooth' });
   } else if (nav.scrollLeft > 0) {
     nav.scrollLeft = 0;
   }
@@ -226,10 +216,14 @@ async function boot() {
   host.dataset.renderedAt = String(Date.now());
   renderFramegen({ root: host });
   perfMark('first-page-rendered');
-  moveIndicator();
+  moveIndicator({ instant: true });
   const view = $('#view');
   if (view) view.scrollTop = 0;
-  window.addEventListener('resize', moveIndicator);
+  window.addEventListener('resize', () => {
+    moveIndicator({ instant: true });
+    document.querySelectorAll('.appearance-choices, .log-filters, .asset-channel-switch')
+      .forEach((group) => syncSegmentedIndicator(group, { instant: true }));
+  });
 
   // Stagger background probes after first paint so the user can scroll and
   // click immediately without main-thread reflows or threadpool contention.
@@ -306,6 +300,7 @@ window.addEventListener('fgm-theme-change', (event) => {
   document.querySelectorAll('[data-theme-choice]').forEach((node) => {
     node.classList.toggle('active', node.dataset.themeChoice === preference);
   });
+  syncSegmentedIndicator(document.querySelector('.appearance-choices'));
 });
 $('.window-controls')?.addEventListener('click', (event) => {
   const button = event.target.closest('[data-window]');

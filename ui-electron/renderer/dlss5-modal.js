@@ -47,11 +47,11 @@ export function openDlss5Detail({ game, reply = {}, onReload }) {
             <option value="dx9">DX9</option><option value="vulkan">Vulkan</option><option value="opengl">OpenGL</option>
           </select></div></label>
           <label><span>${t('optionProxySlot')}</span><div class="select-wrap"><select data-detail="proxy"></select></div></label>
-        </div>
-        <div class="kv2 hotkey-row"><span>${t('dlss5OverlayKey')}</span>
-          <div class="hotkey-controls">
-            <b class="badge">${esc(hotkeyLabel(reply.hotkeyVk))}</b>
-            <button class="btn small" data-action="record-hotkey" type="button">${t('dlss5RecordHotkey')}</button>
+          <div class="option-row hotkey-row"><span>${t('dlss5OverlayKey')}</span>
+            <div class="hotkey-controls">
+              <b class="badge">${esc(hotkeyLabel(reply.hotkeyVk))}</b>
+              <button class="btn small" data-action="record-hotkey" type="button">${t('dlss5RecordHotkey')}</button>
+            </div>
           </div>
         </div>
         <p class="hint hidden" data-role="vulkan-hint">${t('dlss5VulkanHint')}</p>
@@ -225,7 +225,7 @@ async function recordHotkey(game, onReload) {
     game,
     onFinish: reset,
     onApplied: async (virtualKey) => {
-      const badge = detail?.querySelector('.hotkey-row .badge');
+      const badge = detail?.querySelector('.hotkey-controls .badge');
       if (badge) badge.textContent = hotkeyLabel(virtualKey);
       await onReload?.();
     },

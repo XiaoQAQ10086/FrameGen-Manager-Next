@@ -97,16 +97,15 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
 - `fgm-infra/src/library/steam_locator.rs`：HKCU/HKLM Steam 路径 + Program Files 回退。
 - `fgm-infra/src/library/epic_locator.rs`：`%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`。
 - `fgm-infra/src/library/library_scanner.rs`：聚合 Steam → Epic → 散装，按安装目录大小写不敏感去重。
-- `fgm-infra/src/library/library_service.rs`：扫描时保留手动条目（手动优先，按安装目录去重）、丢弃 `ignoredIds`、写回缓存；`add_manual` 用文件选择器结果建条目（名称优先 PE `ProductName`，否则文件名；id 为路径哈希），同一目录重复添加会替换旧条目；`launch` 从缓存按 id 取游戏，Steam/Epic 走协议，散装/手动/WeGame 通过 `resolve_launch_target` 解析启动程序（对于库洛游戏《鸣潮》目录 `Client\Binaries\Win64\Client-Win64-Shipping.exe`，向上 1–4 级若存在官方 `launcher.exe` 则启动官方启动器，避免触发 `kuro: Use launcher to start game!` 报错；其余游戏直接启动渲染 EXE），Xbox 返回不支持。
+- `fgm-infra/src/library/library_service.rs`：扫描时保留手动条目（手动优先，按安装目录去重）、丢弃 `ignoredIds`、写回缓存；`add_manual` 用文件选择器结果建条目（名称优先 PE `ProductName`，否则文件名；id 为路径哈希），同一目录重复添加会替换旧条目，并对位于 Steam 库内的条目补充 `appId` 以便展示来源徽章与封面。
 - `fgm-infra/src/library/cover_service.rs`：先找 Steam 已下载的本地素材（`appcache/librarycache/<appid>/` 的 `library_600x900`/`header`/`library_hero`、旧扁平缓存与 `userdata/*/config/grid`），Windows 上改用 WinINET（跟随系统代理）下载，再依次尝试 `library_600x900`、旧 CDN header、`store_item_assets` header、`capsule_616x353`，成功后缓存到 `cache/covers/<appid>.jpg`；没有 Steam id 或商店素材缺失时，会用游戏名、去掉 “Demo” 的名称以及 EXE 的 ProductName 调用 Steam 商店搜索取封面；仍找不到才提取可执行文件自身图标（含通用 exe 图标）缓存到 `cache/icons/<hash>.png`，卡片以 contain 方式展示；只有连 exe 都没有时才显示首字母占位。Dart 侧不再只对 Steam 请求封面。
 - 离线时跳过所有商店/CDN 请求：只使用 Steam 本地素材、缓存和 EXE 图标；渲染层只请求视口内的封面（最多 2 并发、200px 预加载边距），优先本地/下载 600×900 而不是 1200×1800，减少解码内存。
 - 封面失败做负缓存：渲染层 10 分钟、原生 `cache/covers/miss-*` 1 小时；成功或用户重新扫描后重新尝试。下载与本地查找仍由全局锁串行，避免 urlmon/GDI+ 并发问题。
 - 代理占用徽章只报告可信文件：带 Microsoft 公司信息的系统 DLL（如 CS2 自带的 `dbghelp.dll`）和 Vulkan Runtime 不报告；没有清单但哈希匹配帧生成/RTSS 20/30 SM 包的文件分别归为对应模式。未知的非 Microsoft 代理仍显示“其他程序”。
 - 【添加游戏】使用系统文件选择器，标题按界面语言传入：中文为“选择游戏实际启动的 exe 程序，一般在 Win64 文件夹下”。
 - 已移除的游戏按钮显示数量（`已移除的游戏（N）`）；列表展示封面、路径、恢复与删除。删除只删除这条历史记录；之后再扫描游戏库，游戏会正常重新出现在游戏库。
-- Steam 启动：若 `steam.exe` 未运行，先以 `-silent` 启动再调用一次 `steam://rungameid/<appid>`；仅当 Steam 未运行或未登录（`HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser == 0`）时，后台线程才会等待登录完成后确认状态并在未启动时**最多补发一次** `rungameid`；已登录会话或已命中 `Running`/`Updating`/`RunningAppID`、渲染 EXE 或游戏安装目录进程时不重复触发，避免进游戏后反复弹出“正在启动游戏”。
 - `fgm-infra/src/platform/drive_roots.rs`：固定/可移动盘符枚举。
-- `fgm-ffi/src/commands_library.rs`：`fgm_library_add_manual_json`（无路径时打开原生选择器，取消返回 `cancelled`）、`fgm_launch_game_json`、`fgm_cover_json`。
+- `fgm-ffi/src/commands_library.rs`：`fgm_library_add_manual_json`（无路径时打开原生选择器，取消返回 `cancelled`）、`fgm_cover_json`。
 - CLI：`fgm-next library scan [--root <dir>]...`、`fgm-next library list`。
 - 测试：`pe_imports.rs`、`render_exe.rs`、`graphics_api.rs`、`library_cache.rs`、`steam_scanner.rs`、`epic_scanner.rs`、`library_scanner.rs`、`tests/library_service.rs`（手动添加、去重、缺失文件）。
 - 部署弹窗可“选择启动 EXE”：选择结果写入 `targetOverrides`，同时更新该游戏的渲染 EXE 与目标目录，重新扫描后仍生效（`LibraryService::set_target_override` / `apply_overrides`）。
@@ -138,16 +137,6 @@ Steam junk 跳过（精确名称）：`steamworks common redistributables`、`st
 - `Infrastructure.Tests/GameLibraryStoreTests.cs`
 - `Infrastructure.Tests/GameProbeTests.cs`
 - `Infrastructure.Tests/PeImportReaderTests.cs`
-
-## 启动游戏
-
-- 卡片“启动游戏”按启动器选择入口，不直接双击渲染 EXE，避免绕过 Steam/Epic 的 DRM 与在线服务：
-  - Steam：`steam://rungameid/<AppId>`，AppId 来自 `appmanifest_*.acf`。
-  - Epic：`com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`，AppName 来自 `.item`。
-  - 手动/散装/WeGame：直接运行 `RenderExePath`，工作目录为 EXE 所在目录。若 EXE 声明 `requireAdministrator`，CreateProcess 返回 740 时改走 ShellExecute `runas`，由 Windows 弹出 UAC；用户取消授权返回 `AccessDenied`，界面提示需要管理员权限。
-  - Xbox：受保护游戏无法直接启动，返回 `LaunchUnsupported`，按钮禁用并提示从 Xbox 应用启动。
-- 启动是只读操作，不改游戏文件；失败返回 `AccessDenied` 或 `FileNotFound`，日志记录 game id、启动器和启动方式。
-- App 只负责调用 `IGameLauncher`；入口选择规则在 `Core/Features/Library/GameLaunchPlanner`，便于测试。
 
 ## 已知限制
 

@@ -4,7 +4,10 @@ use std::sync::atomic::AtomicBool;
 
 use fgm_domain::error::{AppError, ErrorCode};
 
-use crate::deployment::{DeploymentEngine, DeploymentFile, DeploymentProgress, RestoreReport};
+use crate::deployment::{
+    ANR_PROXY_SLOTS, DeploymentEngine, DeploymentFile, DeploymentProgress, ProxyOwner, ProxyStatus,
+    RestoreReport, recommend_anr_proxy,
+};
 use crate::hashing::FileHasher;
 use crate::paths::AppPaths;
 
@@ -92,22 +95,33 @@ impl AnrDeploymentService {
         }
     }
 
-    /// Honours a caller-chosen slot, refusing one that is already taken.
-    fn resolve_proxy(target_directory: &Path, proxy: Option<&str>) -> Result<String, AppError> {
+    fn resolve_proxy_for_deploy(
+        target_directory: &Path,
+        game_exe: Option<&Path>,
+        paths: &AppPaths,
+        proxy: Option<&str>,
+    ) -> Result<String, AppError> {
+        let entries = ProxyStatus::inspect(target_directory, &paths.backups())?;
         let Some(proxy) = proxy.filter(|value| !value.is_empty()) else {
-            return Ok(AnrDeploymentService::select_proxy(target_directory)?.to_string());
+            return recommend_anr_proxy(target_directory, game_exe, &entries).ok_or_else(|| {
+                AppError::new(ErrorCode::Conflict)
+                    .with("reason", "all ANR proxy slots are occupied")
+            });
         };
-        let allowed = PROXY_CANDIDATES
+        if !ANR_PROXY_SLOTS
             .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(proxy));
-        if !allowed {
+            .any(|candidate| candidate.eq_ignore_ascii_case(proxy))
+        {
             return Err(
                 AppError::new(ErrorCode::InvalidArgument).with("reason", "unknown proxy slot")
             );
         }
-        if is_slot_occupied(target_directory, proxy) {
+        if let Some(existing) = entries.iter().find(|entry| {
+            entry.module.eq_ignore_ascii_case(proxy) && entry.owner != ProxyOwner::Anr
+        }) {
             return Err(AppError::new(ErrorCode::Conflict)
-                .with("module", proxy)
+                .with("module", existing.module.clone())
+                .with("owner", existing.owner.key().to_string())
                 .with("reason", "the chosen proxy slot is already occupied"));
         }
         Ok(proxy.to_string())
@@ -205,7 +219,8 @@ fn deploy_full(
     proxy: Option<&str>,
     deploy_options: &AnrDeployOptions,
 ) -> Result<AnrReport, AppError> {
-    let proxy = AnrDeploymentService::resolve_proxy(target_directory, proxy)?;
+    let proxy =
+        AnrDeploymentService::resolve_proxy_for_deploy(target_directory, game_exe, paths, proxy)?;
     let files = collect_files(&package.payload_directory)?
         .into_iter()
         .map(|(relative, source)| {
@@ -419,63 +434,5 @@ fn deployment_file(source: &Path, target: &str, role: &str) -> Result<Deployment
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn fixture(name: &str) -> PathBuf {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!("fgm-anr-{name}-{stamp}"));
-        std::fs::create_dir_all(&directory).unwrap();
-        directory
-    }
-
-    #[test]
-    fn honours_an_explicit_free_proxy_slot() {
-        let directory = fixture("free");
-        let proxy = AnrDeploymentService::resolve_proxy(&directory, Some("winmm.dll")).unwrap();
-        assert_eq!(proxy, "winmm.dll");
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[test]
-    fn rejects_an_occupied_proxy_slot() {
-        let directory = fixture("occupied");
-        std::fs::write(directory.join("dxgi.dll"), b"original").unwrap();
-        let error = AnrDeploymentService::resolve_proxy(&directory, Some("dxgi.dll")).unwrap_err();
-        assert_eq!(error.code, ErrorCode::Conflict);
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[test]
-    fn rejects_an_unknown_proxy_slot() {
-        let directory = fixture("unknown");
-        let error = AnrDeploymentService::resolve_proxy(&directory, Some("d3d12.dll")).unwrap_err();
-        assert_eq!(error.code, ErrorCode::InvalidArgument);
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[test]
-    fn selects_the_first_free_slot() {
-        let directory = fixture("auto");
-        std::fs::write(directory.join("dxgi.dll"), b"original").unwrap();
-        let proxy = AnrDeploymentService::select_proxy(&directory).unwrap();
-        assert_eq!(proxy, "winmm.dll");
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn allows_slot_containing_microsoft_dll() {
-        let directory = fixture("ms-allowed");
-        let system32 = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
-        std::fs::copy(system32.join("version.dll"), directory.join("dxgi.dll")).unwrap();
-
-        let proxy = AnrDeploymentService::resolve_proxy(&directory, Some("dxgi.dll")).unwrap();
-        assert_eq!(proxy, "dxgi.dll");
-        let _ = std::fs::remove_dir_all(directory);
-    }
-}
+#[path = "anr_deployment_service_tests.rs"]
+mod tests;

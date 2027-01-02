@@ -29,13 +29,14 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
     return;
   }
   const saved = mode?.smoothMotionOptions || {};
+  const avoidDinput8 = Boolean(state.settings?.autoInstallReframework) && mode?.engine === 'reEngine';
   let proxyInfo = { proxies: [], recommendedSmProxy: 'version.dll' };
   if (!isEdit) {
     try {
       proxyInfo = await call('proxyStatus', {
         targetDir: game.targetDirectory,
         gameExe: game.renderExe || undefined,
-        avoidDinput8: mode?.engine === 'reEngine',
+        avoidDinput8,
       });
     } catch {
       // Fall back to default slot order if inspection fails.
@@ -48,10 +49,16 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
       occupied.set(String(entry.module || '').toLowerCase(), entry.owner);
     }
   }
-  const recommended = proxyInfo.recommendedSmProxy || 'version.dll';
+  const freeSlots = PROXY_SLOTS.filter((slot) => {
+    const lower = slot.toLowerCase();
+    return !occupied.has(lower) && !(avoidDinput8 && lower === 'dinput8.dll');
+  });
+  const rawRec = String(proxyInfo.recommendedSmProxy || '').toLowerCase();
+  const recommended = freeSlots.find((slot) => slot.toLowerCase() === rawRec) || freeSlots[0] || '';
+  const hasFreeSlot = isEdit || freeSlots.length > 0;
   const initialSlot = isEdit
     ? (saved.proxySlot || 'version.dll')
-    : (PROXY_SLOTS.includes(recommended) ? recommended : 'version.dll');
+    : (recommended || PROXY_SLOTS[0]);
 
   const rawCap = String(saved.sourceFpsCap || 'auto').trim();
   const normalizedCap = rawCap.toLowerCase() === 'auto' ? 'auto' : rawCap;
@@ -63,14 +70,18 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
 
   const autoPrefix = t('deployAutoTag');
   const proxyOptionsHtml = PROXY_SLOTS.map((slot) => {
-    const owner = occupied.get(slot.toLowerCase());
-    const isRec = !isEdit && slot.toLowerCase() === recommended.toLowerCase();
+    const lower = slot.toLowerCase();
+    const owner = occupied.get(lower);
+    const refBlocked = !isEdit && avoidDinput8 && lower === 'dinput8.dll';
+    const isRec = !isEdit && Boolean(recommended) && lower === recommended.toLowerCase();
     const suffix = slot === 'version.dll' ? t('smProxyDirectTag') : t('smProxyUalTag');
     const label = owner
       ? `${slot} (${slotOwnerLabel(owner)})`
-      : `${isRec ? autoPrefix : ''}${slot}${suffix}`;
-    const selected = slot.toLowerCase() === initialSlot.toLowerCase() ? ' selected' : '';
-    const disabled = owner ? ' disabled' : '';
+      : (refBlocked
+        ? `${slot} (REFramework)`
+        : `${isRec ? autoPrefix : ''}${slot}${suffix}`);
+    const selected = lower === initialSlot.toLowerCase() ? ' selected' : '';
+    const disabled = owner || refBlocked ? ' disabled' : '';
     return `<option value="${esc(slot)}"${selected}${disabled}>${esc(label)}</option>`;
   }).join('');
 
@@ -98,8 +109,8 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
                  </div>
                </label>`}
           <label><span>${esc(t('smFpsCapLabel'))}</span>
-            <div style="display:flex;align-items:center;gap:8px;flex:1;">
-              <div class="select-wrap" style="flex:1;">
+            <div class="option-inline-group">
+              <div class="select-wrap">
                 <select data-field="fps-preset">
                   <option value="auto"${initialFpsSelect === 'auto' ? ' selected' : ''}>${esc(t('smFpsCapAuto'))}</option>
                   <option value="0"${initialFpsSelect === '0' ? ' selected' : ''}>${esc(t('smFpsCapOff'))}</option>
@@ -110,7 +121,7 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
                   <option value="custom"${initialFpsSelect === 'custom' ? ' selected' : ''}>${esc(t('smFpsCapCustom'))}</option>
                 </select>
               </div>
-              <input class="input${initialFpsSelect === 'custom' ? '' : ' hidden'}" data-field="fps-custom" type="number" min="15" max="1000" step="1" value="${esc(initialCustomFps)}" style="width:92px;" aria-label="${esc(t('smFpsCapCustom'))}">
+              <input class="input${initialFpsSelect === 'custom' ? '' : ' hidden'}" data-field="fps-custom" type="number" min="15" max="1000" step="1" value="${esc(initialCustomFps)}" aria-label="${esc(t('smFpsCapCustom'))}">
             </div>
           </label>
           <label><span>${esc(t('smLoggingLabel'))}</span>
@@ -126,7 +137,7 @@ export async function openSmModal({ game, mode, isEdit = false, onChanged }) {
           <span class="muted small">${esc(t('deployCloseGameHint'))}</span>
           <div class="foot-actions">
             <button class="btn" data-close type="button">${esc(t('cancel'))}</button>
-            <button class="btn success" data-submit type="button">${esc(isEdit ? t('frayxelSaveConfig') : t('deploy'))}</button>
+            <button class="btn success" data-submit type="button"${hasFreeSlot ? '' : ' disabled'}>${esc(isEdit ? t('frayxelSaveConfig') : t('deploy'))}</button>
           </div>
         </footer>
       </section>`,

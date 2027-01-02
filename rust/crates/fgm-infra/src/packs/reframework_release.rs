@@ -15,7 +15,7 @@ use super::reframework_stage::{make_staging_dir, stage_nightly_zip};
 
 pub const REFRAMEWORK_PACK_ID: &str = "reframework";
 pub const REFRAMEWORK_STABLE_DIR: &str = "reframework-stable";
-pub const BUNDLED_NIGHTLY_BUILD: u64 = 1481;
+pub const BUNDLED_NIGHTLY_BUILD: u64 = 1482;
 pub(super) const NIGHTLY_META_FILE: &str = "release-meta.json";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

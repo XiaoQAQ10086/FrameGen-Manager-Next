@@ -100,3 +100,112 @@ export const proxyOwnerLabel = (owner) => ({
   reframework: t('proxyOwnerReframework'),
   other: t('proxyOwnerOther'),
 }[owner] || owner || t('smUnknown'));
+
+/** Integrates one 1D damped harmonic oscillator axis with 2 substeps for 60-240Hz stability. */
+export function stepSpringAxis(pos, vel, target, dt, stiffness = 440, damping = 34) {
+  const step = Math.min(Math.max(Number(dt) || 0, 0), 0.032) / 2;
+  let p = pos;
+  let v = vel;
+  for (let i = 0; i < 2; i += 1) {
+    const accel = (target - p) * stiffness - v * damping;
+    v += accel * step;
+    p += v * step;
+  }
+  return [p, v];
+}
+
+const springIndicators = new WeakMap();
+
+/** Interruptible, velocity-preserving spring slider for segmented pill indicators. */
+export function moveSpringIndicator(container, activeItem, indicator, { instant = false } = {}) {
+  if (!container || !activeItem || !indicator) return;
+  const tx = activeItem.offsetLeft;
+  const ty = activeItem.offsetTop;
+  const tw = activeItem.offsetWidth;
+  const th = activeItem.offsetHeight;
+  if (!tw || !th) return;
+
+  let st = springIndicators.get(indicator);
+  if (!st) {
+    st = {
+      x: tx, y: ty, w: tw, h: th,
+      vx: 0, vy: 0, vw: 0, vh: 0,
+      tx, ty, tw, th,
+      rafId: 0, lastTime: 0, placed: false,
+    };
+    springIndicators.set(indicator, st);
+  }
+
+  const reduced = typeof window !== 'undefined'
+    && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+  const paint = (x, y, w, h) => {
+    indicator.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+    indicator.style.width = `${Math.max(0, w).toFixed(2)}px`;
+    indicator.style.height = `${Math.max(0, h).toFixed(2)}px`;
+    indicator.style.opacity = '1';
+  };
+
+  if (instant || reduced || !st.placed) {
+    if (st.rafId) {
+      cancelAnimationFrame(st.rafId);
+      st.rafId = 0;
+    }
+    st.x = st.tx = tx;
+    st.y = st.ty = ty;
+    st.w = st.tw = tw;
+    st.h = st.th = th;
+    st.vx = st.vy = st.vw = st.vh = 0;
+    st.placed = true;
+    paint(tx, ty, tw, th);
+    return;
+  }
+
+  st.tx = tx;
+  st.ty = ty;
+  st.tw = tw;
+  st.th = th;
+  if (st.rafId) return;
+
+  st.lastTime = performance.now();
+  const tick = (now) => {
+    if (!indicator.isConnected) {
+      st.rafId = 0;
+      return;
+    }
+    const dt = Math.min(Math.max((now - st.lastTime) / 1000, 0.001), 0.032);
+    st.lastTime = now;
+    [st.x, st.vx] = stepSpringAxis(st.x, st.vx, st.tx, dt);
+    [st.y, st.vy] = stepSpringAxis(st.y, st.vy, st.ty, dt);
+    [st.w, st.vw] = stepSpringAxis(st.w, st.vw, st.tw, dt);
+    [st.h, st.vh] = stepSpringAxis(st.h, st.vh, st.th, dt);
+
+    const settled = Math.abs(st.x - st.tx) < 0.08 && Math.abs(st.vx) < 0.4
+      && Math.abs(st.y - st.ty) < 0.08 && Math.abs(st.vy) < 0.4
+      && Math.abs(st.w - st.tw) < 0.08 && Math.abs(st.vw) < 0.4
+      && Math.abs(st.h - st.th) < 0.08 && Math.abs(st.vh) < 0.4;
+
+    if (settled) {
+      st.x = st.tx;
+      st.y = st.ty;
+      st.w = st.tw;
+      st.h = st.th;
+      st.vx = st.vy = st.vw = st.vh = 0;
+      st.rafId = 0;
+      paint(st.tx, st.ty, st.tw, st.th);
+      return;
+    }
+    paint(st.x, st.y, st.w, st.h);
+    st.rafId = requestAnimationFrame(tick);
+  };
+  st.rafId = requestAnimationFrame(tick);
+}
+
+/** Positions or spring-glides the `.seg-indicator` inside a segmented control container. */
+export function syncSegmentedIndicator(container, { instant = false, itemSelector = '.active' } = {}) {
+  if (!container) return;
+  const indicator = container.querySelector('.seg-indicator');
+  const active = container.querySelector(itemSelector);
+  if (!indicator || !active) return;
+  moveSpringIndicator(container, active, indicator, { instant });
+}

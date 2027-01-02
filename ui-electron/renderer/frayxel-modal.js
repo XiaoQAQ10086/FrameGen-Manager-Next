@@ -38,10 +38,13 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
       occupied.set(String(entry.module || '').toLowerCase(), entry.owner);
     }
   }
-  const recommended = proxyInfo.recommendedFrayxelProxy || 'dxgi.dll';
+  const rawRec = String(proxyInfo.recommendedFrayxelProxy || '').toLowerCase();
+  const freeSlots = PROXY_SLOTS.filter((slot) => !occupied.has(slot.toLowerCase()));
+  const recommended = freeSlots.find((slot) => slot.toLowerCase() === rawRec) || freeSlots[0] || '';
+  const hasFreeSlot = isEdit || freeSlots.length > 0;
   const initialSlot = isEdit
     ? (saved.proxySlot || 'dxgi.dll')
-    : (PROXY_SLOTS.includes(recommended) ? recommended : 'dxgi.dll');
+    : (recommended || PROXY_SLOTS[0]);
   const savedMode = String(saved.mode || 'standard').toLowerCase();
   const initialMode = savedMode === 'performance' || savedMode === 'balanced'
     ? savedMode
@@ -52,7 +55,7 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
   const autoPrefix = t('deployAutoTag');
   const proxyOptionsHtml = PROXY_SLOTS.map((slot) => {
     const owner = occupied.get(slot.toLowerCase());
-    const isRec = !isEdit && slot.toLowerCase() === recommended.toLowerCase();
+    const isRec = !isEdit && Boolean(recommended) && slot.toLowerCase() === recommended.toLowerCase();
     const label = owner
       ? `${slot} (${slotOwnerLabel(owner)})`
       : `${isRec ? autoPrefix : ''}${slot}`;
@@ -76,7 +79,6 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
           </div>
           <button class="icon-btn" data-close type="button" aria-label="${esc(t('close'))}">✕</button>
         </header>
-        ${isEdit ? '' : `<p class="confirm-warning">${esc(t('frayxelAntiCheatWarning'))}</p>`}
         <p class="hint">${esc(t('frayxelModalHint'))}</p>
         <div class="options">
           ${isEdit
@@ -103,7 +105,7 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
             </div>
           </label>
           <label><span>${esc(t('frayxelShortcutLabel'))}</span>
-            <div style="display:flex;align-items:center;gap:8px;justify-content:flex-start;">
+            <div class="option-inline-group">
               <b class="badge" data-role="shortcut-badge">${esc(formatShortcutLabel(currentShortcut))}</b>
               <button class="btn small" data-action="record-key" type="button">${esc(t('frayxelRecordShortcut'))}</button>
               <button class="btn small" data-action="reset-key" type="button">${esc(t('frayxelResetShortcut'))}</button>
@@ -114,7 +116,7 @@ export async function openFrayxelModal({ game, mode, isEdit = false, onChanged }
           <span class="muted small">${esc(t('deployCloseGameHint'))}</span>
           <div class="foot-actions">
             <button class="btn" data-close type="button">${esc(t('cancel'))}</button>
-            <button class="btn success" data-submit type="button">${esc(isEdit ? t('frayxelSaveConfig') : t('deploy'))}</button>
+            <button class="btn success" data-submit type="button"${hasFreeSlot ? '' : ' disabled'}>${esc(isEdit ? t('frayxelSaveConfig') : t('deploy'))}</button>
           </div>
         </footer>
       </section>`,

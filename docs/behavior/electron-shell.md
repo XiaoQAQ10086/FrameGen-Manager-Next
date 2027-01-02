@@ -24,7 +24,6 @@
 | `cover` | 封面路径；主进程补充 `url`（`file://`） |
 | `gameModes` | 每局部署状态（帧生成/SM/DLSS5/ANR） |
 | `proxyStatus` | 目标目录代理归属 |
-| `launch` | 启动游戏 |
 | `gpu` / `gpuSpoof.inspect` / `gpuSpoof.apply` / `gpuSpoof.restore` | 显卡与型号伪装 |
 | `paths` | 数据/资产/许可证/日志目录与链接 |
 | `settings.get` / `settings.set` | 设置 |
@@ -43,12 +42,12 @@
 
 ## 界面
 
-- 顶栏：品牌图标/名称/版本/标语、8 个导航项（`DLSS-G 帧生成`、`Smooth Motion`、`DLSS5`、`ANR 帧生成`、`资产管理`、`日志与反馈`、`关于`、`打赏`）、语言标签 + 下拉、最小化/最大化/关闭；无系统标题栏（`frame:false`），顶栏空白处可拖动，双击空白处最大化/还原，按钮区 `no-drag`。窗口通过 DWM `DWMWA_WINDOW_CORNER_PREFERENCE` 在 Windows 11 上四角圆角；Win10 保持方角，不使用 `SetWindowRgn`，避免非矩形窗口拖动时产生残影；默认 1360×880、最小 1360×820，保证导航和工具区不被挤压；导航右侧对齐，白色胶囊由 JS 按选中项定位，300ms 贝塞尔滑动。
-- 下拉选择器使用旧版 `custom-select` 行为：隐藏原生 `<select>`，用胶囊按钮 + body 级浮层菜单；选项节点在用户点击展开时才按需懒渲染（避免含多个下拉框的弹窗在首帧批量建 DOM）；选中项用强调色浅底加粗，不再显示 ✓；点击外部/Esc/滚动关闭。
-- 帧生成页：列表头 + 340px 侧栏（GPU/HAGS、显卡型号伪装、资产文件夹、来源）+ 游戏卡片。
-- 游戏卡片：52×70 封面/首字母、名称、来源/API/状态徽章、盘符大写路径、部署/启动/打开目录/移除。
-- 部署/更新/公告弹窗：所有弹窗统一经 `modal.js` 的 `openModal()` 挂载并维护 `body.modal-open` 类名（禁止 `body:has()` 全页选择器与全屏 `backdrop-filter`），仅对独立兄弟层 `.app-shell` 施加一次静态轻模糊（`filter: blur(2px)`，软件渲染模式下自动跳过），弹窗动效统一收口在 `motion.css`（120–150ms 轻量位移淡入），兼顾景深层次与高刷屏开窗流畅度。
-- 动效：`motion.css` 统一提供页面淡入、导航滑动、按钮按压、弹窗与 Toast 入场；遵循 `prefers-reduced-motion`。
+- 顶栏：品牌图标/名称/版本/标语、9 个导航项（`DLSS-G 帧生成`、`FXFG`、`Smooth Motion`、`DLSS5`、`ANR 帧生成`、`资产管理`、`日志与反馈`、`关于`、`打赏`）、语言标签 + 下拉（`32px`）、日/月主题钮（`32px`）、最小化/最大化/关闭（`32px`）；无系统标题栏（`frame:false`），顶栏空白处可拖动，双击空白处最大化/还原，按钮区 `no-drag`。窗口通过 DWM `DWMWA_WINDOW_CORNER_PREFERENCE` 在 Windows 11 上四角圆角；Win10 保持方角，不使用 `SetWindowRgn`，避免非矩形窗口拖动时产生残影；默认 1360×880、最小 1360×820，保证导航和工具区不被挤压；导航右侧对齐，滑动胶囊（`.nav-indicator`）由 `dom-utils.js` 的 `moveSpringIndicator` 双子步速度继承弹簧驱动，支持快速连点可打断转向。
+- 下拉选择器（`select.js`）：隐藏原生 `<select>`，用精工按钮 + body 级浮层菜单；选项节点在用户点击展开时才按需懒渲染（避免含多个下拉框的弹窗在首帧批量建 DOM）；展开使用 `--motion-spring-snappy` 弹簧动画，关闭带 `140ms` 可打断对称退场；选中项用强调色浅底加粗；点击外部/Esc/滚动关闭。
+- 帧生成页：列表头 + `332px` 轻质感参考侧栏（GPU/HAGS、显卡型号伪装、资产文件夹、来源）+ 右侧主游戏卡片。
+- 游戏卡片：52×70 封面/首字母、名称、来源/API/状态徽章、盘符大写路径、部署/还原/配置 + 28×28 图标钮（打开目录/移除；已移除启动游戏功能）。
+- 部署/更新/公告弹窗：所有弹窗统一经 `modal.js` 的 `openModal()` 挂载并维护 `body.modal-open` 类名（禁止 `body:has()` 全页选择器与非白名单 `backdrop-filter`），仅对独立兄弟层 `.app-shell` 施加一次静态轻模糊（`filter: blur(2px)`，软件渲染模式下自动跳过），弹窗表单统一走 `.options` 两列子网格脊线（右边界 `400px`），动效唯一收口在 `motion.css`（`--motion-spring-fluid` 入场 + `150ms` 强 `ease-out` 对称退场）。
+- 视觉与动效规范：完整层级、对齐、即时按压反馈与弹簧令牌基线见 [ui-design.md](ui-design.md) 与 `AGENTS.md` 第 4 节；严格遵循 `prefers-reduced-motion`、`prefers-reduced-transparency` 与软件渲染降级。
 
 ## 打包与体积
 
@@ -59,7 +58,7 @@
 ## 测试与门禁
 
 - `cargo fmt --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`cargo test --workspace`。
-- `ui-electron`：`npm run check`、`npm test`（含 native addon 冒烟与 `perf-contract.test.js` 静态性能契约）、`npm run package`。
+- `ui-electron`：`npm run check`、`npm test`（含 native addon 冒烟、`perf-contract.test.js` 静态性能契约与 `spring-motion.test.js` 弹簧动效契约）、`npm run package`。
 - 门禁脚本：`build/verify-rust-electron.ps1`（加 `-PerfCheck` 或单独运行 `build/check-perf-budget.ps1` 可执行真机冷启动与切页耗时预算门禁）；CI 使用 Node 24 + npm ci + 该脚本，不再安装 Flutter。
 - 构建前关闭运行中的 `FrameGen-Manager-Next.exe` / `electron.exe`，否则原生插件被占用、`build:native` 复制失败。
 

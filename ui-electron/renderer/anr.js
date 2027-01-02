@@ -1,6 +1,6 @@
 import {
   $, apiLabel, call, esc, folderIcon, githubIcon, hideProgress, isLibraryScanning,
-  markModesDirty, prettyPath, proxyOwnerLabel, showProgress, sourceLabel, state,
+  markModesDirty, prettyPath, proxyOwnerLabel, scanButtonContent, showProgress, sourceLabel, state,
   syncRemovedCount, toast, trashIcon,
 } from './core.js';
 import { t } from './l10n.js';
@@ -28,7 +28,7 @@ export async function renderAnr(root) {
           <button class="btn restore-all" data-action="batch-restore" type="button">${t('batchRestoreButton')}</button>
           <button class="btn" data-action="add" type="button">${t('addGame')}</button>
           <button class="btn hidden" data-action="removed" type="button">${t('removedTitle')}</button>
-          <button class="btn scan${isLibraryScanning() ? ' loading' : ''}" data-action="scan" type="button">${t('scanGames')}</button>
+          <button class="btn scan${isLibraryScanning() ? ' loading btn-loading' : ''}" data-action="scan" type="button"${isLibraryScanning() ? ' disabled aria-busy="true"' : ''}>${scanButtonContent()}</button>
         </div>
       </header>
       <main class="layout">
@@ -185,7 +185,6 @@ function cardMarkup(game, index) {
         ${deployed
           ? `<button class="btn small danger" data-action="restore" data-id="${esc(game.id)}" type="button">${t('restore')}</button>`
           : `<button class="btn small success" data-action="deploy" data-id="${esc(game.id)}" type="button" ${blocked ? 'disabled' : ''} ${blocked ? `title="${esc(blockedTitle)}"` : ''}>${t('deploy')}</button>`}
-        <button class="btn small launch" data-action="launch" data-id="${esc(game.id)}" type="button">${t('launchGame')}</button>
         <span class="spacer"></span>
         <button class="btn small icon-only" data-action="folder" data-id="${esc(game.id)}" type="button" title="${esc(t('openFolder'))}">${folderIcon}</button>
         <button class="btn small danger icon-only" data-action="remove" data-id="${esc(game.id)}" type="button" title="${esc(t('removeGame'))}">${trashIcon}</button>

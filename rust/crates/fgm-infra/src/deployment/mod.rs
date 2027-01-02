@@ -43,6 +43,10 @@ pub use deployment_summary::DeploymentSummary;
 pub(crate) use deployment_support::{acquire_target_lock, clear_readonly};
 pub use pack_plan::PackPlan;
 pub use pack_planner::PackDeploymentPlanner;
-pub use proxy_recommend::{FRAMEGEN_PROXY_SLOTS, ProxyRecommendation, recommend_framegen_proxy};
+pub use proxy_recommend::{
+    ANR_PROXY_SLOTS, FRAMEGEN_PROXY_SLOTS, FRAYXEL_PROXY_SLOTS_ORDER, GameImportProfile,
+    ProxyRecommendation, SM_PROXY_SLOTS_ORDER, recommend_anr_proxy, recommend_framegen_proxy,
+    recommend_framegen_proxy_with_profile, recommend_frayxel_proxy, recommend_sm_proxy_for_entries,
+};
 pub use proxy_status::{KnownProxyCache, ProxyEntry, ProxyOwner, ProxyStatus};
 pub use restore_report::RestoreReport;

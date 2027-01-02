@@ -9,7 +9,7 @@
   - 导入 zip，识别 full（`game/dxgi.dll` + `game/OptiScaler.ini`）或 addon（新版 `Apex Neural Rendering/dlssg/nvngx_dlssg.dll` / `dlss/nvngx.dll`，以及旧版 `Apex Neural Rendering FG/dlssg/nvngx_dlssg.dll`）。
   - 版本按优先级读取 `anr_package.json`（`v0.2+`）→ `nr_fg_package.json`（旧版）→ 在线下载 release tag / 压缩包文件名回退，避免显示 `unknown`；缓存到 `packs/anr-fg/<version>/payload/`，写 `current.json`；成功导入已知版本时自动清理遗留的 `packs/anr-fg/unknown/` 目录。
 - `fgm-infra/src/anr/anr_deployment_service.rs`：
-  - full：按 `dxgi.dll` → `winmm.dll` → `version.dll` 选空闲代理（忽略带微软公司签名/版本信息的系统模块，与 `ProxyStatus` 保持一致），`dxgi.dll` 改名为代理槽，其余文件保持布局（所有 `*.ini` 标记为 `config`）。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
+  - full：基于统一三层 PE 导入表自动判定（主 EXE + 同目录 1-hop 本地 DLL 常规导入及 D3D→DXGI 隐式加载链优先，其次延迟导入，最后按 `dxgi.dll` → `winmm.dll` → `version.dll` 避让冲突兜底；忽略微软签名系统模块与 ANR 自身占位），`dxgi.dll` 改名为代理槽，其余文件保持布局（所有 `*.ini` 标记为 `config`）。调用方可以指定槽位（界面弹窗里的“代理入口”）；指定的槽位已被其他来源占用时返回 `Conflict`，不认识的槽位名返回 `InvalidArgument`。
   - 部署可选配置（`anr_deploy_options.rs` / `anr-modal.js`，full 与 addon 均生效且兼容旧版 `FG-V.B20`）：
     - `upscalerMode`（`anr` 默认 / `auto` 仅帧生成）：选 `auto` 时改写 `OptiScaler.ini` 的 `[Upscalers] Dx12Upscaler=auto` 并将 `anr_sr.ini` 的 `sr=0`、`rr=0`。
     - `maxGenerated`（`1..=5`，默认 `5` 即最高 `6×`）：写入 `nr_fg.ini` 的 `max_generated`。
@@ -56,7 +56,6 @@
 - 【在线下载】在应用内下载并实时显示进度条、百分比和下载速度（字节/秒，界面换算为 KB/s 或 MB/s）；【导入 ANR 压缩包】选择本地 zip；【百度网盘下载】【夸克网盘下载】打开对应网盘链接（链接由桥接层提供，不在 Core 出现）。
 - 未检测到组件时，包状态用红色文字提示缺少 ANR 并引导下载/导入；组件卡片标题旁用徽章显示【未下载】【已就绪】【有更新】。
 - 游戏卡片只在已部署时显示醒目徽章：已部署、有更新（已部署版本低于当前组件版本）、需修复；徽章同时显示已部署的资产版本。未部署的游戏不显示状态徽章。
-- 游戏卡片提供【启动游戏】按钮，复用游戏库的启动方式；无法确定启动方式时按钮禁用。
 - full 包部署前弹出代理入口选择：默认选中第一个空闲槽（dxgi.dll → winmm.dll → version.dll），可手动切换；被占用的槽禁用。游戏卡片用徽章显示当前被其他功能占用的代理入口及占用者。addon 包不使用代理，直接部署。桥接层会再次校验所选槽，未知槽返回 `InvalidArgument`，被占用返回 `Conflict`。
 - 跨模式徽章：任意一个游戏部署过帧生成、Smooth Motion 或 ANR，三个模式页面对应的游戏卡片都会显示对应模式徽章，便于发现同一游戏的并存部署。
 - ANR 与帧生成互斥：同一游戏已部署帧生成时，ANR 部署按钮禁用并显示冲突徽章；已部署 ANR 时，帧生成部署按钮禁用并显示冲突徽章。只有还原后才能切换。

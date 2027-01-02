@@ -11,6 +11,14 @@ const MAX_SECTIONS: usize = 96;
 const PE32_MAGIC: u16 = 0x10b;
 const PE32_PLUS_MAGIC: u16 = 0x20b;
 
+/// Import module names separated into normal (eagerly loaded by Windows at
+/// process startup) and delay-loaded tables.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PeImportGroups {
+    pub eager: Vec<String>,
+    pub delayed: Vec<String>,
+}
+
 /// Minimal PE import-table reader for API detection.
 ///
 /// It intentionally reads only what the library scanner needs and never maps
@@ -21,6 +29,11 @@ impl PeImports {
     pub fn read_file(path: &Path) -> Result<Vec<String>, AppError> {
         let mut file = File::open(path).map_err(|error| io_error(path, error))?;
         Self::read(&mut file)
+    }
+
+    pub fn read_file_grouped(path: &Path) -> Result<PeImportGroups, AppError> {
+        let mut file = File::open(path).map_err(|error| io_error(path, error))?;
+        Self::read_grouped(&mut file)
     }
 
     /// Returns true for AMD64/ARM64 images; unreadable files default to true.
@@ -57,6 +70,13 @@ impl PeImports {
     }
 
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Vec<String>, AppError> {
+        let groups = Self::read_grouped(reader)?;
+        let mut names = groups.eager;
+        names.extend(groups.delayed);
+        Ok(names)
+    }
+
+    pub fn read_grouped<R: Read + Seek>(reader: &mut R) -> Result<PeImportGroups, AppError> {
         let file_len = reader.seek(SeekFrom::End(0)).map_err(io_error_message)?;
 
         let mut dos = [0_u8; 64];
@@ -102,22 +122,31 @@ impl PeImports {
             section_count,
         )?;
 
-        let mut names = Vec::new();
+        let mut eager = Vec::new();
+        let mut delayed = Vec::new();
         let mut seen = HashSet::new();
 
         if let Some((rva, size)) = import_directory {
             read_descriptors(
-                reader, file_len, &sections, rva, size, 20, 12, &mut names, &mut seen,
+                reader, file_len, &sections, rva, size, 20, 12, &mut eager, &mut seen,
             )?;
         }
 
         if let Some((rva, size)) = delay_directory {
             read_descriptors(
-                reader, file_len, &sections, rva, size, 32, 4, &mut names, &mut seen,
+                reader,
+                file_len,
+                &sections,
+                rva,
+                size,
+                32,
+                4,
+                &mut delayed,
+                &mut seen,
             )?;
         }
 
-        Ok(names)
+        Ok(PeImportGroups { eager, delayed })
     }
 }
 

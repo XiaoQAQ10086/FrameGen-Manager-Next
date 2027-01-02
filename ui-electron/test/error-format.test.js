@@ -69,20 +69,6 @@ test('formats FileNotFound, Conflict, AccessDenied and InvalidArgument context d
   assert.match(modeConflict, /ANR/);
   assert.match(modeConflict, /冲突/);
 
-  const launchAdmin = formatErrorMessage({
-    command: 'launch',
-    error: { code: 'AccessDenied', context: [['reason', 'elevation required']] },
-    t,
-  });
-  assert.match(launchAdmin, /管理员/);
-
-  const xboxLaunch = formatErrorMessage({
-    command: 'launch',
-    error: { code: 'InvalidArgument', context: [['reason', 'Xbox games must be started from the Xbox app']] },
-    t,
-  });
-  assert.match(xboxLaunch, /Xbox/);
-
   const fallbackConflict = formatErrorMessage({
     command: 'sm.enable',
     error: { code: 'Conflict', context: [['reason', 'frame generation is already deployed to this directory']] },

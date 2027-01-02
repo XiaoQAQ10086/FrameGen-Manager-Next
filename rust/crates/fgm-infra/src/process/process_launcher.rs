@@ -93,23 +93,6 @@ impl ProcessLauncher {
             .map_err(|error| AppError::new(ErrorCode::Internal).with("reason", error.to_string()))
     }
 
-    /// Opens a registered protocol handler such as `steam://`.
-    pub fn open_protocol(url: &str) -> Result<(), AppError> {
-        let trimmed = url.trim();
-        let allowed = ["steam://", "com.epicgames.launcher://"];
-        if !allowed
-            .iter()
-            .any(|prefix| trimmed.to_lowercase().starts_with(prefix))
-            || trimmed.chars().any(char::is_control)
-            || trimmed.contains('"')
-            || trimmed.contains(' ')
-        {
-            return Err(AppError::new(ErrorCode::InvalidArgument).with("url", trimmed.to_string()));
-        }
-
-        crate::platform::open_uri(trimmed)
-    }
-
     pub fn open_url(url: &str) -> Result<(), AppError> {
         let trimmed = url.trim();
         let lower = trimmed.to_lowercase();

@@ -30,6 +30,10 @@
 
 .assets-section > .ctitle {
   margin-bottom: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: .01em;
+  color: var(--muted);
 }
 
 .assets-grid {
@@ -133,6 +137,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .asset-actions .spacer {
@@ -206,6 +212,7 @@
 
 /* macOS segmented control for REFramework channel */
 .asset-channel-switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -216,6 +223,8 @@
 }
 
 .asset-channel-btn {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -224,21 +233,16 @@
   padding: 5px 11px;
   border-radius: 7px;
   cursor: pointer;
-  transition: background .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease), transform .11s var(--ease);
 }
 
 .asset-channel-btn:hover:not(:disabled) {
   color: var(--ink);
 }
 
-.asset-channel-btn:active:not(:disabled) {
-  transform: scale(.965);
-}
-
 .asset-channel-btn.active {
-  background: var(--card);
+  background: transparent;
   color: var(--ink);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 .assets-ref-hint {
@@ -247,7 +251,7 @@
 }
 
 html[data-theme="dark"] .asset-channel-btn.active {
-  background: #34343a;
+  background: transparent;
   color: var(--ink);
 }
 

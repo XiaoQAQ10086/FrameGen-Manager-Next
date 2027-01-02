@@ -3,9 +3,11 @@ import { t } from './l10n.js';
 export function renderDonate(root) {
   root.innerHTML = `
     <section class="page">
-      <header class="page-head">
-        <h1>${t('donateTitle')}</h1>
-        <p>${t('donateSubtitle')}</p>
+      <header class="listhead">
+        <div class="lh-text">
+          <h1>${t('donateTitle')}</h1>
+          <div class="sub">${t('donateSubtitle')}</div>
+        </div>
       </header>
       <div class="donate">
         <figure class="qr">

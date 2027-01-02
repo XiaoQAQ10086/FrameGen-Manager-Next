@@ -101,18 +101,11 @@ export function formatErrorMessage({ command = '', payload = {}, error = {}, t, 
       if (proxy && api) {
         return t('errInvalidProxyForApi', { proxy, api: api.toUpperCase() });
       }
-      if (reason === 'Xbox games must be started from the Xbox app') {
-        return t('errXboxMustLaunchFromApp');
-      }
-      if (reason === 'the Epic app name is missing') {
-        return t('errEpicAppMissing');
-      }
       return path ? t('errInvalidArgumentPath', { path: prettyPath(path) }) : t('errInvalidArgument');
     }
     case 'Conflict':
       return formatConflict({ context, t });
     case 'AccessDenied':
-      if (command === 'launch') return t('launchNeedsAdmin');
       if (isSpoof) return t('gpuSpoofAccessDeniedHint');
       if (/[\\/](XboxGames|WindowsApps)([\\/]|$)/i.test(targetPath)) return t('xboxAccessDeniedHint');
       return targetPath ? t('errAccessDeniedPath', { path: prettyPath(targetPath) }) : t('errAccessDenied');

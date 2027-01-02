@@ -21,7 +21,7 @@ use super::smooth_motion_orphan::{
     restore_orphaned, restore_orphaned_from,
 };
 use super::smooth_motion_plan::{
-    SmoothMotionConfig, finalize_sm_plan, recommend_sm_proxy, update_sm_config,
+    SmoothMotionConfig, finalize_sm_plan, recommend_sm_proxy_for, update_sm_config,
 };
 
 pub const LEGACY_SM_RTX30_PACK_ID: &str = "smooth-motion.rtx30";
@@ -150,7 +150,9 @@ impl SmoothMotionComponents {
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
                 .unwrap_or_else(|| {
-                    let recommended = recommend_sm_proxy(target_directory, &paths.backups(), false);
+                    let recommended =
+                        recommend_sm_proxy_for(target_directory, game_exe, &paths.backups(), false)
+                            .unwrap_or_else(|| "version.dll".to_string());
                     let declared = pack.files.iter().flatten().any(|file| {
                         file.proxy_slot && file.target.eq_ignore_ascii_case(&recommended)
                     });

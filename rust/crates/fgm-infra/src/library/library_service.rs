@@ -15,13 +15,13 @@ use crate::platform::{DriveRoots, normalize_display_path};
 
 use super::graphics_api_detector::GraphicsApiDetector;
 use super::library_cache::LibraryCache;
-pub use super::library_launch::resolve_launch_target;
-use super::library_launch::{apply_steam_identity, launch as launch_game};
 use super::library_scanner::LibraryScanner;
 use super::library_store::LibraryStore;
 use super::path_key;
+use super::steam_game_scanner::SteamGameScanner;
+use super::steam_locator::SteamLocator;
 
-/// Library cache operations: scanning with manual entries, manual add, launch.
+/// Library cache operations: scanning with manual entries and manual add.
 pub struct LibraryService;
 
 impl LibraryService {
@@ -257,14 +257,29 @@ impl LibraryService {
         Ok(updated)
     }
 
-    /// Launches through the store's protocol handler; the UI never supplies paths.
-    pub fn launch(paths: &AppPaths, game_id: &str) -> Result<(), AppError> {
-        launch_game(paths, game_id)
-    }
-
     fn store(paths: &AppPaths) -> LibraryStore {
         LibraryStore::new(paths.library().join("library.json"))
     }
+}
+
+/// A game added by hand may still be a Steam install. Remember its AppID so
+/// cover art and source badges recognize it as a Steam title.
+fn apply_steam_identity(entry: &mut GameEntry) {
+    if !matches!(entry.source, LibrarySource::Manual | LibrarySource::Loose) {
+        return;
+    }
+    let Some(executable) = entry.render_exe.as_deref() else {
+        return;
+    };
+    let Some(steam_root) = SteamLocator::locate() else {
+        return;
+    };
+    let Some(app) = SteamGameScanner::identify_executable(&steam_root, executable) else {
+        return;
+    };
+    entry.source = LibrarySource::Steam;
+    entry.app_id = Some(app.app_id);
+    entry.install_directory = normalize_display_path(&app.install_directory);
 }
 
 fn normalized_stores() -> &'static Mutex<HashSet<PathBuf>> {

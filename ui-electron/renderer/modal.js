@@ -52,7 +52,7 @@ export function openModal({ html, closeOnBackdrop = true, canClose = () => true,
     } else {
       overlay.classList.add('closing');
       syncModalOpen();
-      setTimeout(() => overlay.remove(), 145);
+      setTimeout(() => overlay.remove(), 155);
     }
     if (previousFocus?.isConnected) previousFocus.focus();
     onClose?.();

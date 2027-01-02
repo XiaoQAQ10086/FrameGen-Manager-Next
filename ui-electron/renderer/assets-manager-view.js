@@ -91,6 +91,7 @@ function renderReframeworkChannelControls(ctx) {
     : '';
   return `
     <div class="asset-channel-switch" role="group">
+      <span class="seg-indicator" aria-hidden="true"></span>
       <button class="asset-channel-btn ${!isStable ? 'active' : ''}" data-action="set-ref-channel" data-channel="nightly" type="button" ${ctx.busy ? 'disabled' : ''}>${esc(t('assetsRefChannelNightly'))}</button>
       <button class="asset-channel-btn ${isStable ? 'active' : ''}" data-action="set-ref-channel" data-channel="stable" type="button" ${ctx.busy ? 'disabled' : ''}>${esc(t('assetsRefChannelStable'))}</button>
     </div>
